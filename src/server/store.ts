@@ -22,6 +22,7 @@ export interface GameStore {
   getGameByCode(code: string): Promise<GameRow | null>
   listActiveGames(): Promise<GameRow[]> // phase ≠ 'ended', plus récentes d'abord
   updateGameState(gameId: string, expectedVersion: number, state: GameState): Promise<boolean> // version+1 si expectedVersion correspond
+  touchGame(gameId: string): Promise<number> // version+1 inconditionnel et atomique, renvoie la nouvelle version
   listTeams(gameId: string): Promise<TeamRow[]> // triées par position
   createPlayer(input: { gameId: string; teamId: string; nickname: string; tokenHash: string }): Promise<PlayerRow>
   findPlayerByTokenHash(gameId: string, tokenHash: string): Promise<PlayerRow | null>

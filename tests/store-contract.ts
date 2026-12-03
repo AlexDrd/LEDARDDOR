@@ -61,6 +61,19 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       expect(still?.state.phase).toBe('playing')
     })
 
+    it('touchGame: version+1 et la ligne le reflète', async () => {
+      const g = await newGame()
+      expect(await store.touchGame(g.id)).toBe(2)
+      expect((await store.getGameByCode('ABCD'))?.version).toBe(2)
+    })
+
+    it('touchGame: 20 appels concurrents → +20, valeurs distinctes', async () => {
+      const g = await newGame()
+      const vs = await Promise.all(Array.from({ length: 20 }, () => store.touchGame(g.id)))
+      expect(new Set(vs).size).toBe(20)
+      expect((await store.getGameByCode('ABCD'))?.version).toBe(1 + 20)
+    })
+
     it('claimWin en concurrence: exactement un true', async () => {
       const g = await newGame()
       const teams = await store.listTeams(g.id)

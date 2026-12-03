@@ -198,6 +198,26 @@ describe('game-service', () => {
     expect((await c.store.getGameByCode(c.code))!.version).toBe(v)
   })
 
+  it('10 joueurs qui rejoignent en même temps → 10 succès, 10 joueurs, aucune erreur', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => joinGame(c.d, c.code, { nickname: `p${i}`, teamId: i % 2 ? c.teamA : c.teamB })),
+    )
+    expect(new Set(results.map((r) => r.token)).size).toBe(10)
+    const g = (await c.store.getGameByCode(c.code))!
+    expect(await c.store.listPlayers(g.id)).toHaveLength(13)
+  })
+
+  it('une victoire pendant une rafale d’arrivées est bien appliquée', async () => {
+    await toQ1()
+    const joins = Array.from({ length: 10 }, (_, i) => joinGame(c.d, c.code, { nickname: `r${i}`, teamId: c.teamB }))
+    const [res] = await Promise.all([submitAnswer(c.d, c.code, c.a1, ANSWER), ...joins])
+    expect(res).toBe('won')
+    const snap = await getPublicSnapshot(c.d, c.code)
+    expect(snap.current?.round?.status).toBe('closed')
+    const g = (await c.store.getGameByCode(c.code))!
+    expect(await c.store.listScoreEvents(g.id)).toHaveLength(1)
+  })
+
   it('adjustScore bonus +1 et correction -1', async () => {
     await act({ type: 'adjustScore', teamId: c.teamA, points: 1, reason: 'bonus' })
     expect((await getPublicSnapshot(c.d, c.code)).teams.find((t) => t.id === c.teamA)!.score).toBe(1)

@@ -56,6 +56,13 @@ export class MemoryGameStore implements GameStore {
     return true
   }
 
+  async touchGame(gameId: string): Promise<number> {
+    const g = this.games.get(gameId)
+    if (!g) throw new Error(`Partie introuvable : ${gameId}`)
+    g.row = { ...g.row, version: g.row.version + 1 }
+    return g.row.version
+  }
+
   async listTeams(gameId: string): Promise<TeamRow[]> {
     return [...this.teams.values()]
       .filter((t) => t.gameId === gameId)

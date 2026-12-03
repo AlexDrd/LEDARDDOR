@@ -22,13 +22,25 @@ async function load(d: Deps, code: string): Promise<GameRow> {
 }
 
 /** Met à jour l'état (toujours version+1), relance sur conflit, puis diffuse. */
+async function broadcastChange(d: Deps, code: string, hostChannel: string): Promise<void> {
+  const snap = await getPublicSnapshot(d, code)
+  await d.broadcaster.send(gameTopic(code), 'snapshot', snap)
+  await d.broadcaster.send(hostTopic(hostChannel), 'changed', { version: snap.version })
+}
+
+/** Mutation sans changement d'état (join, score) : touch atomique, jamais en conflit. */
+async function touch(d: Deps, code: string): Promise<void> {
+  const g = await load(d, code)
+  await d.store.touchGame(g.id)
+  await broadcastChange(d, code, g.hostChannel)
+}
+
+/** Changement d'état : mise à jour optimiste (jusqu'à 20 essais), puis diffusion. */
 async function commit(d: Deps, code: string, fn: (g: GameRow) => Promise<GameState>): Promise<void> {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 20; i++) {
     const g = await load(d, code)
     if (await d.store.updateGameState(g.id, g.version, await fn(g))) {
-      const snap = await getPublicSnapshot(d, code)
-      await d.broadcaster.send(gameTopic(code), 'snapshot', snap)
-      await d.broadcaster.send(hostTopic(g.hostChannel), 'changed', { version: snap.version })
+      await broadcastChange(d, code, g.hostChannel)
       return
     }
   }
@@ -65,7 +77,7 @@ export async function joinGame(d: Deps, code: string, input: { nickname: string;
     const p = await d.store.createPlayer({ gameId: g.id, teamId: input.teamId, nickname, tokenHash: hashToken(token) })
     result = { playerId: p.id, teamId: p.teamId, token }
   }
-  await commit(d, code, async (cur) => cur.state)
+  await touch(d, code)
   return result
 }
 
@@ -104,7 +116,12 @@ async function winRound(
   if (!(await d.store.claimWin({ gameId: g.id, roundKey: key, ...win }))) return false
   await d.store.addScoreEvent({ gameId: g.id, teamId: win.teamId, points: q.points, reason: 'round', roundKey: key })
   const metas = buildMetas(rows)
-  await commit(d, code, async (cur) => applyWin(cur.state, key, metas))
+  try {
+    await commit(d, code, async (cur) => applyWin(cur.state, key, metas))
+  } catch (e) {
+    await touch(d, code) // la victoire est persistée : forcer la resynchronisation des clients
+    throw e
+  }
   return true
 }
 
@@ -135,7 +152,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   }
   if (cmd.type === 'adjustScore') {
     await d.store.addScoreEvent({ gameId: g.id, teamId: cmd.teamId, points: cmd.points, reason: cmd.reason, roundKey: null })
-    await commit(d, code, async (cur) => cur.state)
+    await touch(d, code)
     return
   }
   const rows = await d.store.getQuizItems(g.quizId)
