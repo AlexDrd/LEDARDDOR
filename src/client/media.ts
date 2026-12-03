@@ -8,7 +8,7 @@ export function mediaUrl(path: string): string {
  * Redimensionne une image (côté le plus long ≤ maxSide, sans agrandir) en JPEG qualité 0.85 via canvas.
  * Navigateur uniquement. Les GIF sont renvoyés tels quels (le canvas perdrait l'animation).
  */
-export async function resizeImage(file: File, maxSide = 1600): Promise<Blob> {
+export async function resizeImage(file: Blob, maxSide = 1600): Promise<Blob> {
   if (file.type === 'image/gif') return file
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
