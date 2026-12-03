@@ -4,6 +4,7 @@ import type { GameState } from '@/engine/types'
 
 type SeedableStore = GameStore & { seedQuiz(quizId: string, items: QuizItemRow[]): Promise<void> | void }
 
+const QUIZ_ID = crypto.randomUUID()
 const lobby: GameState = { phase: 'lobby', index: 0, step: 0, overlay: null, round: null }
 const teamsInput = [
   { name: 'Rouge', color: '#f00' },
@@ -18,7 +19,7 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
     })
 
     const newGame = (code = 'ABCD') =>
-      store.createGame({ code, quizId: 'q1', hostChannel: 'host-' + code, state: lobby, teams: teamsInput })
+      store.createGame({ code, quizId: QUIZ_ID, hostChannel: 'host-' + code, state: lobby, teams: teamsInput })
 
     it('createGame puis getGameByCode renvoient la partie en version 1 avec équipes triées', async () => {
       const created = await newGame()
@@ -98,7 +99,7 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       expect(list.map((a) => a.text)).toEqual(['t4', 't3', 't2'])
       const one = await store.getAttempt(list[0].id)
       expect(one?.text).toBe('t4')
-      expect(await store.getAttempt('nope')).toBeNull()
+      expect(await store.getAttempt(crypto.randomUUID())).toBeNull()
     })
 
     it('findPlayerByTokenHash retrouve le joueur; updatePlayerTeam le déplace', async () => {
@@ -130,17 +131,31 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
     })
 
     it('getQuizItems renvoie les éléments triés par position', async () => {
-      await store.seedQuiz('q1', [
-        { id: 'i2', position: 2, kind: 'scores', label: null, question: null },
-        { id: 'i0', position: 0, kind: 'title', label: 'Intro', question: null },
+      const quizId = crypto.randomUUID()
+      const [i0, i1, i2, qq] = [0, 1, 2, 3].map(() => crypto.randomUUID())
+      await store.seedQuiz(quizId, [
+        { id: i2, position: 2, kind: 'scores', label: null, question: null },
+        { id: i0, position: 0, kind: 'title', label: 'Intro', question: null },
         {
-          id: 'i1', position: 1, kind: 'question', label: null,
-          question: { id: 'qq', format: 'swap-face', content: { a: 1 }, points: 2 },
+          id: i1, position: 1, kind: 'question', label: null,
+          question: { id: qq, format: 'swap-face', content: { a: 1 }, points: 2 },
         },
       ])
-      expect((await store.getQuizItems('q1')).map((i) => i.id)).toEqual(['i0', 'i1', 'i2'])
-      expect(await store.getQuizItems('unknown')).toEqual([])
-      await store.recordPlayed('x', ['qq'])
+      expect((await store.getQuizItems(quizId)).map((i) => i.id)).toEqual([i0, i1, i2])
+      expect(await store.getQuizItems(crypto.randomUUID())).toEqual([])
+    })
+
+    it('recordPlayed résout et est idempotent', async () => {
+      const g = await newGame()
+      const qq = crypto.randomUUID()
+      await store.seedQuiz(QUIZ_ID, [
+        {
+          id: crypto.randomUUID(), position: 0, kind: 'question', label: null,
+          question: { id: qq, format: 'swap-face', content: {}, points: 1 },
+        },
+      ])
+      await expect(store.recordPlayed(g.id, [qq])).resolves.toBeUndefined()
+      await expect(store.recordPlayed(g.id, [qq])).resolves.toBeUndefined()
     })
   })
 }
