@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { requireEnv } from './supabase-admin'
+import { isHostEmail } from '@/lib/host-email'
 
 export class HostOnlyError extends Error {}
 
@@ -23,10 +24,9 @@ export async function getSessionClient() {
 
 /** Lève HostOnlyError si l'utilisateur n'est pas connecté ou si son e-mail ≠ HOST_EMAIL (vide = personne). */
 export async function requireHost(): Promise<{ email: string }> {
-  const allowed = (process.env.HOST_EMAIL ?? '').trim().toLowerCase()
-  if (!allowed) throw new HostOnlyError('Aucun animateur configuré')
+  if (!(process.env.HOST_EMAIL ?? '').trim()) throw new HostOnlyError('Aucun animateur configuré')
   const { data } = await (await getSessionClient()).auth.getUser()
-  const email = data.user?.email?.toLowerCase()
-  if (!email || email !== allowed) throw new HostOnlyError('Réservé à l\'animateur')
+  const email = data.user?.email
+  if (!email || !isHostEmail(email)) throw new HostOnlyError('Réservé à l\'animateur')
   return { email }
 }

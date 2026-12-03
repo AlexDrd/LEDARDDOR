@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { isHostEmail } from '@/lib/host-email'
 
 /** Rafraîchit la session Supabase et protège les pages animateur (/ecran/[code] et /jouer/** restent publics). */
 export async function proxy(request: NextRequest) {
@@ -17,7 +18,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getUser()
   const { pathname } = request.nextUrl
   const protectedPage = pathname === '/ecran' || /^\/(animer|atelier)(\/|$)/.test(pathname)
-  if (protectedPage && !data.user) {
+  if (protectedPage && !isHostEmail(data.user?.email)) {
     return NextResponse.redirect(new URL('/connexion', request.url))
   }
   return response

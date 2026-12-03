@@ -17,3 +17,6 @@ dist/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+
+# supabase CLI
+supabase/.temp/

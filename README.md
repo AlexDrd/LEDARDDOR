@@ -39,3 +39,7 @@ npm test
 
 - `npm run build` : build de production
 - `npm run lint` : analyse statique
+
+## Configuration de l'authentification (à faire une fois)
+
+Après la première connexion réussie de l'animateur, désactiver « Allow new users to sign up » dans Supabase (Authentication > Sign In / Providers). L'application refuse déjà toute adresse différente de `HOST_EMAIL`, mais cela ferme aussi l'inscription côté Supabase.

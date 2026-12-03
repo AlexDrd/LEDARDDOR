@@ -1,9 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { mergeSnapshot, type PublicSnapshot } from '@/engine/snapshot'
+import type { PublicSnapshot } from '@/engine/snapshot'
+import { createRefetcher } from './refetcher'
 import { getSupabaseBrowser } from './supabase-browser'
 
+/**
+ * Les diffusions Realtime sont publiques donc NON FIABLES : leur contenu n'est jamais mis en état.
+ * Elles ne servent que de signal pour rappeler `fetchSnapshot` (point d'accès propre à l'audience).
+ * Seuls les instantanés récupérés sont fusionnés (version la plus haute gagne).
+ */
 export function useGameChannel<T extends PublicSnapshot>(opts: {
   topic: string
   fetchSnapshot: () => Promise<T>
@@ -20,22 +26,19 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
   useEffect(() => {
     let alive = true
     const supabase = getSupabaseBrowser()
-    const refetch = () => {
-      optsRef.current.fetchSnapshot().then(
-        (s) => alive && setSnapshot((prev) => mergeSnapshot(prev, s)),
-        () => undefined,
-      )
-    }
-    refetch()
+    const refetcher = createRefetcher<T>(
+      () => optsRef.current.fetchSnapshot(),
+      (merge) => {
+        if (alive) setSnapshot(merge)
+      },
+    )
+    refetcher.trigger()
 
-    // À chaque (re)connexion du canal : on rattrape les diffusions manquées.
     const channel = supabase
       .channel(topic)
-      .on('broadcast', { event: 'snapshot' }, ({ payload }: { payload: unknown }) => {
-        if (alive) setSnapshot((prev) => mergeSnapshot(prev, payload as T))
-      })
+      .on('broadcast', { event: 'snapshot' }, () => refetcher.trigger())
       .subscribe((status: string) => {
-        if (status === 'SUBSCRIBED') refetch()
+        if (status === 'SUBSCRIBED') refetcher.trigger()
       })
 
     const extraChannel = extra
@@ -43,17 +46,17 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
           .channel(extra)
           .on('broadcast', { event: 'attempt' }, ({ payload }: { payload: unknown }) => {
             optsRef.current.extraTopic?.onEvent('attempt', payload)
-            refetch()
+            refetcher.trigger()
           })
           .on('broadcast', { event: 'changed' }, ({ payload }: { payload: unknown }) => {
             optsRef.current.extraTopic?.onEvent('changed', payload)
-            refetch()
+            refetcher.trigger()
           })
           .subscribe()
       : null
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refetch()
+      if (document.visibilityState === 'visible') refetcher.trigger()
     }
     document.addEventListener('visibilitychange', onVisible)
 
