@@ -1,6 +1,6 @@
 # Création assistée du Swap Face (version gratuite)
 
-Statut : brainstorm du 3 décembre 2026 ; approche A choisie par l'animateur (« go partir sur A et on test »). C'est le premier chantier de création assistée. Une fois validé à l'usage, on passera à un autre format, puis à la génération de duos ou de thèmes par Claude Code (approche B, plus tard).
+Statut : brainstorm du 3 décembre 2026 ; approche A choisie par l'animateur (« go partir sur A et on test »). Photos proposées depuis **Wikimedia** (« restons sur wikimedia et au pire je fournirai les photos »). C'est le premier chantier de création assistée. Une fois validé à l'usage, on passera à un autre format, puis à la génération de duos ou de thèmes par Claude Code (approche B, plus tard).
 
 ## 1. Intention
 
@@ -15,13 +15,14 @@ L'appli fait déjà l'étape 4. **Ce chantier accélère les étapes 2 et 3**, s
 ## 2. Objectifs, non-objectifs, anti-objectifs
 
 - **Objectifs** :
-  - taper deux noms et obtenir des photos **Google Images** à choisir d'un clic ;
-  - pouvoir aussi coller une image (Ctrl+V), la glisser ou coller un lien d'image ;
+  - taper deux noms et obtenir des photos **Wikimedia** (Wikipédia et Wikimedia Commons) à choisir d'un clic ;
+  - si Wikimedia n'a rien de bon, pouvoir coller une image (Ctrl+V depuis Google Images, par exemple), la glisser, la choisir dans un fichier ou coller un lien d'image ;
   - cadrer le visage ;
   - être guidé pas à pas dans Remaker ;
   - déposer le résultat ;
   - avoir les noms et l'aperçu remplis tout seuls.
 - **Non-objectifs** :
+  - la recherche automatique dans Google Images : l'API officielle ferme et les services tiers demandent un compte, que l'animateur n'a pas pu ouvrir ;
   - la génération automatique du Swap Face : payante, repoussée « en fonction de la qualité » ;
   - la génération de duos ou de thèmes par Claude Code (chantier suivant) ;
   - les autres formats ;
@@ -29,24 +30,21 @@ L'appli fait déjà l'étape 4. **Ce chantier accélère les étapes 2 et 3**, s
 - **Anti-objectifs** :
   - faire piloter le site gratuit de Remaker par l'appli : c'est contraire à ses conditions d'utilisation, et fragile ;
   - lire les pages Google « à la main » : interdit, et casse souvent ;
-  - exposer une clé d'API au navigateur ;
-  - perdre une image parce que le site d'origine l'a retirée.
+  - perdre une image parce que le site d'origine l'a retirée : chaque image est recopiée dans notre stockage.
 
 ## 3. Contraintes
 
-- **L'API d'images de Google** (Custom Search JSON API) est fermée aux nouveaux clients depuis 2026 et s'arrête le 1er janvier 2027. Les vrais résultats Google Images passent donc par **SerpApi** (moteur `google_images`) :
-  - offre gratuite de 250 recherches par mois, très au-delà de l'usage prévu (environ 20 par soirée) ;
-  - il faut vérifier dans la documentation SerpApi que les recherches d'images comptent bien dans ce quota.
-- **La clé** `SERPAPI_KEY` reste côté serveur : `.env.local`, plus une variable **Secret** sur Vercel. Sans clé, la recherche affiche « Recherche d'images indisponible » et le collage reste possible.
-- **Les quiz sont privés** (décision de l'animateur) : les images de Google sont utilisées pour des soirées entre amis.
+- **Gratuit, sans compte et sans clé** : on interroge les API publiques de Wikimedia. Leur règlement demande un `User-Agent` explicite : on met un nom de client générique, sans nom ni adresse e-mail de l'animateur.
+- **Les quiz sont privés** (décision de l'animateur) : les images collées depuis Google sont utilisées pour des soirées entre amis.
 - **Le stockage reste celui d'aujourd'hui** : bucket `media`, clés opaques `<uuid>.<ext>`, 4 Mo maximum par image, JPEG, PNG, WebP ou GIF.
 - **Contraintes déjà posées** : interface en français ; toutes les routes et actions réservées à l'animateur (`requireHost`) ; Next 16 (`proxy.ts`, params en Promise, cacheComponents) ; tests Vitest sous `tests/`.
 
 ## 4. Approches considérées
 
-- **A. Tout dans l'atelier, version gratuite** (retenue) : recherche Google Images via SerpApi, collage, glisser-déposer ou lien, cadrage, étape Remaker guidée, dépôt du résultat, remplissage automatique.
+- **A. Tout dans l'atelier, version gratuite** (retenue) : suggestions Wikimedia, collage, glisser-déposer, fichier ou lien, cadrage, étape Remaker guidée, dépôt du résultat, remplissage automatique.
 - **B. A, plus des duos et photos proposés par Claude Code sous forme de pack importé** : plus puissant, prévu ensuite.
 - **C. Automatiser Remaker gratuitement** : écartée, pour les conditions d'utilisation et la fragilité. Piste future, payante : l'API officielle de Remaker par crédits, de l'ordre de 2,50 $ pour 150 swaps selon des sites tiers, ou un modèle sur Replicate.
+- **Recherche Google Images via un service tiers** (SerpApi, Serper.dev) : étudiée puis écartée par l'animateur, car SerpApi a bloqué la vérification du numéro de téléphone. Elle pourra revenir plus tard, comme une deuxième source à côté de Wikimedia.
 
 ## 5. Le parcours (une seule page, de haut en bas)
 
@@ -55,9 +53,11 @@ L'appli fait déjà l'étape 4. **Ce chantier accélère les étapes 2 et 3**, s
    - le prénom et le nom sont déduits : le premier mot est le prénom, le reste est le nom (« Jean-Claude Van Damme » donne « Jean-Claude » et « Van Damme ») ;
    - le prénom et le nom restent modifiables séparément, comme aujourd'hui.
 2. **Les photos** (par personne) :
-   - **Rechercher** lance une recherche Google Images sur le nom, et la requête est modifiable (par exemple ajouter « visage ») ;
-   - on affiche environ 8 vignettes, avec un bouton « Plus de résultats » si SerpApi le permet simplement ;
+   - **Chercher** lance la recherche Wikimedia sur le nom, et la requête est modifiable ;
+   - en premier vient la photo principale de l'article Wikipédia en français, s'il existe, puis les photos de Wikimedia Commons qui correspondent au nom ;
+   - environ 8 vignettes à la fois, avec un bouton « Plus de résultats » ;
    - un clic sur une vignette choisit la photo ;
+   - si rien ne convient, le message invite à chercher sur Google Images et à coller l'image ici. Un lien ouvre directement la recherche Google Images du nom dans un nouvel onglet ;
    - autres sources pour la même étape : coller avec Ctrl+V, glisser-déposer, choisir un fichier, appareil photo, ou coller un lien d'image.
 3. **Le cadrage** : après le choix, un cadre de zoom et de déplacement permet de centrer le visage.
    - Le résultat cadré, redimensionné et en JPEG est la photo d'origine enregistrée : c'est celle de l'avant/après sur la télé.
@@ -79,29 +79,33 @@ L'appli fait déjà l'étape 4. **Ce chantier accélère les étapes 2 et 3**, s
 
 - **Un seul circuit pour toutes les sources d'image** : n'importe quelle source donne un `Blob`, puis cadrage (canvas), puis `resizeImage`, puis envoi par la route existante `POST /api/host/media`. On évite ainsi les images brutes orphelines dans le stockage.
 - **Recherche** : une route réservée à l'animateur, par exemple `GET /api/host/images/search?q=` :
-  - elle appelle SerpApi côté serveur et renvoie une liste réduite (vignette, URL d'origine, titre, dimensions) ;
-  - la transformation de la réponse SerpApi est une fonction pure, testée ;
-  - les erreurs du quota ou de la clé sont traduites en messages français.
-- **Récupération d'une image distante** (vignette choisie ou lien collé) : une route réservée à l'animateur qui télécharge l'image côté serveur et la renvoie au navigateur. On contourne ainsi le CORS, qui empêcherait le cadrage en canvas. La route doit :
+  - elle appelle Wikimedia côté serveur ;
+  - photo principale de l'article : l'API REST de fr.wikipedia (`page/summary`), qui suit les redirections ;
+  - photos Commons : l'API `action=query` de commons.wikimedia.org, recherche dans l'espace des fichiers, avec `imageinfo` pour obtenir une vignette (environ 300 px) et une version moyenne (environ 1200 px de large, pour rester léger) ;
+  - on ne garde que les JPEG, PNG et WebP : pas de SVG, de PDF ni de vidéo ;
+  - une liste réduite est renvoyée (vignette, URL de la version moyenne, titre, dimensions), sans doublon ;
+  - la transformation des réponses Wikimedia est une fonction pure, testée ;
+  - en cas d'erreur réseau, un message en français s'affiche et le collage reste possible.
+- **Récupération d'une image distante** (vignette choisie ou lien collé) : une route réservée à l'animateur télécharge l'image côté serveur et la renvoie au navigateur, ce qui évite le CORS. Les liens collés depuis Google pointent vers n'importe quel site. La route doit :
   - accepter seulement `http`/`https` ;
   - refuser les adresses locales ou privées (garde-fou contre le SSRF), y compris après les redirections ;
   - avoir un délai maximal et une taille maximale ;
   - vérifier le vrai type par les premiers octets (JPEG, PNG, WebP, GIF), pas seulement l'en-tête ;
-  - si l'original est trop gros ou refuse le téléchargement, se rabattre sur la vignette.
+  - si l'image refuse le téléchargement, afficher « Copie l'image (clic droit, Copier l'image) puis colle-la ici ».
 - **Collage** : écouter l'événement `paste` sur la zone ou la page, récupérer `clipboardData.files` ou les éléments `image/*`.
 - **Téléchargement des photos cadrées** pour Remaker : générer le fichier côté navigateur, sans aller-retour serveur.
-- **Fonctions pures testées** : découpage prénom/nom, transformation SerpApi, validation d'URL (schéma, IP privées), détection du type par les octets.
-- **Documentation** : README (nouvelle variable `SERPAPI_KEY`, en local et sur Vercel) et `.env.example`.
+- **Fonctions pures testées** : découpage prénom/nom, transformation des réponses Wikimedia, validation d'URL (schéma, IP privées), détection du type par les octets.
+- **Aucune nouvelle variable d'environnement.**
 
 ## 7. Choix faits par Claude (à corriger si besoin)
 
-- **Une recherche compte pour une seule fois** : SerpApi renvoie environ 100 images par appel. On n'en affiche que 8 ; « Plus de résultats » fait défiler ces mêmes résultats sans nouvel appel. Le quota gratuit est de 250 recherches par mois et 50 par heure, selon la page tarifs de SerpApi.
-- **La limite de Vercel** : une réponse de fonction ne peut pas dépasser 4,5 Mo. La route de récupération plafonne donc l'image distante à environ 4 Mo et se rabat sur la vignette au-delà.
+- **La limite de Vercel** : une réponse de fonction ne peut pas dépasser 4,5 Mo. La route de récupération plafonne donc l'image distante à environ 4 Mo. Pour Wikimedia, on demande la version moyenne plutôt que l'original.
 - **Le résultat de Remaker n'est pas recadré** : il garde le cadrage de la photo « Original Image », qui est déjà cadrée. Il passe seulement par `resizeImage`.
 - **Chaque image échangée est étiquetée selon son sens** (« Visage de Mimie sur Teddy »). Le modèle de données ne change pas (`swapImages` : 1 ou 2).
 - **L'écran est pensé d'abord pour le PC**, à cause de Remaker et du Ctrl+V. Sur téléphone, il reste utilisable avec le choix de fichier et l'appareil photo.
 - **En édition**, les images déjà enregistrées s'affichent et peuvent être remplacées ; le recadrage ne s'applique qu'aux nouvelles images.
-- **Le cadrage ne garde pas l'image d'origine** : seul le résultat cadré est stocké, comme prévu au §6.
+- **Le cadrage ne garde pas l'image d'origine** : seul le résultat cadré est stocké.
+- **Le lien « Chercher sur Google Images »** ouvre simplement `https://www.google.com/search?tbm=isch&q=<nom>` dans un nouvel onglet : aucune lecture de Google par l'appli.
 
 ## 8. Laissé au constructeur
 
