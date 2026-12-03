@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { HttpError } from '@/app/jouer/status'
+import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
+import { unlockAudio } from '@/client/audio'
 import { useGameChannel } from '@/client/useGameChannel'
 import { QrJoin } from '@/components/QrJoin'
 import { Scoreboard, rankTeams } from '@/components/Scoreboard'
@@ -22,11 +23,8 @@ export function Screen({ code }: { code: string }) {
   const [launched, setLaunched] = useState(false)
 
   function launch() {
-    // Le clic débloque l'audio : contexte créé puis repris.
-    try {
-      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (Ctx) void new Ctx().resume()
-    } catch {}
+    // Le clic débloque l'audio (contexte créé puis repris).
+    unlockAudio()
     setLaunched(true)
   }
 
@@ -42,24 +40,32 @@ export function Screen({ code }: { code: string }) {
 }
 
 function Game({ code }: { code: string }) {
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<null | 'gone' | 'retry'>(null)
   const fetchSnapshot = useCallback(async () => {
     try {
       const s = await fetchPublic(code)
-      setFailed(false)
+      setFailed(null)
       return s
     } catch (e) {
-      setFailed(true)
+      setFailed(classifyError(e))
       throw e
     }
   }, [code])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot })
 
+  if (!snapshot && failed === 'gone') {
+    return (
+      <main className={shell}>
+        <h1 className="text-7xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+        <p className="text-5xl">Partie introuvable</p>
+      </main>
+    )
+  }
   if (!snapshot) {
     return (
       <main className={shell}>
         <h1 className="text-7xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
-        <p className="text-5xl text-white/80">{failed ? 'Connexion difficile…' : 'Chargement…'}</p>
+        <p className="text-5xl text-white/80">{failed === 'retry' ? 'Connexion difficile…' : 'Chargement…'}</p>
       </main>
     )
   }
@@ -98,7 +104,7 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
             <p className="text-5xl font-bold">{t.name}</p>
             <ul className="flex flex-col gap-1">
               {t.nicknames.map((n) => (
-                <li key={n} className="tv-fade-in text-4xl text-white/90">{n}</li>
+                <li key={n} className="tv-fade-in text-5xl text-white/90">{n}</li>
               ))}
             </ul>
           </div>
@@ -145,7 +151,7 @@ function Ended({ teams }: { teams: TeamView[] }) {
         {winners.map((t) => (
           <div key={t.id} className="flex flex-col items-center gap-4 text-center">
             <p className="text-9xl font-bold" style={{ color: t.color }}>{t.name}</p>
-            <p className="max-w-3xl text-4xl text-white/90">{t.nicknames.join(' · ')}</p>
+            <p className="max-w-3xl text-5xl text-white/90">{t.nicknames.join(' · ')}</p>
           </div>
         ))}
       </div>

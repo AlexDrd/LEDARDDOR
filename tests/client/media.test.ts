@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mediaUrl } from './media'
+import { mediaUrl } from '@/client/media'
 
 describe('mediaUrl', () => {
   beforeEach(() => vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co'))
