@@ -105,7 +105,7 @@ Il est lisible à 4 mètres : gros textes, contrastes forts. Les transitions rep
 ### 7.2 Téléphone joueur (`/jouer`)
 
 - **Rejoindre** : on scanne le QR code (ou on saisit le code), puis on donne un pseudo et une équipe. Après un rechargement, le joueur revient dans la même équipe sans rien ressaisir.
-- **Pendant une question** : le joueur voit un champ de saisie, ou des boutons selon le format, plus son état (« envoyé », « bloqué 3 s », « attendez votre tour », « l'équipe B a trouvé »).
+- **Pendant une question** : le joueur voit un champ de saisie, ou des boutons selon le format, plus son état (« raté, réessaie ! », « attendez votre tour », « l'équipe B a trouvé »).
 - **Ne révèle jamais la réponse** avant l'écran télé.
 
 ### 7.3 Télécommande de l'animateur (`/animer`)
@@ -132,13 +132,13 @@ C'est l'espace de création, réservé à l'animateur et utilisable sur ordinate
 2. Il ouvre `/animer` sur son téléphone.
 3. Les joueurs scannent le QR code et rejoignent une équipe. L'écran affiche les équipes qui se remplissent.
 4. L'animateur déroule la playlist. Chaque question suit les étapes de son format, et l'animateur passe d'une étape à l'autre depuis la télécommande.
-5. Les scores sont tenus automatiquement, avec un écran de scores à la demande et aux pauses prévues dans le quiz.
+5. Les scores sont tenus automatiquement. **L'animateur peut afficher les scores à l'écran à n'importe quel moment** (décision de l'animateur), d'un bouton de la télécommande. Il revient ensuite exactement où il en était, y compris au milieu d'une question. Les pauses prévues dans le quiz affichent aussi les scores.
 6. Écran de fin, avec le classement. Les questions jouées sont marquées « déjà joué ».
 
 **Règles communes de réponse**
 - **Tout membre d'une équipe peut répondre** depuis son téléphone. Plusieurs téléphones par équipe, c'est voulu : ça implique plus de monde.
 - Dans les épreuves de rapidité, **la première bonne réponse reçue par le serveur gagne**. C'est le serveur qui arbitre, pas l'horloge des téléphones.
-- **Une mauvaise réponse bloque son auteur 3 secondes**, pas son équipe **[choix Claude]**. Ça limite le spam.
+- **Aucun blocage après une mauvaise réponse : les joueurs peuvent envoyer autant de réponses qu'ils veulent, aussi vite qu'ils veulent.** C'est la décision de l'animateur pour le Swap Face, étendue aux autres formats de rapidité par souci de cohérence **[choix Claude]**. Le serveur doit encaisser des rafales de réponses sans ralentir.
 - Par défaut, une manche gagnée rapporte 1 point. Le barème est réglable par question **[choix Claude]**.
 
 **Tolérance des réponses tapées [choix Claude, détails laissés au constructeur]**
@@ -295,4 +295,4 @@ L'ordre est réglable par l'animateur. La logique : avoir une soirée jouable t�
 
 ## 14. Questions ouvertes
 
-Aucune question bloquante. La date de la première soirée n'est pas fixée. Si elle se rapproche, on pourra réduire l'étape 1 aux formats de rapidité, au Classement et à la Comparaison, et livrer le Juste Prix et le Duel juste après.
+Aucune question bloquante. Aucune date de soirée n'est prévue : on construit l'appli d'abord, sans contrainte de calendrier (décision de l'animateur).
