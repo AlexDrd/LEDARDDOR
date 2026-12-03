@@ -317,6 +317,7 @@ export interface GameStore {
   getGameByCode(code: string): Promise<GameRow | null>;
   listActiveGames(): Promise<GameRow[]>;                          // phase ≠ 'ended', plus récentes d'abord
   updateGameState(gameId: string, expectedVersion: number, state: GameState): Promise<boolean>; // version+1 si expectedVersion correspond
+  touchGame(gameId: string): Promise<number>;                     // version+1 inconditionnel (atomique), renvoie la nouvelle version — ajouté en revue de la Task 6
   listTeams(gameId: string): Promise<TeamRow[]>;                   // triées par position
   createPlayer(input: { gameId: string; teamId: string; nickname: string; tokenHash: string }): Promise<PlayerRow>;
   findPlayerByTokenHash(gameId: string, tokenHash: string): Promise<PlayerRow | null>;
@@ -506,6 +507,8 @@ Schéma (`0001_init.sql`), RLS activé partout, **aucune politique anon** (tout 
 Notes d'implémentation :
 - `claimWin` = `insert … on conflict do nothing` ; on regarde si une ligne a été insérée.
 - `updateGameState` = `update games set state, version = version + 1 where id = $1 and version = $2`, en vérifiant le nombre de lignes modifiées.
+- `touchGame` = `update games set version = version + 1 where id = $1 returning version` (une seule requête, donc atomique).
+- Les éléments triés « par ordre d'arrivée » (`listPlayers`, `listAttempts`, `listActiveGames`) ont besoin d'une colonne de départage (`seq bigserial` ou `bigint generated always as identity`) en plus de `created_at`.
 - Les routes sont minces : validation zod du corps, appel au service, puis traduction des erreurs (`NotFoundError` → 404, `HostOnlyError` → 401, erreurs de validation → 400).
 - Le middleware rafraîchit la session Supabase (patron `@supabase/ssr`) et redirige `/animer`, `/atelier` et `/ecran` (exactement, sans code) vers `/connexion` si l'utilisateur n'est pas connecté. **`/ecran/[code]` et `/jouer/**` restent publics.**
 - `/connexion` envoie un lien magique (`signInWithOtp`) ; `/auth/callback` échange le code contre une session.
