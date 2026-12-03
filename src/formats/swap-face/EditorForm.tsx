@@ -37,7 +37,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   const [orig1, setOrig1] = useState(initial?.originalImages[0] ?? '')
   const [orig2, setOrig2] = useState(initial?.originalImages[1] ?? '')
   const [note, setNote] = useState(initial?.note ?? '')
-  const [points, setPoints] = useState(initialPoints)
+  const [pointsText, setPointsText] = useState(String(initialPoints))
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
@@ -52,6 +52,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    const points = Number(pointsText.trim())
+    if (pointsText.trim() === '' || !Number.isInteger(points) || points < 0) return setErrors(['Points : entier positif ou nul attendu.'])
     const v = validateQuestionContent('swap-face', content)
     if (!v.ok) return setErrors(frenchErrors(v.errors))
     setBusy(true)
@@ -94,7 +96,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
       </label>
       <label className="flex flex-col gap-1">Points
-        <input type="number" min={0} value={points} onChange={(e) => setPoints(Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={`${field} w-28`} />
+        <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
       </label>
       <Preview content={content} />
       {errors.length > 0 ? (

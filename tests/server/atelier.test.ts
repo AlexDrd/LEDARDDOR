@@ -63,6 +63,13 @@ function defineSuite(): void {
     const after = await getQuizItemInputs(db, quizId)
     expect(after).toEqual([{ kind: 'question', questionId: q2.id, label: undefined }])
 
+    // question inexistante : erreur, quiz intact
+    const ghost = '22222222-2222-4222-8222-222222222222'
+    await expect(setQuizItems(db, quizId, [{ kind: 'title', label: 'x' }, { kind: 'question', questionId: ghost }])).rejects.toThrow()
+    expect(await getQuizItemInputs(db, quizId)).toEqual([{ kind: 'question', questionId: q2.id, label: undefined }])
+    // mise à jour d'une question inconnue : erreur
+    await expect(saveQuestion(db, { id: ghost, themeId, format: 'swap-face', content, points: 1 })).rejects.toThrow('introuvable')
+
     await deleteQuestion(db, q2.id)
     expect(await getQuizItemInputs(db, quizId)).toEqual([])
     expect((await db.from('questions').select('id').eq('id', q2.id)).data).toEqual([])

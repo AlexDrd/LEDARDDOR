@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { validateQuestionContent } from '@/formats/registry'
 import type { FormatId } from '@/formats/types'
 import type { ItemKind } from '@/engine/types'
+import { IdInput, NameInput, QuizItemsInput, SaveQuestionInput, parseInput } from './atelier-input'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>
@@ -27,8 +28,7 @@ const toQuestion = (r: Row): QuestionRow => ({
 })
 
 export async function createTheme(db: SupabaseClient, name: string): Promise<{ id: string }> {
-  const n = name.trim()
-  if (!n) throw new Error('Le nom du thème est obligatoire.')
+  const n = parseInput(NameInput, name, 'Nom du thème')
   return check(await db.from('themes').insert({ name: n }).select('id').single(), 'createTheme') as { id: string }
 }
 
@@ -36,12 +36,16 @@ export async function saveQuestion(
   db: SupabaseClient,
   input: { id?: string; themeId: string; format: FormatId; content: unknown; points: number },
 ): Promise<{ id: string }> {
+  input = parseInput(SaveQuestionInput, input, 'Question') as typeof input
   const v = validateQuestionContent(input.format, input.content)
   if (!v.ok) throw new QuestionInvalidError(v.errors)
-  if (!Number.isInteger(input.points) || input.points < 0) throw new QuestionInvalidError(['points : entier positif attendu'])
   const row = { theme_id: input.themeId, format: input.format, content: input.content, points: input.points }
   if (input.id) {
-    check(await db.from('questions').update({ ...row, updated_at: new Date().toISOString() }).eq('id', input.id), 'saveQuestion')
+    const rows = check(
+      await db.from('questions').update({ ...row, updated_at: new Date().toISOString() }).eq('id', input.id).select('id'),
+      'saveQuestion',
+    ) as Row[]
+    if (rows.length === 0) throw new Error('Question introuvable.')
     return { id: input.id }
   }
   return check(await db.from('questions').insert(row).select('id').single(), 'saveQuestion') as { id: string }
@@ -49,28 +53,41 @@ export async function saveQuestion(
 
 /** Retire d'abord la question des quiz (sinon l'élément resterait « question » sans question). */
 export async function deleteQuestion(db: SupabaseClient, id: string): Promise<void> {
+  id = parseInput(IdInput, id, 'Question')
   check(await db.from('quiz_items').delete().eq('question_id', id), 'deleteQuestion(éléments)')
   check(await db.from('questions').delete().eq('id', id), 'deleteQuestion')
 }
 
 export async function createQuiz(db: SupabaseClient, title: string): Promise<{ id: string }> {
-  const t = title.trim()
-  if (!t) throw new Error('Le titre du quiz est obligatoire.')
+  const t = parseInput(NameInput, title, 'Titre du quiz')
   return check(await db.from('quizzes').insert({ title: t }).select('id').single(), 'createQuiz') as { id: string }
 }
 
-/** Remplace tous les éléments du quiz ; positions 0..n-1. */
+/** Remplace tous les éléments du quiz ; positions 0..n-1. Sans transaction : on vérifie d'abord, et on restaure l'ancien contenu si l'insertion échoue. */
 export async function setQuizItems(db: SupabaseClient, quizId: string, items: QuizItemInput[]): Promise<void> {
-  for (const [i, it] of items.entries()) {
-    if (it.kind === 'question' && !it.questionId) throw new Error(`Élément ${i + 1} : question manquante.`)
+  quizId = parseInput(IdInput, quizId, 'Quiz')
+  items = parseInput(QuizItemsInput, items, 'Éléments du quiz') as QuizItemInput[]
+  const wanted = [...new Set(items.flatMap((it) => (it.kind === 'question' ? [it.questionId!] : [])))]
+  if (wanted.length) {
+    const found = new Set((check(await db.from('questions').select('id').in('id', wanted), 'setQuizItems(vérification)') as Row[]).map((r) => r.id))
+    const missing = wanted.filter((q) => !found.has(q))
+    if (missing.length) throw new Error(`Question introuvable (supprimée ?) : ${missing.length} élément(s). Quiz inchangé.`)
   }
+  const previous = check(
+    await db.from('quiz_items').select('position, kind, question_id, label').eq('quiz_id', quizId).order('position'),
+    'setQuizItems(lecture)',
+  ) as Row[]
   check(await db.from('quiz_items').delete().eq('quiz_id', quizId), 'setQuizItems(suppression)')
   if (items.length === 0) return
-  check(await db.from('quiz_items').insert(items.map((it, i) => ({
+  const res = await db.from('quiz_items').insert(items.map((it, i) => ({
     quiz_id: quizId, position: i, kind: it.kind,
     question_id: it.kind === 'question' ? it.questionId : null,
     label: it.label?.trim() || null,
-  }))), 'setQuizItems(insertion)')
+  })))
+  if (res.error) {
+    if (previous.length) await db.from('quiz_items').insert(previous.map((r) => ({ ...r, quiz_id: quizId })))
+    throw new Error(`setQuizItems(insertion) : ${res.error.message}`)
+  }
 }
 
 export async function listThemes(db: SupabaseClient): Promise<ThemeRow[]> {
