@@ -1,0 +1,28 @@
+import type { GameState, ItemKind } from './types'
+import type { HostItemView, PublicItemView } from '@/formats/types'
+import type { AttemptRow } from '@/server/store'
+
+export interface TeamView { id: string; name: string; color: string; score: number; players: number; nicknames: string[] }
+export interface PublicSnapshot {
+  code: string
+  version: number
+  phase: GameState['phase']
+  overlay: GameState['overlay']
+  teams: TeamView[]
+  current: null | {
+    itemId: string
+    kind: ItemKind
+    label: string | null
+    step: number
+    steps: number
+    view: PublicItemView | null
+    round: null | { status: 'open' | 'closed'; winner: null | { teamId: string; answer: string } }
+  }
+}
+export interface PlayerSnapshot extends PublicSnapshot { me: { playerId: string; nickname: string; teamId: string } }
+export interface HostSnapshot extends PublicSnapshot {
+  hostChannel: string
+  host: HostItemView | null
+  attempts: AttemptRow[]
+  nextLabel: string | null
+}
