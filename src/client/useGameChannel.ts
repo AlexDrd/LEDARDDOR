@@ -14,9 +14,12 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
   topic: string
   fetchSnapshot: () => Promise<T>
   extraTopic?: { topic: string; onEvent: (event: string, payload: unknown) => void }
+  /** Incrémenter pour forcer un nouveau chargement (ex. après une action). */
+  refreshKey?: number
 }): T | null {
   const [snapshot, setSnapshot] = useState<T | null>(null)
   const optsRef = useRef(opts)
+  const triggerRef = useRef<(() => void) | null>(null)
   useEffect(() => {
     optsRef.current = opts
   })
@@ -32,6 +35,7 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
         if (alive) setSnapshot(merge)
       },
     )
+    triggerRef.current = () => refetcher.trigger()
     refetcher.trigger()
 
     const channel = supabase
@@ -62,11 +66,17 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
 
     return () => {
       alive = false
+      triggerRef.current = null
       document.removeEventListener('visibilitychange', onVisible)
       void supabase.removeChannel(channel)
       if (extraChannel) void supabase.removeChannel(extraChannel)
     }
   }, [topic, extra])
+
+  const { refreshKey } = opts
+  useEffect(() => {
+    if (refreshKey) triggerRef.current?.()
+  }, [refreshKey])
 
   return snapshot
 }

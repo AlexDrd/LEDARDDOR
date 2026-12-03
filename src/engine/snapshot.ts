@@ -20,10 +20,14 @@ export interface PublicSnapshot {
   }
 }
 export interface PlayerSnapshot extends PublicSnapshot { me: { playerId: string; nickname: string; teamId: string } }
+export interface HostAttempt extends AttemptRow { nickname: string }
 export interface HostSnapshot extends PublicSnapshot {
   hostChannel: string
   host: HostItemView | null
-  attempts: AttemptRow[]
+  /** position (1-based) de l'élément courant et nombre total d'éléments (0 hors jeu) */
+  position: number
+  total: number
+  attempts: HostAttempt[]
   nextLabel: string | null
 }
 

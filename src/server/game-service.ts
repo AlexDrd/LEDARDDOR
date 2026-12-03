@@ -101,8 +101,11 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const snap = await buildPublic(d.store, g, rows)
   const row = g.state.phase === 'playing' ? rows[g.state.index] : undefined
   const host = row?.question ? getFormat(row.question.format).hostView(row.question.content) : null
-  const attempts = g.state.round ? await d.store.listAttempts(g.id, g.state.round.key, 50) : []
-  return { ...snap, hostChannel: g.hostChannel, host, attempts, nextLabel: nextLabelOf(rows, g.state.index) }
+  const rawAttempts = g.state.round ? await d.store.listAttempts(g.id, g.state.round.key, 50) : []
+  const nicknames = new Map((await d.store.listPlayers(g.id)).map((p) => [p.id, p.nickname]))
+  const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))
+  const position = row ? g.state.index + 1 : 0
+  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index) }
 }
 
 /** claimWin → points → applyWin, pour la manche ouverte courante. */

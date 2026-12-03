@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "seed:dev": "tsx scripts/dev-seed.ts",
-    "dev:host": "tsx scripts/dev-host.ts"
+    "dev:host": "tsx --env-file=.env.local scripts/dev-host.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
