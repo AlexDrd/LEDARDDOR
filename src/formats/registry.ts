@@ -9,3 +9,12 @@ export function getFormat(id: FormatId): FormatDef<unknown> {
   if (!f) throw new Error(`Format inconnu : ${id}`)
   return f
 }
+
+export type ContentValidation = { ok: true } | { ok: false; errors: string[] }
+
+/** Valide le contenu d'une question avec le schéma de son format ; messages lisibles (chemin : message). */
+export function validateQuestionContent(format: FormatId, content: unknown): ContentValidation {
+  const r = getFormat(format).schema.safeParse(content)
+  if (r.success) return { ok: true }
+  return { ok: false, errors: r.error.issues.map((i) => `${i.path.join('.') || 'contenu'} : ${i.message}`) }
+}

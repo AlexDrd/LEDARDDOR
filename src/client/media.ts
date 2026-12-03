@@ -3,3 +3,22 @@ export function mediaUrl(path: string): string {
   const key = path.split('/').map(encodeURIComponent).join('/')
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${key}`
 }
+
+/**
+ * Redimensionne une image (côté le plus long ≤ maxSide, sans agrandir) en JPEG qualité 0.85 via canvas.
+ * Navigateur uniquement. Les GIF sont renvoyés tels quels (le canvas perdrait l'animation).
+ */
+export async function resizeImage(file: File, maxSide = 1600): Promise<Blob> {
+  if (file.type === 'image/gif') return file
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas indisponible')
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion impossible'))), 'image/jpeg', 0.85))
+}
