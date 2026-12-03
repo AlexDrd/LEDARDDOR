@@ -19,7 +19,7 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
 
   async function search() {
     const q = query.trim()
-    if (!q) return
+    if (!q || searching || fetching) return
     setSearching(true)
     setError(null)
     try {
@@ -33,6 +33,7 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
   }
 
   async function pick(c: ImageCandidate) {
+    if (searching || fetching) return
     setFetching(true)
     setError(null)
     try {
@@ -55,7 +56,7 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
           aria-label="Rechercher une photo"
           className={`${field} min-w-0 flex-1`}
         />
-        <button type="button" disabled={searching || !query.trim()} onClick={() => void search()} className={btn}>Chercher</button>
+        <button type="button" disabled={searching || fetching || !query.trim()} onClick={() => void search()} className={btn}>Chercher</button>
       </div>
       <a href={googleImagesUrl(query)} target="_blank" rel="noopener noreferrer" className="text-sm underline">Chercher sur Google Images ↗</a>
       {searching ? <p role="status" className="text-sm">Recherche…</p> : null}
@@ -71,7 +72,7 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
               <li key={c.url}>
                 <button
                   type="button"
-                  disabled={fetching}
+                  disabled={fetching || searching}
                   onClick={() => void pick(c)}
                   title={c.title}
                   className="block aspect-square w-full overflow-hidden rounded-xl bg-white/10 disabled:opacity-50"

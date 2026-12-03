@@ -4,6 +4,8 @@ import { useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
 import { fetchViaServer, pickImageFile } from '@/client/image-tools'
 
+const NOT_IMAGE = "Ce n'est pas une image."
+
 /** Zone de sélection d'une image : collage, glisser-déposer, fichier, appareil photo ou lien. */
 export function ImageSourcePicker({ label, onPick, busy }: { label: string; onPick: (blob: Blob) => void; busy?: boolean }) {
   const [link, setLink] = useState('')
@@ -15,12 +17,12 @@ export function ImageSourcePicker({ label, onPick, busy }: { label: string; onPi
 
   async function importLink(url: string) {
     const clean = url.trim()
-    if (!clean) return
+    if (!clean || disabled) return
     setLoading(true)
     setError(null)
     try {
       const blob = await fetchViaServer(clean)
-      if (blob.type && !blob.type.startsWith('image/')) throw new Error('Ce n\'est pas une image.')
+      if (blob.type && !blob.type.startsWith('image/')) throw new Error(NOT_IMAGE)
       setLink('')
       onPick(blob)
     } catch (e) {
@@ -31,39 +33,36 @@ export function ImageSourcePicker({ label, onPick, busy }: { label: string; onPi
   }
 
   function handleFile(file: File | null | undefined) {
-    if (!file) return
+    if (!file || disabled) return
     setError(null)
     if (!file.type.startsWith('image/')) {
-      setError('Ce n\'est pas une image.')
+      setError(NOT_IMAGE)
       return
     }
     onPick(file)
   }
 
-  function onPaste(e: React.ClipboardEvent<HTMLDivElement>) {
-    if (e.target instanceof HTMLInputElement) return
-    const file = pickImageFile(e.clipboardData)
+  function handleTransfer(dt: DataTransfer, textTypes: string[]) {
+    if (disabled) return
+    const file = pickImageFile(dt)
     if (file) {
-      e.preventDefault()
       handleFile(file)
       return
     }
-    const text = e.clipboardData.getData('text/plain').trim()
-    e.preventDefault()
+    const text = textTypes.map((t) => dt.getData(t)).find((v) => v)?.trim() ?? ''
     if (text.startsWith('http')) void importLink(text)
-    else setError('Ce n\'est pas une image.')
+    else setError(NOT_IMAGE)
+  }
+
+  function onPaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    if (e.target instanceof HTMLInputElement) return
+    e.preventDefault()
+    handleTransfer(e.clipboardData, ['text/plain'])
   }
 
   function onDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault()
-    const file = pickImageFile(e.dataTransfer)
-    if (file) {
-      handleFile(file)
-      return
-    }
-    const text = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain')).trim()
-    if (text.startsWith('http')) void importLink(text)
-    else setError('Ce n\'est pas une image.')
+    handleTransfer(e.dataTransfer, ['text/uri-list', 'text/plain'])
   }
 
   return (
