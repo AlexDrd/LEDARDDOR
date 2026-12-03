@@ -11,3 +11,12 @@ dist/
 
 # Claude Code local
 .claude/settings.local.json
+
+# testing / misc
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# supabase CLI
+supabase/.temp/

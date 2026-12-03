@@ -1,0 +1,172 @@
+'use client'
+
+import { useCallback, useState } from 'react'
+import { classifyError, HttpError } from '@/app/jouer/status'
+import { useGameChannel } from '@/client/useGameChannel'
+import type { HostSnapshot } from '@/engine/snapshot'
+import { gameTopic, hostTopic } from '@/lib/topics'
+import { Attempts } from './attempts'
+import { canAccept, controlsFor, headerLabel } from './remote-logic'
+import { TeamControls } from './team-controls'
+
+const shell = 'flex min-h-dvh flex-col bg-[#1F2F3A] text-white'
+const bigBtn =
+  'min-h-16 flex-1 rounded-2xl text-xl font-bold disabled:opacity-40 active:brightness-90'
+
+type Command =
+  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
+  | { type: 'acceptAttempt'; attemptId: string }
+  | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
+
+async function fetchHost(code: string): Promise<HostSnapshot> {
+  const res = await fetch(`/api/host/games/${code}`, { cache: 'no-store' })
+  if (!res.ok) throw new HttpError(res.status)
+  return res.json()
+}
+
+export function Remote({ code }: { code: string }) {
+  const [failed, setFailed] = useState<null | 'gone' | 'retry'>(null)
+  const [hostChannel, setHostChannel] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchSnapshot = useCallback(async () => {
+    try {
+      const s = await fetchHost(code)
+      setFailed(null)
+      setHostChannel(s.hostChannel)
+      return s
+    } catch (e) {
+      setFailed(classifyError(e))
+      throw e
+    }
+  }, [code])
+
+  const refetch = useCallback(() => setRefreshKey((k) => k + 1), [])
+  const snapshot = useGameChannel<HostSnapshot>({
+    topic: gameTopic(code),
+    fetchSnapshot,
+    // Signal seulement : le contenu des diffusions n'est jamais lu.
+    extraTopic: hostChannel ? { topic: hostTopic(hostChannel), onEvent: () => {} } : undefined,
+    refreshKey,
+    shouldRetry: (e) => classifyError(e) !== 'gone',
+  })
+
+  /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
+  async function run(key: string, cmd: Command) {
+    if (busy === key) return
+    setBusy(key)
+    setError(null)
+    try {
+      const res = await fetch(`/api/host/games/${code}/action`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(cmd),
+      })
+      if (!res.ok) throw new HttpError(res.status)
+    } catch {
+      setError('Action impossible, réessayez.')
+    } finally {
+      setBusy(null)
+      refetch()
+    }
+  }
+
+  if (!snapshot) {
+    return (
+      <main className={`${shell} items-center justify-center gap-3 p-6 text-center`}>
+        <h1 className="text-3xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+        <p className="text-xl">
+          {failed === 'gone' ? 'Partie introuvable' : failed === 'retry' ? 'Connexion difficile…' : 'Chargement…'}
+        </p>
+      </main>
+    )
+  }
+
+  const c = controlsFor(snapshot)
+  const end = () => {
+    if (window.confirm('Terminer la partie ? Cette action est définitive.')) void run('end', { type: 'end' })
+  }
+
+  return (
+    <main className={shell}>
+      <header className="sticky top-0 z-10 flex flex-col gap-2 bg-[#1F2F3A] p-4 shadow-lg">
+        <p className="text-sm text-white/70">Partie {snapshot.code}</p>
+        <h1 className="text-xl font-bold text-[#B8864B]">{headerLabel(snapshot)}</h1>
+        {snapshot.phase === 'playing' ? (
+          <p className="text-sm text-white/80">Suivant : {snapshot.nextLabel ?? 'fin de la partie'}</p>
+        ) : null}
+        <ul className="flex flex-wrap gap-2">
+          {snapshot.teams.map((t) => (
+            <li key={t.id} className="rounded-full px-3 py-1 text-base font-bold" style={{ backgroundColor: t.color }}>
+              {t.name} {t.score}
+            </li>
+          ))}
+        </ul>
+      </header>
+
+      <div className="flex flex-1 flex-col gap-5 p-4">
+        {snapshot.host ? (
+          <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
+            <p className="text-sm text-white/70">Réponse (privé)</p>
+            <p className="text-3xl font-bold">{snapshot.host.answer}</p>
+            {snapshot.host.notes ? <p className="mt-2 text-base text-white/80">{snapshot.host.notes}</p> : null}
+          </section>
+        ) : null}
+
+        <button
+          type="button"
+          disabled={!c.canToggleScores || busy === 'toggleScores'}
+          onClick={() => void run('toggleScores', { type: 'toggleScores' })}
+          className="min-h-14 rounded-2xl border-2 border-[#B8864B] text-lg font-bold disabled:opacity-40"
+          aria-pressed={snapshot.overlay === 'scores'}
+        >
+          Scores à l&apos;écran : {snapshot.overlay === 'scores' ? 'oui' : 'non'}
+        </button>
+
+        <Attempts
+          attempts={snapshot.attempts}
+          teams={snapshot.teams}
+          canAccept={(a) => canAccept(a, snapshot)}
+          busy={busy}
+          onAccept={(id) => void run(`accept:${id}`, { type: 'acceptAttempt', attemptId: id })}
+        />
+
+        {c.canAdjust ? (
+          <TeamControls
+            teams={snapshot.teams}
+            busy={busy}
+            onAdjust={(teamId, points, reason) => void run(`adj:${teamId}:${reason}:${points}`, { type: 'adjustScore', teamId, points, reason })}
+          />
+        ) : null}
+
+        {c.canEnd ? (
+          <button type="button" onClick={end} disabled={busy === 'end'} className="min-h-12 rounded-2xl bg-red-900/60 text-base font-bold">
+            Terminer la partie
+          </button>
+        ) : null}
+      </div>
+
+      <footer className="sticky bottom-0 flex flex-col gap-2 bg-[#1F2F3A] p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.4)]">
+        {error ? <p role="alert" className="text-center text-base text-red-300">{error}</p> : null}
+        <div className="flex gap-3">
+          {c.canStart ? (
+            <button type="button" disabled={busy === 'start'} onClick={() => void run('start', { type: 'start' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
+              Lancer
+            </button>
+          ) : (
+            <>
+              <button type="button" disabled={!c.canPrev || busy === 'prev'} onClick={() => void run('prev', { type: 'prev' })} className={`${bigBtn} bg-white/15`}>
+                ◀ Précédent
+              </button>
+              <button type="button" disabled={!c.canNext || busy === 'next'} onClick={() => void run('next', { type: 'next' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
+                Suivant ▶
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
+    </main>
+  )
+}

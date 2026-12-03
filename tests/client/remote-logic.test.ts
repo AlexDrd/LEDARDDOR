@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import type { HostAttempt, HostSnapshot } from '@/engine/snapshot'
+import { canAccept, controlsFor, headerLabel, newestFirst } from '@/app/animer/[code]/remote-logic'
+
+function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
+  return {
+    code: 'ABCD', version: 1, phase: 'playing', overlay: null, teams: [],
+    current: { itemId: 'i', kind: 'question', label: null, step: 0, steps: 3, view: { format: 'swap-face', step: 0, data: {} }, round: { status: 'open', winner: null } },
+    hostChannel: 'h', host: null, position: 3, total: 12, attempts: [], nextLabel: null,
+    ...over,
+  }
+}
+const att = (id: string, createdAt: string, accepted = false): HostAttempt => ({
+  id, gameId: 'g', roundKey: 'r', playerId: 'p', teamId: 't', text: id, accepted, createdAt, nickname: 'Zoé',
+})
+
+describe('headerLabel', () => {
+  it('question : position, format, étape', () => {
+    expect(headerLabel(snap())).toBe('3/12 · Swap Face · étape 1/3')
+  })
+  it('élément sans question : libellé, sans étape', () => {
+    const s = snap({ current: { itemId: 'i', kind: 'title', label: 'Manche 2', step: 0, steps: 1, view: null, round: null } })
+    expect(headerLabel(s)).toBe('3/12 · Manche 2')
+    const sc = snap({ current: { itemId: 'i', kind: 'scores', label: null, step: 0, steps: 1, view: null, round: null } })
+    expect(headerLabel(sc)).toBe('3/12 · Scores')
+  })
+  it('lobby et fin', () => {
+    expect(headerLabel(snap({ phase: 'lobby', current: null }))).toBe('Salon d\u2019attente')
+    expect(headerLabel(snap({ phase: 'ended', current: null }))).toBe('Partie terminée')
+  })
+})
+
+describe('newestFirst', () => {
+  it('trie du plus récent au plus ancien sans muter', () => {
+    const input = [att('a', '2026-01-01T10:00:00Z'), att('c', '2026-01-01T10:00:02Z'), att('b', '2026-01-01T10:00:01Z')]
+    expect(newestFirst(input).map((a) => a.id)).toEqual(['c', 'b', 'a'])
+    expect(input.map((a) => a.id)).toEqual(['a', 'c', 'b'])
+  })
+})
+
+describe('controlsFor', () => {
+  it('lobby : seulement Lancer', () => {
+    expect(controlsFor(snap({ phase: 'lobby', current: null }))).toEqual({
+      canStart: true, canPrev: false, canNext: false, canToggleScores: false, canEnd: false, canAdjust: false,
+    })
+  })
+  it('en jeu : navigation active, pas de Lancer', () => {
+    const c = controlsFor(snap())
+    expect(c).toMatchObject({ canStart: false, canPrev: true, canNext: true, canToggleScores: true, canEnd: true, canAdjust: true })
+  })
+  it('terminée : rien sauf les corrections de score', () => {
+    expect(controlsFor(snap({ phase: 'ended', current: null }))).toEqual({
+      canStart: false, canPrev: false, canNext: false, canToggleScores: false, canEnd: false, canAdjust: true,
+    })
+  })
+})
+
+describe('canAccept', () => {
+  it('refusée + manche ouverte seulement', () => {
+    expect(canAccept(att('a', 'x'), snap())).toBe(true)
+    expect(canAccept(att('a', 'x', true), snap())).toBe(false)
+    const closed = snap({ current: { ...snap().current!, round: { status: 'closed', winner: null } } })
+    expect(canAccept(att('a', 'x'), closed)).toBe(false)
+  })
+})

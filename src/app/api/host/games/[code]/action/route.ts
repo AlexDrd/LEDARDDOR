@@ -1,0 +1,32 @@
+import { z } from 'zod'
+import { requireHost } from '@/server/auth'
+import { getDeps } from '@/server/deps'
+import { hostAction, type HostCommand } from '@/server/game-service'
+import { handleError, json, normalizeCode, readJson, type Ctx } from '@/server/http'
+
+const Command = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start') }),
+  z.object({ type: z.literal('next') }),
+  z.object({ type: z.literal('prev') }),
+  z.object({ type: z.literal('toggleScores') }),
+  z.object({ type: z.literal('end') }),
+  z.object({ type: z.literal('acceptAttempt'), attemptId: z.uuid() }),
+  z.object({
+    type: z.literal('adjustScore'),
+    teamId: z.uuid(),
+    points: z.number().int().min(-1000).max(1000),
+    reason: z.enum(['bonus', 'correction']),
+  }),
+])
+
+export async function POST(req: Request, { params }: Ctx) {
+  try {
+    await requireHost()
+    const { code } = await params
+    const cmd: HostCommand = Command.parse(await readJson(req))
+    await hostAction(getDeps(), normalizeCode(code), cmd)
+    return json({ ok: true })
+  } catch (e) {
+    return handleError(e)
+  }
+}

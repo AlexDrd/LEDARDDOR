@@ -1,0 +1,47 @@
+import type { HostAttempt, HostSnapshot } from '@/engine/snapshot'
+import { getFormat } from '@/formats/registry'
+
+/** « 3/12 · Swap Face · étape 1/3 » (ou libellé de phase hors jeu). */
+export function headerLabel(s: HostSnapshot): string {
+  if (s.phase === 'lobby') return 'Salon d\u2019attente'
+  if (s.phase === 'ended') return 'Partie terminée'
+  const cur = s.current
+  if (!cur) return ''
+  const name = cur.view
+    ? getFormat(cur.view.format).label
+    : (cur.label ?? (cur.kind === 'scores' ? 'Scores' : 'Titre'))
+  const parts = [`${s.position}/${s.total}`, name]
+  if (cur.kind === 'question') parts.push(`étape ${cur.step + 1}/${cur.steps}`)
+  return parts.join(' · ')
+}
+
+/** Les plus récentes en haut (sans modifier le tableau d'origine). */
+export function newestFirst(attempts: HostAttempt[]): HostAttempt[] {
+  return [...attempts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+}
+
+export interface Controls {
+  canStart: boolean
+  canPrev: boolean
+  canNext: boolean
+  canToggleScores: boolean
+  canEnd: boolean
+  canAdjust: boolean
+}
+
+export function controlsFor(s: HostSnapshot): Controls {
+  const playing = s.phase === 'playing'
+  return {
+    canStart: s.phase === 'lobby',
+    canPrev: playing,
+    canNext: playing,
+    canToggleScores: playing,
+    canEnd: playing,
+    canAdjust: s.phase !== 'lobby',
+  }
+}
+
+/** « Valider » : tentative refusée, tant que la manche est ouverte. */
+export function canAccept(attempt: HostAttempt, s: HostSnapshot): boolean {
+  return !attempt.accepted && s.current?.round?.status === 'open'
+}

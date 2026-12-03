@@ -317,11 +317,12 @@ export interface GameStore {
   getGameByCode(code: string): Promise<GameRow | null>;
   listActiveGames(): Promise<GameRow[]>;                          // phase ≠ 'ended', plus récentes d'abord
   updateGameState(gameId: string, expectedVersion: number, state: GameState): Promise<boolean>; // version+1 si expectedVersion correspond
+  touchGame(gameId: string): Promise<number>;                     // version+1 inconditionnel (atomique), renvoie la nouvelle version — ajouté en revue de la Task 6
   listTeams(gameId: string): Promise<TeamRow[]>;                   // triées par position
   createPlayer(input: { gameId: string; teamId: string; nickname: string; tokenHash: string }): Promise<PlayerRow>;
   findPlayerByTokenHash(gameId: string, tokenHash: string): Promise<PlayerRow | null>;
   updatePlayerTeam(playerId: string, teamId: string): Promise<void>;
-  countPlayersByTeam(gameId: string): Promise<Record<string, number>>;
+  listPlayers(gameId: string): Promise<PlayerRow[]>;               // tous les joueurs de la partie, par ordre d'arrivée
   insertAttempt(input: Omit<AttemptRow, 'id' | 'createdAt'>): Promise<AttemptRow>;
   getAttempt(attemptId: string): Promise<AttemptRow | null>;
   listAttempts(gameId: string, roundKey: string, limit: number): Promise<AttemptRow[]>; // plus récentes d'abord
@@ -349,7 +350,7 @@ export function hashToken(token: string): string; // SHA-256 hex (node:crypto)
   - **`claimWin` en concurrence** : `Promise.all` de 20 appels sur la même manche (10 par équipe) donne exactement un `true` ;
   - `listAttempts` renvoie les plus récentes d'abord et respecte `limit` ;
   - `findPlayerByTokenHash` retrouve le joueur ;
-  - `countPlayersByTeam` compte correctement ;
+  - `listPlayers` renvoie les joueurs dans l'ordre d'arrivée ;
   - `getQuizItems` renvoie les éléments triés.
 - [ ] **Step 2: Écrire `tests/server/memory-store.test.ts`** = `runStoreContract('MemoryGameStore', async () => new MemoryGameStore())`, et `tests/lib/codes.test.ts` (format du code `/^[A-HJ-NP-Z]{4}$/` sur 200 tirages, jeton d'au moins 43 caractères, hachage déterministe de 64 caractères hexadécimaux).
 - [ ] **Step 3: Lancer `npx vitest run tests/server tests/lib/codes.test.ts`** → FAIL
@@ -376,7 +377,7 @@ export class RecordingBroadcaster implements Broadcaster { messages: { topic: st
 export const gameTopic = (code: string) => `game:${code}`;      // événement 'snapshot' : PublicSnapshot
 export const hostTopic = (hostChannel: string) => `host:${hostChannel}`; // événements 'attempt' (AttemptRow), 'changed' ({version})
 // src/engine/snapshot.ts
-export interface TeamView { id: string; name: string; color: string; score: number; players: number }
+export interface TeamView { id: string; name: string; color: string; score: number; players: number; nicknames: string[] }
 export interface PublicSnapshot {
   code: string; version: number; phase: GameState['phase']; overlay: GameState['overlay'];
   teams: TeamView[];
@@ -421,6 +422,8 @@ Comportement figé :
 - **`adjustScore`** : ajoute un `ScoreEvent` (les points peuvent être négatifs).
 - **`end`** : appelle aussi `recordPlayed` avec les questions dont l'index est ≤ l'index courant.
 - **`HostSnapshot.attempts`** : les 50 dernières tentatives de la manche courante.
+- **`TeamView.players` / `nicknames`** : nombre et pseudos des joueurs de l'équipe, issus de `listPlayers` (l'écran affiche les pseudos dans le lobby et à la remise du Dard d'Or).
+- **`HostSnapshot.nextLabel`** : pour l'élément suivant, son `label` s'il en a un ; sinon le `label` du format pour une question ; « Scores » pour un élément `scores` ; `null` s'il n'y a plus rien.
 
 - [ ] **Step 1: Écrire les tests** (quiz semé : `title`, `q1` Swap Face Messi/Putin, `scores`, `q2` Swap Face ; 2 équipes ; joueurs a1, a2 dans A et b1 dans B)
 
@@ -504,6 +507,8 @@ Schéma (`0001_init.sql`), RLS activé partout, **aucune politique anon** (tout 
 Notes d'implémentation :
 - `claimWin` = `insert … on conflict do nothing` ; on regarde si une ligne a été insérée.
 - `updateGameState` = `update games set state, version = version + 1 where id = $1 and version = $2`, en vérifiant le nombre de lignes modifiées.
+- `touchGame` = `update games set version = version + 1 where id = $1 returning version` (une seule requête, donc atomique).
+- Les éléments triés « par ordre d'arrivée » (`listPlayers`, `listAttempts`, `listActiveGames`) ont besoin d'une colonne de départage (`seq bigserial` ou `bigint generated always as identity`) en plus de `created_at`.
 - Les routes sont minces : validation zod du corps, appel au service, puis traduction des erreurs (`NotFoundError` → 404, `HostOnlyError` → 401, erreurs de validation → 400).
 - Le middleware rafraîchit la session Supabase (patron `@supabase/ssr`) et redirige `/animer`, `/atelier` et `/ecran` (exactement, sans code) vers `/connexion` si l'utilisateur n'est pas connecté. **`/ecran/[code]` et `/jouer/**` restent publics.**
 - `/connexion` envoie un lien magique (`signInWithOtp`) ; `/auth/callback` échange le code contre une session.
@@ -628,7 +633,7 @@ export async function setQuizItems(quizId: string, items: { kind: ItemKind; ques
 export async function resizeImage(file: File, maxSide?: number /* 1600 */): Promise<Blob>; // JPEG qualité 0.85 via canvas
 ```
 
-- **`POST /api/host/media`** (multipart, champ `file`, réservé à l'animateur) stocke le fichier sous `media/<uuid>.<ext>` et renvoie `{ path }`. Il refuse les fichiers de plus de 4 Mo et les types autres que image/jpeg, png, webp ou gif.
+- **`POST /api/host/media`** (multipart, champ `file`, réservé à l'animateur) stocke le fichier sous la clé `<uuid>.<ext>` du bucket `media` et renvoie `{ path }`, où `path` est cette clé (c'est ce que `mediaUrl` attend). Il refuse les fichiers de plus de 4 Mo et les types autres que image/jpeg, png, webp ou gif.
 - **`EditorForm` Swap Face** :
   - prénom et nom de A et de B ; les noms inversés sont calculés en direct par `deriveSwappedNames` et restent modifiables (une fois modifiés, ils ne sont plus recalculés) ;
   - dépôt d'une ou deux images échangées et de deux photos originales (glisser-déposer ou appareil photo), redimensionnées avant envoi ;
