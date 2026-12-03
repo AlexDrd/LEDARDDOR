@@ -1,4 +1,6 @@
-# LeDARDDOR — conception de l'application de quiz de soirée
+# Le Dard d'Or — conception de l'application de quiz de soirée
+
+*Nom de l'application : **Le Dard d'Or** (décision de l'animateur). Le repo s'appelle LeDARDDOR.*
 
 *Date : 2026-12-03 · Statut : brouillon à valider*
 
@@ -133,7 +135,7 @@ C'est l'espace de création, réservé à l'animateur et utilisable sur ordinate
 3. Les joueurs scannent le QR code et rejoignent une équipe. L'écran affiche les équipes qui se remplissent.
 4. L'animateur déroule la playlist. Chaque question suit les étapes de son format, et l'animateur passe d'une étape à l'autre depuis la télécommande.
 5. Les scores sont tenus automatiquement. **L'animateur peut afficher les scores à l'écran à n'importe quel moment** (décision de l'animateur), d'un bouton de la télécommande. Il revient ensuite exactement où il en était, y compris au milieu d'une question. Les pauses prévues dans le quiz affichent aussi les scores.
-6. Écran de fin, avec le classement. Les questions jouées sont marquées « déjà joué ».
+6. Écran de fin, avec le classement et la **remise du Dard d'Or** à l'équipe gagnante. L'animateur prévoit un vrai trophée (coupe ou t-shirt) à remettre en même temps. L'écran met donc la scène en valeur : nom de l'équipe, ses joueurs, et une célébration visuelle **[choix Claude pour la mise en scène]**. Les questions jouées sont marquées « déjà joué ».
 
 **Règles communes de réponse**
 - **Tout membre d'une équipe peut répondre** depuis son téléphone. Plusieurs téléphones par équipe, c'est voulu : ça implique plus de monde.
