@@ -10,6 +10,7 @@ import { CodeTakenError, type GameRow, type GameStore } from './store'
 
 export interface Deps { store: GameStore; broadcaster: Broadcaster }
 export class NotFoundError extends Error {}
+export class ValidationError extends Error {}
 export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late'
 export type HostCommand = HostAction
   | { type: 'acceptAttempt'; attemptId: string }
@@ -48,7 +49,7 @@ async function commit(d: Deps, code: string, fn: (g: GameRow) => Promise<GameSta
 }
 
 export async function createGame(d: Deps, input: { quizId: string; teams: { name: string; color: string }[] }): Promise<{ code: string }> {
-  if (input.teams.length < 2 || input.teams.length > 4) throw new Error('Une partie compte de 2 à 4 équipes')
+  if (input.teams.length < 2 || input.teams.length > 4) throw new ValidationError('Une partie compte de 2 à 4 équipes')
   for (let i = 0; i < 11; i++) {
     const code = generateGameCode()
     try {
@@ -64,9 +65,9 @@ export async function createGame(d: Deps, input: { quizId: string; teams: { name
 export async function joinGame(d: Deps, code: string, input: { nickname: string; teamId: string; token?: string }) {
   const g = await load(d, code)
   const nickname = input.nickname.trim()
-  if (nickname.length < 1 || nickname.length > 20) throw new Error('Le pseudo doit faire de 1 à 20 caractères')
+  if (nickname.length < 1 || nickname.length > 20) throw new ValidationError('Le pseudo doit faire de 1 à 20 caractères')
   const teams = await d.store.listTeams(g.id)
-  if (!teams.some((t) => t.id === input.teamId)) throw new Error('Équipe inconnue')
+  if (!teams.some((t) => t.id === input.teamId)) throw new ValidationError('Équipe inconnue')
   let result: { playerId: string; teamId: string; token: string }
   const existing = input.token ? await d.store.findPlayerByTokenHash(g.id, hashToken(input.token)) : null
   if (existing && input.token) {

@@ -26,3 +26,8 @@ export interface HostSnapshot extends PublicSnapshot {
   attempts: AttemptRow[]
   nextLabel: string | null
 }
+
+/** Garde la version la plus haute (les diffusions peuvent arriver dans le désordre). */
+export function mergeSnapshot<T extends PublicSnapshot>(prev: T | null, next: T): T {
+  return prev && prev.version > next.version ? prev : next
+}

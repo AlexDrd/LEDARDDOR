@@ -4,7 +4,7 @@ import type { GameState } from '@/engine/types'
 
 type SeedableStore = GameStore & { seedQuiz(quizId: string, items: QuizItemRow[]): Promise<void> | void }
 
-const QUIZ_ID = crypto.randomUUID()
+export const QUIZ_ID = crypto.randomUUID()
 const lobby: GameState = { phase: 'lobby', index: 0, step: 0, overlay: null, round: null }
 const teamsInput = [
   { name: 'Rouge', color: '#f00' },
