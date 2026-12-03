@@ -39,9 +39,9 @@ describe('newestFirst', () => {
 })
 
 describe('controlsFor', () => {
-  it('lobby : seulement Lancer et Terminer', () => {
+  it('lobby : seulement Lancer', () => {
     expect(controlsFor(snap({ phase: 'lobby', current: null }))).toEqual({
-      canStart: true, canPrev: false, canNext: false, canToggleScores: false, canEnd: true, canAdjust: false,
+      canStart: true, canPrev: false, canNext: false, canToggleScores: false, canEnd: false, canAdjust: false,
     })
   })
   it('en jeu : navigation active, pas de Lancer', () => {

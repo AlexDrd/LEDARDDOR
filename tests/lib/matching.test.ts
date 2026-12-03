@@ -16,4 +16,7 @@ describe('matchesAnswer', () => {
   it('accepte une variante listée', () => expect(matchesAnswer('Kirghizistan', ['Kirghizstan', 'Kirghizistan'])).toBe(true));
   it('tolère 2 fautes sur un nom long', () => expect(matchesAnswer('Thomas Exarcopoulo', ['Thomas EXARCHOPOULOS'])).toBe(true));
   it('refuse une saisie vide', () => expect(matchesAnswer('   ', acc)).toBe(false));
+  it('accepte oe pour œ', () => expect(matchesAnswer('Coeur', ['Cœur'])).toBe(true));
+  it('accepte Oedipe pour Œdipe', () => expect(matchesAnswer('Oedipe Roi', ['Œdipe ROI'])).toBe(true));
+  it('accepte ae pour æ avec une faute', () => expect(matchesAnswer('Laetitia Mesi', ['Lætitia MESSI'])).toBe(true));
 });

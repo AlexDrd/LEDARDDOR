@@ -196,7 +196,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
       throw e
     }
   }, [code, token, onGone])
-  const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot })
+  const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
   const [nickname, setNickname] = useState('')
   const [changing, setChanging] = useState(false)
 

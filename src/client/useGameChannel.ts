@@ -5,6 +5,8 @@ import type { PublicSnapshot } from '@/engine/snapshot'
 import { createRefetcher } from './refetcher'
 import { getSupabaseBrowser } from './supabase-browser'
 
+const SAFETY_POLL_MS = 15000
+
 /**
  * Les diffusions Realtime sont publiques donc NON FIABLES : leur contenu n'est jamais mis en état.
  * Elles ne servent que de signal pour rappeler `fetchSnapshot` (point d'accès propre à l'audience).
@@ -16,6 +18,8 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
   extraTopic?: { topic: string; onEvent: (event: string, payload: unknown) => void }
   /** Incrémenter pour forcer un nouveau chargement (ex. après une action). */
   refreshKey?: number
+  /** Faux pour une erreur permanente (pas de reprise). Par défaut : toujours réessayer. */
+  shouldRetry?: (err: unknown) => boolean
 }): T | null {
   const [snapshot, setSnapshot] = useState<T | null>(null)
   const optsRef = useRef(opts)
@@ -34,6 +38,7 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
       (merge) => {
         if (alive) setSnapshot(merge)
       },
+      { shouldRetry: (e) => optsRef.current.shouldRetry?.(e) ?? true },
     )
     triggerRef.current = () => refetcher.trigger()
     refetcher.trigger()
@@ -63,9 +68,15 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
       if (document.visibilityState === 'visible') refetcher.trigger()
     }
     document.addEventListener('visibilitychange', onVisible)
+    // Filet de sécurité : les diffusions sont au mieux ; relecture lente tant que l'onglet est visible.
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') refetcher.trigger()
+    }, SAFETY_POLL_MS)
 
     return () => {
       alive = false
+      refetcher.dispose()
+      clearInterval(poll)
       triggerRef.current = null
       document.removeEventListener('visibilitychange', onVisible)
       void supabase.removeChannel(channel)

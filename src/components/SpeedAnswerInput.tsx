@@ -66,6 +66,7 @@ export function SpeedAnswerInput({ code, token }: { code: string; token: string 
       />
       <button
         type="submit"
+        onPointerDown={(e) => e.preventDefault()}
         disabled={sending || !text.trim()}
         className="w-full rounded-2xl bg-[#B8864B] px-5 py-4 text-xl font-bold text-[#1F2F3A] disabled:opacity-50"
       >

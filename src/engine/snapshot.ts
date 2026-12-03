@@ -16,7 +16,7 @@ export interface PublicSnapshot {
     step: number
     steps: number
     view: PublicItemView | null
-    round: null | { status: 'open' | 'closed'; winner: null | { teamId: string; answer: string } }
+    round: null | { status: 'open' | 'closed'; winner: null | { teamId: string } }
   }
 }
 export interface PlayerSnapshot extends PublicSnapshot { me: { playerId: string; nickname: string; teamId: string } }

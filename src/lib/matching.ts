@@ -3,8 +3,14 @@
  * Normalisation : accents retirés, minuscules, ponctuation remplacée par des espaces.
  */
 
+const LIGATURES: Record<string, string> = {
+  'œ': 'oe', 'Œ': 'oe', 'æ': 'ae', 'Æ': 'ae', 'ø': 'o', 'Ø': 'o',
+  'ł': 'l', 'Ł': 'l', 'đ': 'd', 'Đ': 'd', 'ß': 'ss', 'ẞ': 'ss',
+}
+
 export function normalizeAnswer(s: string): string {
   return s
+    .replace(/[œŒæÆøØłŁđĐßẞ]/g, (c) => LIGATURES[c])
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()

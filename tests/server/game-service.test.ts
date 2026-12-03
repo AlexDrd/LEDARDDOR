@@ -119,7 +119,7 @@ describe('game-service', () => {
     const snap = await getPublicSnapshot(c.d, c.code)
     expect(snap.teams.find((t) => t.id === c.teamA)!.score).toBe(1)
     expect(snap.teams.find((t) => t.id === c.teamB)!.score).toBe(0)
-    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamA, answer: ANSWER } })
+    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamA } })
     expect(snap.current?.step).toBe(1)
     expect(snap.current?.view?.data.swappedNames).toBeDefined()
   })
@@ -159,7 +159,7 @@ describe('game-service', () => {
     await act({ type: 'prev' })
     const snap = await getPublicSnapshot(c.d, c.code)
     expect(snap.current?.step).toBe(0)
-    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamA, answer: ANSWER } })
+    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamA } })
     expect(await submitAnswer(c.d, c.code, c.b1, ANSWER)).toBe('closed')
     expect(snap.teams.find((t) => t.id === c.teamA)!.score).toBe(1)
     const g = (await c.store.getGameByCode(c.code))!
@@ -180,7 +180,7 @@ describe('game-service', () => {
     await act({ type: 'acceptAttempt', attemptId: att.id })
     const snap = await getPublicSnapshot(c.d, c.code)
     expect(snap.teams.find((t) => t.id === c.teamB)!.score).toBe(1)
-    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamB, answer: 'Lionel Zidane' } })
+    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamB } })
     const g = (await c.store.getGameByCode(c.code))!
     expect((await c.store.listWins(g.id))[0].source).toBe('host')
   })

@@ -36,7 +36,7 @@ export function controlsFor(s: HostSnapshot): Controls {
     canPrev: playing,
     canNext: playing,
     canToggleScores: playing,
-    canEnd: s.phase !== 'ended',
+    canEnd: playing,
     canAdjust: s.phase !== 'lobby',
   }
 }

@@ -52,6 +52,10 @@ Après la première connexion réussie de l'animateur, désactiver « Allow new 
    - Site URL : `https://<domaine>`
    - Redirect URLs : ajouter `https://<domaine>/**` (garder `http://localhost:3000/**` pour le développement local). Sans cela, le lien magique ne revient pas sur le site de production.
 
+### Région des fonctions
+
+`vercel.json` fixe `"regions": ["dub1"]` : la région des fonctions Vercel doit correspondre à celle du projet Supabase (eu-west-1, Irlande, donne `dub1`). Si le projet Supabase change de région, adapter cette valeur.
+
 ### Cron de maintien Supabase
 
 `vercel.json` déclenche `/api/cron/keepalive` tous les jours à 08:00 UTC. Vercel envoie automatiquement `Authorization: Bearer $CRON_SECRET` lorsque la variable `CRON_SECRET` est définie. Cette tâche empêche le projet Supabase gratuit de se mettre en pause après 7 jours d'inactivité.
@@ -64,6 +68,12 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://<domaine>/api/cron/keepaliv
 
 La réponse attendue est `200` avec `{"ok":true}`.
 
+### Avant la répétition : nettoyage
+
+Le projet Supabase est partagé : supprimer les parties de démonstration ou de test, ainsi que les quiz et thèmes de test, avant la répétition.
+
+Ne pas modifier un quiz pendant qu'une partie qui l'utilise est en cours.
+
 ### Répétition générale
 
 - [ ] Ordinateur sur `/ecran`, casté sur la télé.
@@ -71,3 +81,7 @@ La réponse attendue est `200` avec `{"ok":true}`.
 - [ ] Au moins 3 téléphones, dont un en 4G, qui rejoignent par QR code.
 - [ ] Quiz complet joué de bout en bout.
 - [ ] Un téléphone verrouillé puis rouvert en pleine question se resynchronise.
+- [ ] Révélation (étape 2) d'un Swap Face gagné, vérifiée à la résolution réelle du cast : tout tient à l'écran.
+- [ ] Un iPhone qui répond plusieurs fois de suite : le clavier reste affiché.
+- [ ] Connexion animateur sur l'ordinateur et sur le téléphone, chacune depuis son propre navigateur.
+- [ ] Une coupure réseau volontaire sur l'ordinateur de la télé : l'écran se rétablit tout seul.

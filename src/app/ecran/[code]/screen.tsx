@@ -11,7 +11,8 @@ import { ScreenView } from '@/formats/swap-face/ScreenView'
 import { gameTopic } from '@/lib/topics'
 import { Confetti } from './Confetti'
 
-const shell = 'flex min-h-dvh flex-col items-center justify-center gap-8 bg-[#1F2F3A] p-10 text-white'
+// Une télé ne défile pas : la page est figée à la taille de la fenêtre.
+const shell = 'flex h-dvh flex-col items-center justify-center gap-6 overflow-hidden bg-[#1F2F3A] p-6 text-white'
 
 async function fetchPublic(code: string): Promise<PublicSnapshot> {
   const res = await fetch(`/api/games/${code}`, { cache: 'no-store' })
@@ -51,7 +52,7 @@ function Game({ code }: { code: string }) {
       throw e
     }
   }, [code])
-  const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot })
+  const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
 
   if (!snapshot && failed === 'gone') {
     return (
@@ -84,31 +85,52 @@ function Game({ code }: { code: string }) {
   )
 }
 
+/** Lignes de noms visibles par équipe : les noms restent à 48 px, la liste s'adapte à la hauteur. */
+function useNameRows(): number {
+  const [h, setH] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => setH(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  // 576 px = marges + titre + QR + en-tête de carte ; 52 px par nom. 864 px -> 5 lignes, 1080 px -> 9.
+  return Math.max(3, Math.floor((h - 576) / 52))
+}
+
 function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
   // Rendu uniquement après le clic de lancement (donc côté navigateur).
   const origin = window.location.origin
   const url = `${origin}/jouer/${snapshot.code}`
+  const rows = useNameRows()
+  const cols = snapshot.teams.length <= 2 ? 2 : 1
+  const capacity = rows * cols
   return (
-    <div className="flex w-full flex-col items-center gap-10">
-      <h1 className="text-7xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+    <div className="flex min-h-0 w-full flex-col items-center gap-6">
+      <h1 className="text-6xl font-bold leading-none text-[#B8864B]">Le Dard d&apos;Or</h1>
       <div className="flex items-center gap-16">
-        <QrJoin url={url} size={380} />
-        <div className="flex flex-col items-center gap-4">
-          <p className="text-5xl">Rejoignez la partie avec le code</p>
-          <p className="text-[12rem] font-bold leading-none tracking-widest text-[#B8864B]">{snapshot.code}</p>
+        <QrJoin url={url} size={300} />
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-4xl">Rejoignez la partie avec le code</p>
+          <p className="text-[9rem] font-bold leading-none tracking-widest text-[#B8864B]">{snapshot.code}</p>
+          <p className="text-4xl text-white/80">{origin.replace(/^https?:\/\//, '')}/jouer</p>
         </div>
       </div>
-      <div className="flex w-full justify-center gap-8">
-        {snapshot.teams.map((t) => (
-          <div key={t.id} className="flex min-w-72 flex-col gap-3 rounded-3xl bg-white/10 p-6" style={{ borderTop: `12px solid ${t.color}` }}>
-            <p className="text-5xl font-bold">{t.name}</p>
-            <ul className="flex flex-col gap-1">
-              {t.nicknames.map((n) => (
-                <li key={n} className="tv-fade-in text-5xl text-white/90">{n}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <div className="flex w-full min-h-0 justify-center gap-6">
+        {snapshot.teams.map((t) => {
+          const extra = t.nicknames.length > capacity ? t.nicknames.length - (capacity - 1) : 0
+          const shown = extra ? t.nicknames.slice(0, capacity - 1) : t.nicknames
+          return (
+            <div key={t.id} className="flex min-w-64 flex-1 flex-col gap-3 overflow-hidden rounded-3xl bg-white/10 p-6" style={{ borderTop: `12px solid ${t.color}`, maxWidth: cols === 2 ? '48%' : undefined }}>
+              <p className="truncate text-5xl font-bold leading-none">{t.name}</p>
+              <ul className={`grid gap-x-6 gap-y-1 ${cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {shown.map((n, i) => (
+                  <li key={i} className="tv-fade-in truncate text-5xl leading-none text-white/90">{n}</li>
+                ))}
+                {extra ? <li className="text-5xl leading-none text-[#B8864B]">+{extra}</li> : null}
+              </ul>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

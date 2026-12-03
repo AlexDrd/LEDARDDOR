@@ -50,6 +50,7 @@ export function Remote({ code }: { code: string }) {
     // Signal seulement : le contenu des diffusions n'est jamais lu.
     extraTopic: hostChannel ? { topic: hostTopic(hostChannel), onEvent: () => {} } : undefined,
     refreshKey,
+    shouldRetry: (e) => classifyError(e) !== 'gone',
   })
 
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */

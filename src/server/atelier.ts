@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { validateQuestionContent } from '@/formats/registry'
+import { getFormat, validateQuestionContent } from '@/formats/registry'
 import type { FormatId } from '@/formats/types'
 import type { ItemKind } from '@/engine/types'
 import { IdInput, NameInput, QuizItemsInput, SaveQuestionInput, parseInput } from './atelier-input'
@@ -39,7 +39,7 @@ export async function saveQuestion(
   input = parseInput(SaveQuestionInput, input, 'Question') as typeof input
   const v = validateQuestionContent(input.format, input.content)
   if (!v.ok) throw new QuestionInvalidError(v.errors)
-  const row = { theme_id: input.themeId, format: input.format, content: input.content, points: input.points }
+  const row = { theme_id: input.themeId, format: input.format, content: getFormat(input.format).schema.parse(input.content), points: input.points }
   if (input.id) {
     const rows = check(
       await db.from('questions').update({ ...row, updated_at: new Date().toISOString() }).eq('id', input.id).select('id'),

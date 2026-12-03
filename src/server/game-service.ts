@@ -6,7 +6,7 @@ import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, nextLabelOf } from './projection'
-import { CodeTakenError, type GameRow, type GameStore } from './store'
+import { CodeTakenError, type GameRow, type GameStore, type QuizItemRow } from './store'
 
 export interface Deps { store: GameStore; broadcaster: Broadcaster }
 export class NotFoundError extends Error {}
@@ -110,10 +110,9 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
 
 /** claimWin → points → applyWin, pour la manche ouverte courante. */
 async function winRound(
-  d: Deps, code: string, g: GameRow,
+  d: Deps, code: string, g: GameRow, rows: QuizItemRow[],
   win: { teamId: string; playerId: string | null; answer: string; source: 'auto' | 'host' },
 ): Promise<boolean> {
-  const rows = await d.store.getQuizItems(g.quizId)
   const key = g.state.round!.key
   const q = rows.find((r) => r.id === key)?.question
   if (!q) return false
@@ -141,9 +140,16 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   if (!q || !speed || rows[s.index].id !== s.round.key) return 'closed'
   const accepted = matchesAnswer(text, speed.acceptedAnswers(q.content))
   const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: s.round.key, playerId: p.id, teamId: p.teamId, text, accepted })
-  await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
-  if (!accepted) return 'wrong'
-  return (await winRound(d, code, g, { teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' })) ? 'won' : 'too_late'
+  if (!accepted) {
+    await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
+    return 'wrong'
+  }
+  // Réclamer la victoire d'abord (course entre équipes), diffuser la tentative ensuite.
+  try {
+    return (await winRound(d, code, g, rows, { teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' })) ? 'won' : 'too_late'
+  } finally {
+    await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
+  }
 }
 
 export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promise<void> {
@@ -151,7 +157,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
     if (!a || a.gameId !== g.id || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
-    await winRound(d, code, g, { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
+    await winRound(d, code, g, await d.store.getQuizItems(g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
     return
   }
   if (cmd.type === 'adjustScore') {

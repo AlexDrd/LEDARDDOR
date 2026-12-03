@@ -40,7 +40,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     let round = null
     if (s.round) {
       const w = wins.find((x) => x.roundKey === s.round!.key)
-      round = { status: s.round.status, winner: w ? { teamId: w.teamId, answer: w.answer } : null }
+      round = { status: s.round.status, winner: w ? { teamId: w.teamId } : null }
     }
     current = { itemId: row.id, kind: row.kind, label: row.label, step: s.step, steps: meta.steps, view, round }
   }
