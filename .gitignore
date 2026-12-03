@@ -20,3 +20,6 @@ next-env.d.ts
 
 # supabase CLI
 supabase/.temp/
+
+# Maquettes de brainstorm (locales)
+.superpowers/
