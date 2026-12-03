@@ -38,7 +38,8 @@ export function SpeedAnswerInput({ code, token }: { code: string; token: string 
       setMessage(MESSAGES[result])
       if (timer.current) clearTimeout(timer.current)
       if (result === 'wrong') {
-        setText('')
+        // Ne vide que si le joueur n'a pas déjà retapé autre chose pendant l'envoi.
+        setText((cur) => (cur.trim() === value ? '' : cur))
         timer.current = setTimeout(() => setMessage(null), 2000)
       }
     } catch {

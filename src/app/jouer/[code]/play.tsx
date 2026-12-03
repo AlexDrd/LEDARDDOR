@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { classifyError, HttpError } from '../status'
 import type { PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { gameTopic } from '@/server/broadcaster'
 import { useGameChannel } from '@/client/useGameChannel'
@@ -12,13 +13,13 @@ const storageKey = (code: string) => `ledarddor:player:${code}`
 
 async function fetchPublic(code: string): Promise<PublicSnapshot> {
   const res = await fetch(`/api/games/${code}`, { cache: 'no-store' })
-  if (!res.ok) throw new Error(String(res.status))
+  if (!res.ok) throw new HttpError(res.status)
   return res.json()
 }
 
 async function fetchMe(code: string, token: string): Promise<PlayerSnapshot> {
   const res = await fetch(`/api/games/${code}/me`, { headers: { 'x-player-token': token }, cache: 'no-store' })
-  if (!res.ok) throw new Error(String(res.status))
+  if (!res.ok) throw new HttpError(res.status)
   return res.json()
 }
 
@@ -28,16 +29,30 @@ function Title() {
   return <h1 className="text-2xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
 }
 
+type PlayState =
+  | { status: 'checking' }
+  | { status: 'missing' }
+  | { status: 'unreachable' }
+  | { status: 'ready'; token: string | null }
+
+function forgetToken(code: string) {
+  try {
+    localStorage.removeItem(storageKey(code))
+  } catch {}
+}
+
 export function Play({ code }: { code: string }) {
-  const [state, setState] = useState<{ status: 'checking' } | { status: 'missing' } | { status: 'ready'; token: string | null }>({ status: 'checking' })
+  const [state, setState] = useState<PlayState>({ status: 'checking' })
+  const [attempt, setAttempt] = useState(0)
+  const [gameKey, setGameKey] = useState(0)
 
   useEffect(() => {
     let alive = true
     ;(async () => {
       try {
         await fetchPublic(code)
-      } catch {
-        if (alive) setState({ status: 'missing' })
+      } catch (e) {
+        if (alive) setState({ status: classifyError(e) === 'gone' ? 'missing' : 'unreachable' })
         return
       }
       let token: string | null = null
@@ -47,11 +62,12 @@ export function Play({ code }: { code: string }) {
       if (token) {
         try {
           await fetchMe(code, token)
-        } catch {
-          token = null
-          try {
-            localStorage.removeItem(storageKey(code))
-          } catch {}
+        } catch (e) {
+          // Panne passagère : on garde le jeton, Game réessaiera.
+          if (classifyError(e) === 'gone') {
+            token = null
+            forgetToken(code)
+          }
         }
       }
       if (alive) setState({ status: 'ready', token })
@@ -59,10 +75,28 @@ export function Play({ code }: { code: string }) {
     return () => {
       alive = false
     }
-  }, [code])
+  }, [code, attempt])
 
   if (state.status === 'checking') {
     return <main className={shell}><Title /><p className="text-lg text-white/70">Chargement…</p></main>
+  }
+  if (state.status === 'unreachable') {
+    return (
+      <main className={shell}>
+        <Title />
+        <p className="text-2xl font-semibold">Connexion difficile…</p>
+        <button
+          type="button"
+          onClick={() => {
+            setState({ status: 'checking' })
+            setAttempt((n) => n + 1)
+          }}
+          className="rounded-2xl bg-[#B8864B] px-6 py-4 text-lg font-bold text-[#1F2F3A]"
+        >
+          Réessayer
+        </button>
+      </main>
+    )
   }
   if (state.status === 'missing') {
     return (
@@ -75,10 +109,12 @@ export function Play({ code }: { code: string }) {
   }
   return (
     <Game
-      key={state.token ?? 'anon'}
+      key={`${state.token ?? 'anon'}-${gameKey}`}
       code={code}
       token={state.token}
       onJoined={(token) => setState({ status: 'ready', token })}
+      onGone={() => setState({ status: 'ready', token: null })}
+      onRetry={() => setGameKey((n) => n + 1)}
     />
   )
 }
@@ -142,16 +178,44 @@ function TeamPicker({ snapshot, code, token, nickname, current, onDone }: {
   )
 }
 
-function Game({ code, token, onJoined }: { code: string; token: string | null; onJoined: (token: string) => void }) {
-  const fetchSnapshot = useCallback(
-    (): Promise<PublicSnapshot> => (token ? fetchMe(code, token) : fetchPublic(code)),
-    [code, token],
-  )
+function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token: string | null; onJoined: (token: string) => void; onGone: () => void; onRetry: () => void }) {
+  const [failed, setFailed] = useState(false)
+  const fetchSnapshot = useCallback(async (): Promise<PublicSnapshot> => {
+    try {
+      const s = await (token ? fetchMe(code, token) : fetchPublic(code))
+      setFailed(false)
+      return s
+    } catch (e) {
+      if (token && e instanceof HttpError && e.status === 404) {
+        // Joueur ou partie disparu : retour au formulaire.
+        forgetToken(code)
+        onGone()
+      } else {
+        setFailed(true)
+      }
+      throw e
+    }
+  }, [code, token, onGone])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot })
   const [nickname, setNickname] = useState('')
   const [changing, setChanging] = useState(false)
 
   if (!snapshot) {
+    if (failed) {
+      return (
+        <main className={shell}>
+          <Title />
+          <p className="text-2xl font-semibold">Connexion difficile…</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="rounded-2xl bg-[#B8864B] px-6 py-4 text-lg font-bold text-[#1F2F3A]"
+          >
+            Réessayer
+          </button>
+        </main>
+      )
+    }
     return <main className={shell}><Title /><p className="text-lg text-white/70">Chargement…</p></main>
   }
 
