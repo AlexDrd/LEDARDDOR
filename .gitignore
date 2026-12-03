@@ -1,0 +1,13 @@
+# Sources de quiz (photos de tiers, volumineux) : hors du repo public
+*.pptx
+*.ppt
+
+# Node / build
+node_modules/
+.next/
+dist/
+.env*
+!.env.example
+
+# Claude Code local
+.claude/settings.local.json
