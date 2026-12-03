@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "seed:dev": "tsx scripts/dev-seed.ts"
+    "seed:dev": "tsx scripts/dev-seed.ts",
+    "dev:host": "tsx scripts/dev-host.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

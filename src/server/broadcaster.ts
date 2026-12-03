@@ -9,8 +9,7 @@ export class RecordingBroadcaster implements Broadcaster {
   }
 }
 
-export const gameTopic = (code: string) => `game:${code}`
-export const hostTopic = (hostChannel: string) => `host:${hostChannel}`
+export { gameTopic, hostTopic } from '@/lib/topics'
 
 /** Diffusion via l'API REST Realtime de Supabase (clé secrète côté serveur). Au mieux : ne lève jamais. */
 export class SupabaseBroadcaster implements Broadcaster {
