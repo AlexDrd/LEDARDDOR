@@ -43,3 +43,31 @@ npm test
 ## Configuration de l'authentification (à faire une fois)
 
 Après la première connexion réussie de l'animateur, désactiver « Allow new users to sign up » dans Supabase (Authentication > Sign In / Providers). L'application refuse déjà toute adresse différente de `HOST_EMAIL`, mais cela ferme aussi l'inscription côté Supabase.
+
+## Déploiement (Vercel)
+
+1. Dans Vercel, importer le dépôt GitHub (le framework Next.js est détecté automatiquement).
+2. Ajouter les variables d'environnement, pour **Production** et **Preview**, avec les mêmes valeurs que `.env.local` : `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `HOST_EMAIL`, `CRON_SECRET`. Ne jamais les committer. `SUPABASE_DB_URL` ne sert qu'à appliquer les migrations en local, il n'est pas nécessaire sur Vercel.
+3. Dans Supabase > Authentication > URL Configuration :
+   - Site URL : `https://<domaine>`
+   - Redirect URLs : ajouter `https://<domaine>/**` (garder `http://localhost:3000/**` pour le développement local). Sans cela, le lien magique ne revient pas sur le site de production.
+
+### Cron de maintien Supabase
+
+`vercel.json` déclenche `/api/cron/keepalive` tous les jours à 08:00 UTC. Vercel envoie automatiquement `Authorization: Bearer $CRON_SECRET` lorsque la variable `CRON_SECRET` est définie. Cette tâche empêche le projet Supabase gratuit de se mettre en pause après 7 jours d'inactivité.
+
+Vérification manuelle :
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://<domaine>/api/cron/keepalive
+```
+
+La réponse attendue est `200` avec `{"ok":true}`.
+
+### Répétition générale
+
+- [ ] Ordinateur sur `/ecran`, casté sur la télé.
+- [ ] Téléphone de l'animateur sur `/animer`.
+- [ ] Au moins 3 téléphones, dont un en 4G, qui rejoignent par QR code.
+- [ ] Quiz complet joué de bout en bout.
+- [ ] Un téléphone verrouillé puis rouvert en pleine question se resynchronise.
