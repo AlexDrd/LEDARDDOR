@@ -61,7 +61,7 @@ L'appli fait déjà l'étape 4. **Ce chantier accélère les étapes 2 et 3**, s
    - autres sources pour la même étape : coller avec Ctrl+V, glisser-déposer, choisir un fichier, appareil photo, ou coller un lien d'image.
 3. **Le cadrage** : après le choix, un cadre de zoom et de déplacement permet de centrer le visage.
    - Le résultat cadré, redimensionné et en JPEG est la photo d'origine enregistrée : c'est celle de l'avant/après sur la télé.
-   - Le format du cadre est laissé au constructeur (portrait 4:5 suggéré), cohérent avec l'affichage de la révélation.
+   - Le cadre est **carré**, comme l'affichage des photos sur la télé (choix de Claude, d'après `ScreenView.tsx`).
 4. **Le Swap Face dans Remaker** (guidé) :
    - pour chaque sens, la page affiche la consigne propre à Remaker. Exemple pour « le visage de Mimie sur Teddy » : *Original Image* = photo de Teddy, *Target face* = photo de Mimie ;
    - un bouton télécharge les photos cadrées avec des noms parlants (`teddy-riner.jpg`) ;
