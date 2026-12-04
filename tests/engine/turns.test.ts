@@ -46,10 +46,18 @@ describe('reducer tour par tour', () => {
     expect(back.round?.status).toBe('closed')
     expect(back.round?.turn?.deadline).toBeNull()
   })
-  it('garde n en revenant à l’étape ouverte (nouvelle échéance)', () => {
+  it('une fois la révélation atteinte, la manche reste fermée au retour (sans gagnant), n conservé', () => {
     const s = reduceHost(playing(1000), { type: 'skipTurn' }, items, none, 5000)
-    const s2 = reduceHost(reduceHost(s, { type: 'next' }, items, none, 9000), { type: 'prev' }, items, none, 9500)
-    expect(s2.round).toMatchObject({ status: 'open', turn: { n: 1, deadline: 69500 } })
+    const rev = reduceHost(s, { type: 'next' }, items, none, 9000)
+    expect(rev.scored).toContain('aaaaaa')
+    const back = reduceHost(rev, { type: 'prev' }, items, none, 9500)
+    expect(back.round).toMatchObject({ status: 'closed', turn: { n: 1, deadline: null } })
+  })
+  it('une proposition exacte marque la manche comme jouée', () => {
+    const won = applyGuess(playing(), 'aaaaaa', 't', 600, 'exact', 2000, 60)
+    expect(won.scored).toEqual(['aaaaaa'])
+    const back = reduceHost(reduceHost(won, { type: 'prev' }, items, none, 3000), { type: 'next' }, items, none, 4000)
+    expect(back.round?.status).toBe('closed')
   })
   it('après une victoire, prev puis next garde la manche fermée et les propositions', () => {
     const won = applyGuess(playing(), 'aaaaaa', 't', 600, 'exact', 2000, 60)

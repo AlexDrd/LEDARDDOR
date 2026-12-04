@@ -36,6 +36,13 @@ describe('schéma', () => {
   it('refuse une source ftp', () => expect(ok({ ...content(), source: 'ftp://x.fr/a' })).toBe(false))
 })
 
+describe('description', () => {
+  it('une description vide après trim est retirée', () => {
+    const r = justePrix.schema.parse({ items: [{ ...item(0), description: '   ' }], seconds: 60 })
+    expect(r.items[0].description).toBeUndefined()
+  })
+})
+
 describe('parse', () => {
   const parse = justePrix.turns!.parse
   it('lit les entiers avec espaces', () => {

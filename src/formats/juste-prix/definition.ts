@@ -9,7 +9,7 @@ const nonEmpty = z.string().trim().min(1)
 const itemSchema = z.object({
   id: z.string().regex(/^[a-z0-9]{6}$/),
   name: nonEmpty,
-  description: z.string().optional(),
+  description: z.string().trim().optional().transform((d) => d || undefined),
   image: nonEmpty,
   price: z.number().int().min(0).max(10_000_000),
 })
@@ -25,7 +25,7 @@ export const totalPrice = (c: JustePrixContent): number => c.items.reduce((sum, 
 
 /** Entier de 0 à 999 999 999, espaces (y compris insécables) ignorés ; `null` sinon. */
 export function parseGuess(text: string): number | null {
-  const clean = text.replace(/[\s  ]/g, '')
+  const clean = text.replace(/\s/g, '')
   if (!/^\d{1,9}$/.test(clean)) return null
   return Number(clean)
 }

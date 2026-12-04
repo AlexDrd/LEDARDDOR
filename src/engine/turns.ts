@@ -15,7 +15,8 @@ export function applyGuess(
   const turn = verdict === 'exact'
     ? { n: s.round.turn.n, deadline: null }
     : { n: s.round.turn.n + 1, deadline: now + seconds * 1000 }
-  return { ...s, guesses, round: { ...s.round, status: verdict === 'exact' ? 'closed' : 'open', turn } }
+  const scored = verdict === 'exact' && !(s.scored ?? []).includes(key) ? [...(s.scored ?? []), key] : s.scored
+  return { ...s, guesses, ...(scored ? { scored } : {}), round: { ...s.round, status: verdict === 'exact' ? 'closed' : 'open', turn } }
 }
 
 /** Passe au tour suivant si l'échéance est dépassée ; sinon renvoie `s` (même référence). */

@@ -57,7 +57,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           teamId: s.round.status === 'open' && teams.length > 0 ? turnTeamId(teams.map((t) => t.id), s.index, tn.n) : null,
           deadline: tn.deadline,
           history: (s.guesses?.[s.round.key] ?? []).map((g) => ({
-            teamId: g.teamId, value: g.value, verdict: f.turns ? f.turns.judge(content, g.value) : 'plus',
+            teamId: g.teamId, value: g.value, verdict: f.turns!.judge(content, g.value),
           })),
         }
       }

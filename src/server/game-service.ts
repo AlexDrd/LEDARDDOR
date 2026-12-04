@@ -165,6 +165,7 @@ async function submitTurnGuess(
   const key = row.id
   const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
   // Le résultat de la tentative qui a réellement été écrite est celui de la dernière exécution de fn.
+  const nSeen = g.state.round?.turn?.n
   let outcome = 'closed' as AnswerResult
   await commitIfChanged(d, code, async (cur) => {
     const now = Date.now()
@@ -179,20 +180,21 @@ async function submitTurnGuess(
       return expired // le tour passe, une seule fois : la relecture suivante verra la nouvelle échéance
     }
     if (turnTeamId(teamIds, idx, st.round.turn.n) !== p.teamId) {
-      outcome = 'not_your_turn'
+      outcome = st.round.turn.n !== nSeen ? 'too_late' : 'not_your_turn'
       return null
     }
     outcome = verdict === 'exact' ? 'won' : 'recorded'
     return applyGuess(st, key, p.teamId, value, verdict, now, seconds)
   })
   if (outcome !== 'won' && outcome !== 'recorded') return outcome
+  // Victoire : points d'abord (la manche est déjà fermée par le commit), tentative ensuite.
+  if (outcome === 'won') {
+    if (!(await d.store.claimWin({ gameId: g.id, roundKey: key, teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' }))) return 'too_late'
+    await d.store.addScoreEvent({ gameId: g.id, teamId: p.teamId, points: q.points, reason: 'round', roundKey: key })
+  }
   const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: key, playerId: p.id, teamId: p.teamId, text, accepted: verdict === 'exact' })
   try {
-    if (outcome === 'won') {
-      if (!(await d.store.claimWin({ gameId: g.id, roundKey: key, teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' }))) return 'too_late'
-      await d.store.addScoreEvent({ gameId: g.id, teamId: p.teamId, points: q.points, reason: 'round', roundKey: key })
-      await touch(d, code)
-    }
+    if (outcome === 'won') await touch(d, code)
     return outcome
   } finally {
     await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
@@ -203,11 +205,10 @@ async function submitTurnGuess(
 export async function tickGame(d: Deps, code: string): Promise<boolean> {
   const g = await load(d, code)
   if (!g.state.round?.turn) return false
-  const rows = await d.store.getQuizItems(g.quizId)
-  const meta = buildMetas(rows)[g.state.index]
-  const seconds = meta?.turns?.seconds
-  if (seconds === undefined) return false
+  const metas = buildMetas(await d.store.getQuizItems(g.quizId))
   return commitIfChanged(d, code, async (cur) => {
+    const seconds = metas[cur.state.index]?.turns?.seconds
+    if (seconds === undefined) return null
     const next = expireTurn(cur.state, Date.now(), seconds)
     return next === cur.state ? null : next
   })
@@ -251,7 +252,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   const g = await load(d, code)
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
-    if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
+    if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.turn || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
     await winRound(d, code, g, await d.store.getQuizItems(g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
     return
   }

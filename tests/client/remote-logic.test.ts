@@ -55,6 +55,14 @@ describe('controlsFor', () => {
   })
 })
 
+describe('canAccept turn', () => {
+  it('jamais pour une manche tour par tour', () => {
+    const s = snap()
+    s.current!.round!.turn = { teamId: 't', deadline: null, history: [] }
+    expect(canAccept(att('a', 'x'), s)).toBe(false)
+  })
+})
+
 describe('canAccept', () => {
   it('refusée + manche ouverte seulement', () => {
     expect(canAccept(att('a', 'x'), snap())).toBe(true)

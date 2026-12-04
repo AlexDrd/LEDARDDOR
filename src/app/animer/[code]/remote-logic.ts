@@ -71,5 +71,5 @@ export function voteProgress(s: HostSnapshot): string | null {
 
 /** « Valider » : tentative refusée, tant que la manche est ouverte. */
 export function canAccept(attempt: HostAttempt, s: HostSnapshot): boolean {
-  return !attempt.accepted && s.current?.round?.status === 'open' && !s.current.round.team
+  return !attempt.accepted && s.current?.round?.status === 'open' && !s.current.round.team && !s.current.round.turn
 }

@@ -79,6 +79,10 @@ function moveTo(
   if (round?.team?.revealed && !(s.scored ?? []).includes(round.key)) {
     next.scored = [...(s.scored ?? []), round.key]
   }
+  const reveal = items[index]?.turns?.revealStep
+  if (round?.turn && reveal !== undefined && step >= reveal && !(next.scored ?? []).includes(round.key)) {
+    next.scored = [...(next.scored ?? []), round.key]
+  }
   return next
 }
 

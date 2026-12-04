@@ -48,7 +48,7 @@ describe('service tour par tour', () => {
   it('deux propositions concurrentes de la même équipe : une seule comptée', async () => {
     const r = await Promise.all([submitAnswer(c.d, c.code, c.a1, '100'), submitAnswer(c.d, c.code, c.a2, '200')])
     expect(r.filter((x) => x === 'recorded')).toHaveLength(1)
-    expect(r.filter((x) => x === 'not_your_turn')).toHaveLength(1)
+    expect(r.filter((x) => x === 'too_late')).toHaveLength(1)
     const t = await turn()
     expect(t.history).toHaveLength(1)
     expect(t.teamId).toBe(c.teamB)
@@ -110,6 +110,25 @@ describe('service tour par tour', () => {
     expect(await tickGame(c.d, c.code)).toBe(true)
     expect(await tickGame(c.d, c.code)).toBe(false)
     expect((await c.store.getGameByCode(c.code))!.state.round?.turn?.n).toBe(1)
+  })
+
+  it('acceptAttempt ignoré pour une manche tour par tour', async () => {
+    await submitAnswer(c.d, c.code, c.a1, '700')
+    const g = (await c.store.getGameByCode(c.code))!
+    const [a] = await c.store.listAttempts(g.id, itemId, 10)
+    await hostAction(c.d, c.code, { type: 'acceptAttempt', attemptId: a.id })
+    expect(await c.store.listWins(g.id)).toEqual([])
+    expect((await c.store.getGameByCode(c.code))!.state.round?.status).toBe('open')
+  })
+
+  it('claimWin en échec après exacte : la manche reste fermée après prev/next', async () => {
+    vi.spyOn(c.store, 'claimWin').mockRejectedValue(new Error('boom'))
+    await expect(submitAnswer(c.d, c.code, c.a1, '600')).rejects.toThrow('boom')
+    await hostAction(c.d, c.code, { type: 'prev' })
+    await hostAction(c.d, c.code, { type: 'next' })
+    const g = (await c.store.getGameByCode(c.code))!
+    expect(g.state.round?.status).toBe('closed')
+    expect(g.state.guesses?.[itemId]).toHaveLength(1)
   })
 
   it('tentatives pour la télécommande', async () => {
