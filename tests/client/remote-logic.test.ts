@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HostAttempt, HostSnapshot } from '@/engine/snapshot'
-import { canAccept, controlsFor, headerLabel, newestFirst, voteProgress } from '@/app/animer/[code]/remote-logic'
+import { canAccept, controlsFor, formatVote, headerLabel, latestPerTeam, newestFirst, voteProgress } from '@/app/animer/[code]/remote-logic'
 
 function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
   return {
@@ -84,5 +84,36 @@ describe('voteProgress', () => {
     expect(voteProgress(snap())).toBeNull()
     expect(voteProgress(withTeam(undefined))).toBeNull()
     expect(voteProgress(withTeam(team(['t1'], [])))).toBeNull()
+  })
+})
+
+describe('latestPerTeam', () => {
+  const at = (id: string, teamId: string, createdAt: string) => ({ ...att(id, createdAt), teamId })
+  it('garde la tentative la plus récente de chaque équipe, plus récentes en premier', () => {
+    const input = [
+      at('a1', 'A', '2026-01-01T10:00:00Z'), at('b1', 'B', '2026-01-01T10:00:01Z'),
+      at('a2', 'A', '2026-01-01T10:00:03Z'), at('b2', 'B', '2026-01-01T10:00:02Z'), at('a3', 'A', '2026-01-01T10:00:04Z'),
+    ]
+    expect(latestPerTeam(input).map((a) => a.id)).toEqual(['a3', 'b2'])
+    expect(input).toHaveLength(5)
+  })
+  it('liste vide', () => expect(latestPerTeam([])).toEqual([]))
+})
+
+describe('formatVote', () => {
+  const items = [{ id: 'aaa111', name: 'Ortolan', image: 'o.jpg' }, { id: 'bbb222', name: 'Mésange', image: 'm.jpg' }, { id: 'ccc333', name: 'Pinson', image: 'p.jpg' }]
+  const view = { format: 'classement' as const, step: 1, data: { prompt: 'p', unit: '', items } }
+  it('Classement : noms dans l’ordre envoyé, joints par ›', () => {
+    expect(formatVote(view, 'ccc333,aaa111,bbb222')).toBe('Pinson › Ortolan › Mésange')
+  })
+  it('Classement : id inconnu → texte brut', () => {
+    expect(formatVote(view, 'ccc333,zzz999,bbb222')).toBe('ccc333,zzz999,bbb222')
+  })
+  it('Classement sans éléments → texte brut', () => {
+    expect(formatVote({ ...view, data: {} }, 'ccc333,aaa111')).toBe('ccc333,aaa111')
+  })
+  it('autres formats ou vue absente : texte tel quel', () => {
+    expect(formatVote({ format: 'comparaison', step: 1, data: { items } }, 'aaa111')).toBe('aaa111')
+    expect(formatVote(undefined, 'A')).toBe('A')
   })
 })

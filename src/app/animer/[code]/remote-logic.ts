@@ -1,4 +1,5 @@
 import type { HostAttempt, HostSnapshot } from '@/engine/snapshot'
+import type { PublicItemView } from '@/formats/types'
 import { getFormat } from '@/formats/registry'
 
 /** « 3/12 · Swap Face · étape 1/3 » (ou libellé de phase hors jeu). */
@@ -18,6 +19,25 @@ export function headerLabel(s: HostSnapshot): string {
 /** Les plus récentes en haut (sans modifier le tableau d'origine). */
 export function newestFirst(attempts: HostAttempt[]): HostAttempt[] {
   return [...attempts].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+}
+
+/** Manche équipe : la tentative la plus récente de chaque équipe (plus récentes d'abord). */
+export function latestPerTeam(attempts: HostAttempt[]): HostAttempt[] {
+  const seen = new Set<string>()
+  return newestFirst(attempts).filter((a) => {
+    if (seen.has(a.teamId)) return false
+    seen.add(a.teamId)
+    return true
+  })
+}
+
+/** Libellé d'un vote : Classement → noms des éléments dans l'ordre envoyé (« A › B › C ») ; sinon le texte tel quel. */
+export function formatVote(view: PublicItemView | undefined, text: string): string {
+  if (view?.format !== 'classement') return text
+  const items = (view.data as { items?: { id: string; name: string }[] }).items ?? []
+  const names = new Map(items.map((i) => [i.id, i.name]))
+  const order = text.split(',').map((s) => s.trim())
+  return order.every((id) => names.has(id)) ? order.map((id) => names.get(id)).join(' › ') : text
 }
 
 export interface Controls {

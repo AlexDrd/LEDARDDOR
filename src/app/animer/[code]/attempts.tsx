@@ -1,13 +1,16 @@
 import type { HostAttempt, TeamView } from '@/engine/snapshot'
-import { newestFirst } from './remote-logic'
+import type { PublicItemView } from '@/formats/types'
+import { formatVote, latestPerTeam, newestFirst } from './remote-logic'
 
 export function Attempts({
-  attempts, teams, vote = false, canAccept, busy, onAccept,
+  attempts, teams, vote = false, view, canAccept, busy, onAccept,
 }: {
   attempts: HostAttempt[]
   teams: TeamView[]
   /** manche équipe : les tentatives sont des votes, pas des réponses fausses */
   vote?: boolean
+  /** question en cours : libellé lisible des votes (noms au lieu d'identifiants) */
+  view?: PublicItemView
   canAccept: (a: HostAttempt) => boolean
   busy: string | null
   onAccept: (attemptId: string) => void
@@ -17,13 +20,15 @@ export function Attempts({
     <section className="flex flex-col gap-2">
       <h2 className="text-lg font-bold text-[#B8864B]">Tentatives</h2>
       <ul className="flex flex-col gap-2">
-        {newestFirst(attempts).map((a) => {
+        {(vote ? latestPerTeam(attempts) : newestFirst(attempts)).map((a) => {
           const team = teams.find((t) => t.id === a.teamId)
           return (
             <li key={a.id} className="flex items-center gap-3 rounded-xl bg-white/10 p-3" style={{ borderLeft: `8px solid ${team?.color ?? '#888'}` }}>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-white/70">{a.nickname} · {team?.name ?? '?'}</p>
-                <p className="break-words text-lg font-bold">{vote ? `Vote : ${a.text}` : a.text}</p>
+                {vote
+                  ? <p className="line-clamp-2 break-words text-lg font-bold">Vote : {formatVote(view, a.text)}</p>
+                  : <p className="break-words text-lg font-bold">{a.text}</p>}
               </div>
               {vote ? null : (
                 <span aria-label={a.accepted ? 'Bonne réponse' : 'Mauvaise réponse'} className="text-2xl">{a.accepted ? '✅' : '❌'}</span>

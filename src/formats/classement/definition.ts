@@ -25,7 +25,7 @@ const itemSchema = z.object({
 const schema: z.ZodType<ClassementContent> = z.object({
   prompt: nonEmpty,
   direction: z.enum(['asc', 'desc']),
-  unit: z.string(),
+  unit: z.string().trim(),
   seconds: z.number().int().min(10).max(180),
   items: z.array(itemSchema).min(4).max(10),
   note: z.string().optional(),
@@ -43,6 +43,8 @@ export function parseOrder(text: string): string[] {
 
 /** Rangs où la valeur de l'élément placé égale celle du bon ordre (les égalités sont interchangeables). */
 export function countWellPlaced(order: string[], ranked: { id: string; value: number }[]): number {
+  // Un doublon pourrait compter deux fois un élément à égalité : ordre incomplet ou répété = 0.
+  if (order.length !== ranked.length || new Set(order).size !== order.length) return 0
   const byId = new Map(ranked.map((r) => [r.id, r.value]))
   let n = 0
   ranked.forEach((r, i) => {
@@ -52,7 +54,7 @@ export function countWellPlaced(order: string[], ranked: { id: string; value: nu
   return n
 }
 
-const unitSuffix = (unit: string) => (unit ? ` ${unit}` : '')
+const unitSuffix = (unit: string) => (unit.trim() ? ` ${unit.trim()}` : '')
 
 export const classement: FormatDef<ClassementContent> = {
   id: 'classement',
@@ -75,7 +77,7 @@ export const classement: FormatDef<ClassementContent> = {
     const items = [...c.items]
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((i) => ({ id: i.id, name: i.name, image: i.image }))
-    const view: Record<string, unknown> = { prompt: c.prompt, unit: c.unit, items }
+    const view: Record<string, unknown> = { prompt: c.prompt, unit: c.unit.trim(), items }
     if (step >= 2) {
       const k = Math.min(step - 1, n)
       view.revealed = correctOrder(c).slice(0, k).map((i) => ({
@@ -89,7 +91,12 @@ export const classement: FormatDef<ClassementContent> = {
   hostView(c) {
     const ranked = correctOrder(c)
     return {
-      answer: ranked.map((i, r) => `${r + 1}. ${i.name} — ${formatDisplayNumber(i.value)}${unitSuffix(c.unit)}`).join('\n'),
+      answer: ranked
+        .map((i, r) => {
+          const anecdote = i.anecdote?.trim()
+          return `${r + 1}. ${i.name} — ${formatDisplayNumber(i.value)}${unitSuffix(c.unit)}${anecdote ? ` · ${anecdote}` : ''}`
+        })
+        .join('\n'),
       notes: [c.note, ...ranked.map((i) => i.source)]
         .filter((x): x is string => !!x && x.trim() !== '')
         .map((x) => x.trim())

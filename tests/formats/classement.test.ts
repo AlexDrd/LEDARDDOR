@@ -51,6 +51,13 @@ describe('format Classement', () => {
     expect(countWellPlaced(['b', 'a'], ranked)).toBe(0)
     expect(countWellPlaced(['a', 'x'], ranked)).toBe(1)
   })
+  it('countWellPlaced : ordre de longueur différente ou avec doublon → 0', () => {
+    const ties = [{ id: 'a', value: 5 }, { id: 'b', value: 5 }, { id: 'c', value: 9 }]
+    expect(countWellPlaced(['a', 'a', 'c'], ties)).toBe(0)
+    expect(countWellPlaced(['a', 'b'], ties)).toBe(0)
+    expect(countWellPlaced(['a', 'b', 'c', 'd'], ties)).toBe(0)
+    expect(countWellPlaced(['b', 'a', 'c'], ties)).toBe(3)
+  })
   it('publicView : liste blanche par étape', () => {
     for (const s of [0, 1]) {
       const v = classement.publicView(c, s) as { items: Record<string, unknown>[] }
@@ -80,9 +87,30 @@ describe('format Classement', () => {
   })
   it('hostView et summary', () => {
     const h = classement.hostView(c)
-    expect(h.answer.split('\n')[0]).toBe('1. N-aaa111 — 10 ap. J.-C.')
+    expect(h.answer.split('\n')[0]).toBe('1. N-aaa111 — 10 ap. J.-C. · ancien')
     expect(h.answer.split('\n')).toHaveLength(4)
     expect(h.notes).toBe('secret-note\nhttps://example.org/s\nhttps://example.org/s\nhttps://example.org/s\nhttps://example.org/s')
     expect(classement.summary(c)).toBe('Du plus ancien au plus récent (4 éléments)')
+  })
+  it('hostView : anecdote de chaque rang quand elle existe', () => {
+    const lines = classement.hostView(c).answer.split('\n')
+    expect(lines[0]).toBe('1. N-aaa111 — 10 ap. J.-C. · ancien')
+    expect(lines[1]).toBe('2. N-bbb222 — 20 ap. J.-C.')
+    const blank = { ...c, items: c.items.map((i) => ({ ...i, anecdote: '  ' })) }
+    expect(classement.hostView(blank).answer.split('\n')[0]).toBe('1. N-aaa111 — 10 ap. J.-C.')
+  })
+  it('hostView : année sans séparateur de milliers', () => {
+    const years: ClassementContent = {
+      ...c, unit: '',
+      items: [mk('aaa111', 1950, { name: 'Ortolan', anecdote: 'Interdit en 1999' }), mk('bbb222', 1789), mk('ccc333', 2024), mk('ddd444', 12000)],
+    }
+    const lines = classement.hostView(years).answer.split('\n')
+    expect(lines[0]).toBe('1. N-bbb222 — 1789')
+    expect(lines[1]).toBe('2. Ortolan — 1950 · Interdit en 1999')
+    expect(lines[3]).toMatch(/^4\. N-ddd444 — 12[  ]000$/)
+  })
+  it('schéma : unité trimée', () => {
+    const r = classement.schema.safeParse({ ...c, unit: '  kg  ' })
+    expect(r.success && r.data.unit).toBe('kg')
   })
 })
