@@ -7,12 +7,13 @@ export function wrapIndex(current: number, delta: 1 | -1, n: number): number {
   return (current + delta + n) % n
 }
 
-const fileKey = (s: string) => s.replace(/^(File|Fichier):/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim().toLowerCase()
+const norm = (s: string) => s.replace(/_/g, ' ').trim().toLowerCase()
 
 /** Candidat Commons dont le nom de fichier est celui de la photo principale (titres sans préfixe ni extension). */
 export function matchPhoto(candidates: ImageCandidate[], mainImage: string): ImageCandidate | null {
-  const wanted = fileKey(mainImage)
-  return candidates.find((c) => fileKey(c.title) === wanted) ?? null
+  // Les titres des candidats sont déjà sans préfixe ni extension : seule la photo principale est nettoyée.
+  const wanted = norm(mainImage.replace(/^(File|Fichier):/i, '').replace(/\.[^.]+$/, ''))
+  return candidates.find((c) => norm(c.title) === wanted) ?? null
 }
 
 /** Adresse Commons d'un fichier (suit les redirections côté serveur), en 960 px. */

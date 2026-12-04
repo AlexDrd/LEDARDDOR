@@ -20,6 +20,10 @@ describe('matchPhoto', () => {
     expect(matchPhoto(list, 'Fabien_Barthez_2008.jpg')?.url).toBe('u-Fabien Barthez 2008')
     expect(matchPhoto(list, 'File:fabien barthez 2008.JPG')?.url).toBe('u-Fabien Barthez 2008')
   })
+  it('titres contenant des points', () => {
+    const list = [cand('J.-P. Belmondo 2008.03.15')]
+    expect(matchPhoto(list, 'J.-P._Belmondo_2008.03.15.jpg')?.url).toBe('u-J.-P. Belmondo 2008.03.15')
+  })
   it('null sans correspondance', () => expect(matchPhoto([cand('A')], 'B.jpg')).toBeNull())
 })
 

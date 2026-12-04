@@ -8,6 +8,7 @@ import type { PersonCandidate } from '@/server/people'
 
 const DELAY = 400
 const MIN_CHARS = 2
+const MAX_CHARS = 100
 
 /** Champ unique « Personne » : propose des personnes (Wikipédia) pendant la frappe. Le texte libre reste utilisable. */
 export function PersonPicker({ label, value, onText, onChoose }: {
@@ -72,7 +73,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
     onText(text)
     cancel()
     const q = text.trim()
-    if (q.length < MIN_CHARS) {
+    if (q.length < MIN_CHARS || q.length > MAX_CHARS) {
       setItems([])
       setOpen(false)
       setLoading(false)
@@ -119,21 +120,22 @@ export function PersonPicker({ label, value, onText, onChoose }: {
         id={`${id}-input`}
         role="combobox"
         aria-expanded={showPanel && items.length > 0}
-        aria-controls={listId}
+        aria-controls={showPanel && items.length > 0 ? listId : undefined}
         aria-autocomplete="list"
         aria-activedescendant={showPanel && active >= 0 ? optionId(active) : undefined}
         autoComplete="off"
         value={value}
         onChange={(e) => typed(e.target.value)}
         onKeyDown={onKeyDown}
+        onBlur={() => setOpen(false)}
         onFocus={() => { if (items.length > 0) setOpen(true) }}
         className={field}
         placeholder="Ex. Mimie Mathy"
       />
       {showPanel ? (
         <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-2xl bg-slate-900 p-1 shadow-xl ring-1 ring-white/20">
-          {loading ? <p role="status" className="px-3 py-2 text-sm">Recherche…</p> : null}
-          {!loading && searched && items.length === 0 ? <p role="status" className="px-3 py-2 text-sm text-white/70">Aucune personne trouvée</p> : null}
+          {loading ? <p className="px-3 py-2 text-sm">Recherche…</p> : null}
+          {!loading && searched && items.length === 0 ? <p className="px-3 py-2 text-sm text-white/70">Aucune personne trouvée</p> : null}
           <ul id={listId} role="listbox" aria-label={`Personnes proposées pour ${label}`} className={items.length > 0 ? 'flex flex-col' : 'hidden'}>
             {items.map((c, i) => (
               <li
@@ -160,6 +162,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
           </ul>
         </div>
       ) : null}
+      <p aria-live="polite" className="sr-only">{showPanel ? (loading ? 'Recherche…' : items.length > 0 ? `${items.length} personnes proposées` : searched ? 'Aucune personne trouvée' : '') : ''}</p>
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
     </div>
   )

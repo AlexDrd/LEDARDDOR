@@ -26,7 +26,8 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
   const searchSeq = useRef(0)
   const fetchSeq = useRef(0)
   const onPickRef = useRef(onPick)
-  useEffect(() => { onPickRef.current = onPick })
+  const disabledRef = useRef(disabled)
+  useEffect(() => { onPickRef.current = onPick; disabledRef.current = disabled })
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
@@ -58,13 +59,15 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
     await importUrl(c.url)
   }
 
-  async function importUrl(url: string) {
+  async function importUrl(url: string, auto = false) {
     const mine = ++fetchSeq.current
     setFetching(true)
     setError(null)
     try {
       const blob = await fetchViaServer(url)
       if (!mounted.current || fetchSeq.current !== mine) return
+      // Photo automatique : jamais par-dessus un cadrage, un envoi ou un import en cours.
+      if (auto && disabledRef.current) return
       onPickRef.current(blob)
     } catch (e) {
       if (mounted.current && fetchSeq.current === mine) setError(userMessage(e, 'Import impossible.'))
@@ -82,6 +85,16 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
     const auto = autoRef.current
     if (!auto || autoKey === handled.current) return
     handled.current = autoKey
+    if (auto.q === '') {
+      // Annulation (le texte a changé) : plus rien d'automatique, la requête suit à nouveau le nom.
+      searchSeq.current += 1
+      fetchSeq.current += 1
+      setSearching(false)
+      setFetching(false)
+      setEdited(null)
+      setError(null)
+      return
+    }
     void (async () => {
       const mineS = ++searchSeq.current
       fetchSeq.current += 1
@@ -102,7 +115,7 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
       }
       if (!mounted.current || searchSeq.current !== mineS || !auto.mainImage) return
       const hit = matchPhoto(found, auto.mainImage)
-      await importUrl(hit ? hit.url : mainImageUrl(auto.mainImage))
+      await importUrl(hit ? hit.url : mainImageUrl(auto.mainImage), true)
     })()
     // importUrl ne dépend que de refs et de setters stables.
   }, [autoKey])
@@ -110,7 +123,7 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
   return (
     <div className="flex flex-col gap-3">
       {collapsed ? (
-        <button type="button" onClick={() => setShowQuery(true)} className="w-fit text-sm underline">Chercher une autre photo</button>
+        <button type="button" onClick={() => setShowQuery(true)} className="w-fit text-sm underline">{results === null ? 'Chercher une photo' : 'Chercher une autre photo'}</button>
       ) : (
       <div className="flex flex-wrap items-center gap-2">
         <input

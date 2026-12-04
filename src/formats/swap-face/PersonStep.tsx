@@ -68,13 +68,15 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   function typed(text: string) {
     setFullName(text)
     onPerson(splitFullName(text))
+    // Retaper après un choix annule le flux photo automatique de la personne précédente.
+    setAuto((prev) => (prev.q === '' ? prev : { q: '', key: prev.key + 1, mainImage: null }))
   }
 
   function chosen(c: PersonCandidate) {
     setFullName(c.title)
     onPerson({ first: c.firstName, last: c.lastName })
     // La photo principale ne s'ouvre que s'il n'y a pas encore de photo ; le jeton `key` relance la recherche.
-    setAuto((prev) => ({ q: c.title, key: prev.key + 1, mainImage: photo === '' ? c.image : null }))
+    setAuto((prev) => ({ q: c.title, key: prev.key + 1, mainImage: photo === '' && !source && !uploading && !linkBusy ? c.image : null }))
   }
 
   // Modifier Prénom ou Nom reconstruit le champ en « prénom nom ».
@@ -86,7 +88,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 font-bold">{label}</legend>
-      <PersonPicker label="Personne" value={fullName} onText={typed} onChoose={chosen} />
+      <PersonPicker label={label} value={fullName} onText={typed} onChoose={chosen} />
       {editingParts ? (
         <div className="flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2">
