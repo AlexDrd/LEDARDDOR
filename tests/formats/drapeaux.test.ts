@@ -43,3 +43,30 @@ describe('format Drapeaux', () => {
     expect(isFormatId('xyz')).toBe(false)
   })
 })
+
+describe('Drapeaux : pays voisins refusés (rejects)', () => {
+  const ie: DrapeauxContent = { countryCode: 'ie', country: 'Irlande', aliases: ['Eire'], flagImage: 'ie.png' }
+  const gm: DrapeauxContent = { countryCode: 'gm', country: 'Gambie', aliases: [], flagImage: 'gm.png' }
+  const rejects = (c: DrapeauxContent, input: string) => drapeaux.speed!.rejects!(c, input)
+
+  it('Islande refusée pour Irlande, Zambie refusée pour Gambie', () => {
+    expect(rejects(ie, 'Islande')).toBe(true)
+    expect(rejects(gm, 'Zambie')).toBe(true)
+  })
+  it('« irlande », « Irland » et un alias acceptés pour Irlande', () => {
+    expect(rejects(ie, 'irlande')).toBe(false)
+    expect(rejects(ie, 'Irland')).toBe(false)
+    expect(rejects(ie, 'EIRE')).toBe(false)
+  })
+  it('drapeau personnalisé : compare au nom saisi', () => {
+    const custom: DrapeauxContent = { countryCode: '', country: 'Angleterre', aliases: [], flagImage: 'en.png' }
+    expect(rejects(custom, 'Royaume-Uni')).toBe(true)
+    expect(rejects(custom, 'Angleterre')).toBe(false)
+    expect(rejects({ ...custom, country: 'Irlande' }, 'irlande')).toBe(false)
+    expect(rejects({ ...custom, country: 'Irlande' }, 'Islande')).toBe(true)
+  })
+  it('une variante saisie par l’animateur reste acceptée même si c’est un autre pays', () => {
+    const cd: DrapeauxContent = { countryCode: 'cd', country: 'République démocratique du Congo', aliases: ['Congo'], flagImage: 'cd.png' }
+    expect(rejects(cd, 'Congo')).toBe(false)
+  })
+})

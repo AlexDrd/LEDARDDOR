@@ -55,6 +55,7 @@ describe('findCountry', () => {
     ['Eswatini', 'sz'],
     ['Swaziland', 'sz'],
     ['Macédoine du Nord', 'mk'],
+    ['Angleterre', null], // l'Angleterre a son propre drapeau
     ['Atlantide', null],
   ]
   it.each(cases)('%s -> %s', (input, code) => {

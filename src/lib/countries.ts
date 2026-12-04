@@ -159,7 +159,7 @@ cf|République centrafricaine|Centrafrique;RCA
 do|République dominicaine|Dominicaine
 cz|Tchéquie|République tchèque;Tchequie;Czechia
 ro|Roumanie|
-gb|Royaume-Uni|UK;Grande-Bretagne;Angleterre
+gb|Royaume-Uni|UK;Grande-Bretagne
 ru|Russie|Fédération de Russie
 rw|Rwanda|
 kn|Saint-Christophe-et-Niévès|Saint-Kitts-et-Nevis;Saint Kitts and Nevis

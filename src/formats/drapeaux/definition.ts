@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { findCountry } from '@/lib/countries'
+import { normalizeAnswer } from '@/lib/matching'
 import type { FormatDef } from '../types'
 
 export interface DrapeauxContent {
@@ -31,6 +33,14 @@ export const drapeaux: FormatDef<DrapeauxContent> = {
     openStep: 0,
     revealStep: 1,
     acceptedAnswers: (c) => [c.country, ...c.aliases],
+    // Refuse un autre pays reconnu (Islande pour Irlande, Zambie pour Gambie), sauf variante saisie par l'animateur.
+    rejects(c, input) {
+      const found = findCountry(input)
+      if (!found) return false
+      const norm = normalizeAnswer(input)
+      if ([c.country, ...c.aliases].some((a) => normalizeAnswer(a) === norm)) return false
+      return c.countryCode ? found.code !== c.countryCode : normalizeAnswer(found.name) !== normalizeAnswer(c.country)
+    },
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.
   publicView(c, step) {

@@ -251,3 +251,26 @@ describe('game-service', () => {
     expect(set.has(qids.q2)).toBe(false)
   })
 })
+
+describe('game-service — Drapeaux', () => {
+  it('un pays voisin toléré à une faute près est refusé, le bon pays gagne', async () => {
+    const store = new MemoryGameStore()
+    const qz = crypto.randomUUID()
+    store.seedQuiz(qz, [
+      { id: crypto.randomUUID(), position: 0, kind: 'title', label: 'Drapeaux', question: null },
+      {
+        id: crypto.randomUUID(), position: 1, kind: 'question', label: null,
+        question: { id: crypto.randomUUID(), format: 'drapeaux', points: 1, content: { countryCode: 'ie', country: 'Irlande', aliases: ['Eire'], flagImage: 'ie.png' } },
+      },
+    ])
+    const d: Deps = { store, broadcaster: new RecordingBroadcaster() }
+    const { code } = await createGame(d, { quizId: qz, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] })
+    const g = (await store.getGameByCode(code))!
+    const [ta] = await store.listTeams(g.id)
+    const { token } = await joinGame(d, code, { nickname: 'a1', teamId: ta.id })
+    await hostAction(d, code, { type: 'start' })
+    await hostAction(d, code, { type: 'next' })
+    expect(await submitAnswer(d, code, token, 'Islande')).toBe('wrong')
+    expect(await submitAnswer(d, code, token, 'Irland')).toBe('won')
+  })
+})
