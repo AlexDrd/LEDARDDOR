@@ -44,6 +44,15 @@ npm test
 
 Après la première connexion réussie de l'animateur, désactiver « Allow new users to sign up » dans Supabase (Authentication > Sign In / Providers). L'application refuse déjà toute adresse différente de `HOST_EMAIL`, mais cela ferme aussi l'inscription côté Supabase.
 
+## Créer un Swap Face (création assistée)
+
+Dans l'atelier (`/atelier`), le formulaire Swap Face se remplit en 5 étapes : les deux personnes, leurs photos, le cadrage, l'échange dans Remaker, puis la vérification.
+
+- Taper le nom complet remplit le prénom et le nom ; la recherche de photos utilise Wikimedia, sans clé d'API.
+- On peut aussi coller une image (Ctrl+V) depuis Google Images, déposer un fichier, prendre une photo ou donner un lien.
+- Chaque photo est cadrée en carré puis enregistrée sous un nom parlant (ex. `teddy-riner.jpg`).
+- Dans Remaker (https://remaker.ai/face-swap-free/) : *Original Image* = la photo du corps, *Target face* = la photo du visage. Le résultat est déposé tel quel dans le formulaire.
+
 ## Déploiement (Vercel)
 
 1. Dans Vercel, importer le dépôt GitHub (le framework Next.js est détecté automatiquement).
