@@ -150,7 +150,7 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
     const ui = FORMAT_UI[cur.view.format]
     if (!ui) return null // format inconnu de ce client (version plus ancienne)
     const { ScreenView } = ui
-    return <ScreenView view={cur.view} round={cur.round} teams={snapshot.teams} />
+    return <ScreenView view={cur.view} round={cur.round} teams={snapshot.teams} stepStartedAt={cur.stepStartedAt} />
   }
   return null
 }

@@ -58,6 +58,8 @@ export interface ScreenViewProps {
   view: PublicItemView
   round: NonNullable<PublicSnapshot['current']>['round']
   teams: TeamView[]
+  /** Heure serveur d'arrivée à l'étape courante (compte à rebours de mémorisation du Duel). */
+  stepStartedAt?: number | null
 }
 export interface PlayerAnswerProps {
   code: string

@@ -6,6 +6,7 @@ import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
 import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
 import { Countdown } from '@/components/Countdown'
+import { RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
@@ -20,6 +21,7 @@ type Command =
   | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
   | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
+  | DuelCommand
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
 async function fetchHost(code: string): Promise<HostSnapshot> {
@@ -166,6 +168,8 @@ export function Remote({ code }: { code: string }) {
             </ul>
           </section>
         ) : null}
+
+        <DuelPanel snapshot={snapshot} busy={busy} run={run} />
 
         <button
           type="button"
