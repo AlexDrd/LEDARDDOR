@@ -1,18 +1,19 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { serverTime } from '@/client/clock'
 
 /** Secondes restantes, arrondies au supérieur, jamais négatives. */
 export function remainingSeconds(deadline: number, now: number): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
-/** Hook partagé : null sans échéance, sinon les secondes restantes (mises à jour ~4 fois par seconde). */
+/** Hook partagé : null sans échéance, sinon les secondes restantes en heure serveur (mises à jour ~4 fois par seconde). */
 export function useRemaining(deadline: number | null): number | null {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(serverTime)
   useEffect(() => {
     if (deadline === null) return
-    const tick = () => setNow(Date.now())
+    const tick = () => setNow(serverTime())
     tick()
     const id = setInterval(tick, 250)
     return () => clearInterval(id)

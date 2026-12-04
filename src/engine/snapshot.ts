@@ -6,6 +6,8 @@ export interface TeamView { id: string; name: string; color: string; score: numb
 export interface PublicSnapshot {
   code: string
   version: number
+  /** Date.now() du serveur à la construction : les clients en déduisent leur décalage d'horloge. */
+  serverNow: number
   phase: GameState['phase']
   overlay: GameState['overlay']
   teams: TeamView[]

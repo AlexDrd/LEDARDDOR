@@ -4,7 +4,7 @@ import { canAccept, controlsFor, headerLabel, newestFirst } from '@/app/animer/[
 
 function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
   return {
-    code: 'ABCD', version: 1, phase: 'playing', overlay: null, teams: [],
+    code: 'ABCD', version: 1, serverNow: 0, phase: 'playing', overlay: null, teams: [],
     current: { itemId: 'i', kind: 'question', label: null, step: 0, steps: 3, view: { format: 'swap-face', step: 0, data: {} }, round: { status: 'open', winner: null } },
     hostChannel: 'h', host: null, position: 3, total: 12, attempts: [], nextLabel: null,
     ...over,
