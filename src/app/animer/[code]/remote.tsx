@@ -63,8 +63,8 @@ export function Remote({ code }: { code: string }) {
   useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
 
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
-  async function run(key: string, cmd: Command) {
-    if (busy === key) return
+  async function run(key: string, cmd: Command): Promise<boolean> {
+    if (busy === key) return false
     setBusy(key)
     setError(null)
     try {
@@ -74,8 +74,10 @@ export function Remote({ code }: { code: string }) {
         body: JSON.stringify(cmd),
       })
       if (!res.ok) throw new HttpError(res.status)
+      return true
     } catch {
       setError('Action impossible, réessayez.')
+      return false
     } finally {
       setBusy(null)
       refetch()
@@ -147,7 +149,8 @@ export function Remote({ code }: { code: string }) {
                 const dl = round.turn?.deadline
                 if (dl === null || dl === undefined) return
                 setSkippedDeadline(dl)
-                void run('skipTurn', { type: 'skipTurn', deadline: dl })
+                // En cas d'échec, réactiver le bouton pour permettre de réessayer.
+                void run('skipTurn', { type: 'skipTurn', deadline: dl }).then((ok) => { if (!ok) setSkippedDeadline(null) })
               }}
               className="min-h-16 rounded-2xl bg-[#B8864B] text-xl font-bold text-[#1F2F3A] disabled:opacity-40 active:brightness-90"
             >
