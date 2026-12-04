@@ -10,7 +10,7 @@ import { ImageSourcePicker } from '../swap-face/ImageSourcePicker'
 import { validateQuestionContent } from '../registry'
 import type { EditorProps } from '../types'
 import type { ComparaisonContent, ComparaisonItem } from './definition'
-import { parseNumber } from './parse-number'
+import { formatNumber, parseNumber } from './parse-number'
 import { Preview } from './Preview'
 
 interface ItemState { name: string; image: string; valueText: string; source: string; busy: boolean; error: string | null }
@@ -23,7 +23,7 @@ let lastId = 0
 const newId = () => ++lastId
 const emptyItem = (): ItemState => ({ name: '', image: '', valueText: '', source: '', busy: false, error: null })
 const fromItem = (it: ComparaisonItem): ItemState => ({
-  name: it.name, image: it.image, valueText: String(it.value).replace('.', ','), source: it.source, busy: false, error: null,
+  name: it.name, image: it.image, valueText: formatNumber(it.value), source: it.source, busy: false, error: null,
 })
 const toItem = (s: ItemState): ComparaisonItem => ({
   name: s.name.trim(), image: s.image, value: parseNumber(s.valueText) ?? 0, source: s.source.trim(),
@@ -136,7 +136,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-8">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-8">
       <section className="flex flex-col gap-4">
         <h2 className={h2}>1. La consigne</h2>
         <label className="flex flex-col gap-1">Consigne

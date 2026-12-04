@@ -32,13 +32,17 @@ function Card({ letter, side, unit, gold, picks, teams, imgClass }: {
 }) {
   return (
     <figure className="flex min-h-0 w-1/2 min-w-0 flex-col items-center gap-3">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={mediaUrl(side.image)}
-        alt={side.name}
-        className={`${imgClass} shrink-0 rounded-3xl object-cover`}
-        style={{ border: `8px solid ${gold ? GOLD : 'rgba(255,255,255,0.25)'}`, boxShadow: gold ? `0 0 48px ${GOLD}` : undefined }}
-      />
+      {side.image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={mediaUrl(side.image)}
+          alt={side.name}
+          className={`${imgClass} shrink-0 rounded-3xl object-cover`}
+          style={{ border: `8px solid ${gold ? GOLD : 'rgba(255,255,255,0.25)'}`, boxShadow: gold ? `0 0 48px ${GOLD}` : undefined }}
+        />
+      ) : (
+        <div className={`${imgClass} shrink-0 rounded-3xl bg-white/10`} style={{ border: '8px solid rgba(255,255,255,0.25)' }} />
+      )}
       <figcaption className="line-clamp-2 w-full break-words text-center text-5xl font-bold leading-tight text-white">
         <span className="text-[#B8864B]">{letter} · </span>{side.name}
       </figcaption>
