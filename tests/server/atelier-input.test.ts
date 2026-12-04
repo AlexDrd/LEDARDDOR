@@ -16,6 +16,8 @@ describe('atelier-input', () => {
   it('refuse des points négatifs ou non entiers', () => {
     for (const points of [-1, 1.5]) expect(() => parseInput(SaveQuestionInput, { themeId: id, format: 'swap-face', content: {}, points }, 'q')).toThrow(InputError)
   })
+  it('accepte le format juste-prix', () =>
+    expect(parseInput(SaveQuestionInput, { themeId: id, format: 'juste-prix', content: {}, points: 1 }, 'q').format).toBe('juste-prix'))
   it('accepte le format drapeaux', () =>
     expect(parseInput(SaveQuestionInput, { themeId: id, format: 'drapeaux', content: {}, points: 1 }, 'q').format).toBe('drapeaux'))
   it('accepte le format comparaison', () =>

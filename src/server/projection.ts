@@ -1,4 +1,5 @@
 import { computeScores } from '@/engine/scores'
+import { turnTeamId } from '@/engine/turns'
 import type { ItemMeta } from '@/engine/types'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
@@ -16,6 +17,7 @@ export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
     const meta: ItemMeta = { id: r.id, kind: 'question', steps: resolveSteps(f, r.question.content) }
     if (f.speed) meta.speed = { openStep: f.speed.openStep, revealStep: f.speed.revealStep }
     if (f.team) meta.team = { rounds: f.team.rounds(r.question.content), seconds: f.team.seconds(r.question.content) }
+    if (f.turns) meta.turns = { openStep: f.turns.openStep, revealStep: f.turns.revealStep, seconds: f.turns.seconds(r.question.content) }
     return meta
   })
 }
@@ -47,6 +49,18 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     if (s.round) {
       const w = wins.find((x) => x.roundKey === s.round!.key)
       round = { status: s.round.status, winner: w ? { teamId: w.teamId } : null }
+      const tn = s.round.turn
+      if (tn && row.question) {
+        const f = getFormat(row.question.format)
+        const content = row.question.content
+        round.turn = {
+          teamId: s.round.status === 'open' && teams.length > 0 ? turnTeamId(teams.map((t) => t.id), s.index, tn.n) : null,
+          deadline: tn.deadline,
+          history: (s.guesses?.[s.round.key] ?? []).map((g) => ({
+            teamId: g.teamId, value: g.value, verdict: f.turns ? f.turns.judge(content, g.value) : 'plus',
+          })),
+        }
+      }
       const rt = s.round.team
       if (rt) {
         const answers = await latestTeamAnswers(store, game.id, s.round.key, teams.map((t) => t.id))

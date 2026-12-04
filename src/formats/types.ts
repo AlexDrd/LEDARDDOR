@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 
-export type FormatId = 'swap-face' | 'drapeaux' | 'comparaison' | 'classement'
+export type FormatId = 'swap-face' | 'drapeaux' | 'comparaison' | 'classement' | 'juste-prix'
 export interface PublicItemView { format: FormatId; step: number; data: Record<string, unknown> }
 export interface HostItemView { answer: string; notes?: string }
 export interface SpeedConfig<C> {
@@ -17,6 +17,15 @@ export interface TeamConfig<C> {
   isValid(c: C, index: number, text: string): boolean
   score(c: C, index: number, text: string): number
 }
+export type TurnVerdict = 'plus' | 'moins' | 'exact'
+export interface TurnConfig<C> {
+  openStep: number
+  revealStep: number
+  seconds(c: C): number
+  /** Proposition saisie ; `null` si illisible. */
+  parse(text: string): number | null
+  judge(c: C, value: number): TurnVerdict
+}
 export interface FormatDef<C> {
   id: FormatId
   label: string
@@ -25,6 +34,7 @@ export interface FormatDef<C> {
   steps: number | ((c: C) => number)
   speed?: SpeedConfig<C>
   team?: TeamConfig<C>
+  turns?: TurnConfig<C>
   publicView(content: C, step: number): Record<string, unknown>
   /** `step` : étape courante (facultative), pour les formats qui n'en montrent qu'une partie à l'animateur. */
   hostView(content: C, step?: number): HostItemView

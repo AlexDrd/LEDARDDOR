@@ -21,6 +21,11 @@ export interface PublicSnapshot {
     round: null | {
       status: 'open' | 'closed'
       winner: null | { teamId: string }
+      turn?: {
+        teamId: string | null
+        deadline: number | null
+        history: { teamId: string; value: number; verdict: 'plus' | 'moins' | 'exact' }[]
+      }
       team?: {
         deadline: number | null
         answered: string[]

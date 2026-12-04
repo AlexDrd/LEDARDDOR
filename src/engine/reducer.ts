@@ -31,6 +31,22 @@ function computeTeamRound(
   return null
 }
 
+function computeTurnRound(
+  item: ItemMeta & { turns: NonNullable<ItemMeta['turns']> },
+  step: number,
+  current: RoundState | null,
+  closedKeys: ReadonlySet<string>,
+  now: number,
+): RoundState {
+  const { openStep, revealStep, seconds } = item.turns
+  const key = item.id
+  const same = current?.key === key && current.turn ? current.turn : null
+  if (step >= openStep && step < revealStep && !closedKeys.has(key)) {
+    return { key, status: 'open', turn: { n: same?.n ?? 0, deadline: same?.deadline ?? now + seconds * 1000 } }
+  }
+  return { key, status: 'closed', turn: { n: same?.n ?? 0, deadline: null } }
+}
+
 function computeRound(
   index: number,
   step: number,
@@ -40,6 +56,7 @@ function computeRound(
   now: number,
 ): RoundState | null {
   const item = items[index]
+  if (item?.turns) return computeTurnRound({ ...item, turns: item.turns }, step, current, closedKeys, now)
   if (item?.team) return computeTeamRound({ ...item, team: item.team }, step, current, closedKeys, now)
   if (!item?.speed) return null
   const key = item.id
@@ -83,6 +100,11 @@ export function reduceHost(
       if (s.phase !== 'lobby') return s
       if (items.length === 0) return ended(s)
       return moveTo({ ...s, phase: 'playing' }, 0, 0, items, closedKeys, now)
+    case 'skipTurn': {
+      const item = items[s.index]
+      if (s.phase !== 'playing' || !item?.turns || !s.round?.turn || s.round.status !== 'open' || s.round.key !== item.id) return s
+      return { ...s, round: { ...s.round, turn: { n: s.round.turn.n + 1, deadline: now + item.turns.seconds * 1000 } } }
+    }
     case 'end':
       return s.phase === 'playing' ? ended(s) : s
     case 'next': {

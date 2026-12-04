@@ -1,4 +1,5 @@
 import { applyWin, initialState, reduceHost } from '@/engine/reducer'
+import { applyGuess, expireTurn, turnTeamId } from '@/engine/turns'
 import type { GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { getFormat } from '@/formats/registry'
@@ -6,12 +7,12 @@ import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, latestTeamAnswers, nextLabelOf } from './projection'
-import { CodeTakenError, type GameRow, type GameStore, type QuizItemRow } from './store'
+import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
 export interface Deps { store: GameStore; broadcaster: Broadcaster }
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}
-export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late' | 'recorded'
+export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late' | 'recorded' | 'not_your_turn'
 export type HostCommand = HostAction
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
@@ -44,6 +45,20 @@ async function commit(d: Deps, code: string, fn: (g: GameRow) => Promise<GameSta
     if (await d.store.updateGameState(g.id, g.version, after)) {
       await broadcastChange(d, code, g.hostChannel)
       return { before: g.state, after }
+    }
+  }
+  throw new Error('Conflit de version persistant')
+}
+
+/** Comme `commit`, mais `fn` peut renvoyer `null` (rien à écrire) : aucune écriture ni diffusion. */
+async function commitIfChanged(d: Deps, code: string, fn: (g: GameRow) => Promise<GameState | null>): Promise<boolean> {
+  for (let i = 0; i < 20; i++) {
+    const g = await load(d, code)
+    const after = await fn(g)
+    if (after === null) return false
+    if (await d.store.updateGameState(g.id, g.version, after)) {
+      await broadcastChange(d, code, g.hostChannel)
+      return true
     }
   }
   throw new Error('Conflit de version persistant')
@@ -135,6 +150,69 @@ async function winRound(
   return true
 }
 
+async function submitTurnGuess(
+  d: Deps, code: string, g: GameRow, p: PlayerRow, rows: QuizItemRow[], text: string,
+): Promise<AnswerResult> {
+  const idx = g.state.index
+  const row = rows[idx]
+  const q = row?.question
+  const tc = q ? getFormat(q.format).turns : undefined
+  if (!q || !tc) return 'closed'
+  const value = tc.parse(text)
+  if (value === null) throw new ValidationError('Prix invalide')
+  const seconds = tc.seconds(q.content)
+  const verdict = tc.judge(q.content, value)
+  const key = row.id
+  const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
+  // Le résultat de la tentative qui a réellement été écrite est celui de la dernière exécution de fn.
+  let outcome = 'closed' as AnswerResult
+  await commitIfChanged(d, code, async (cur) => {
+    const now = Date.now()
+    const st = cur.state
+    if (st.phase !== 'playing' || st.index !== idx || st.round?.key !== key || st.round.status !== 'open' || !st.round.turn) {
+      outcome = 'closed'
+      return null
+    }
+    const expired = expireTurn(st, now, seconds)
+    if (expired !== st) {
+      outcome = 'too_late'
+      return expired // le tour passe, une seule fois : la relecture suivante verra la nouvelle échéance
+    }
+    if (turnTeamId(teamIds, idx, st.round.turn.n) !== p.teamId) {
+      outcome = 'not_your_turn'
+      return null
+    }
+    outcome = verdict === 'exact' ? 'won' : 'recorded'
+    return applyGuess(st, key, p.teamId, value, verdict, now, seconds)
+  })
+  if (outcome !== 'won' && outcome !== 'recorded') return outcome
+  const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: key, playerId: p.id, teamId: p.teamId, text, accepted: verdict === 'exact' })
+  try {
+    if (outcome === 'won') {
+      if (!(await d.store.claimWin({ gameId: g.id, roundKey: key, teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' }))) return 'too_late'
+      await d.store.addScoreEvent({ gameId: g.id, teamId: p.teamId, points: q.points, reason: 'round', roundKey: key })
+      await touch(d, code)
+    }
+    return outcome
+  } finally {
+    await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
+  }
+}
+
+/** Fait passer le tour si l'échéance est dépassée (horloge serveur) ; `false` si rien ne change. */
+export async function tickGame(d: Deps, code: string): Promise<boolean> {
+  const g = await load(d, code)
+  if (!g.state.round?.turn) return false
+  const rows = await d.store.getQuizItems(g.quizId)
+  const meta = buildMetas(rows)[g.state.index]
+  const seconds = meta?.turns?.seconds
+  if (seconds === undefined) return false
+  return commitIfChanged(d, code, async (cur) => {
+    const next = expireTurn(cur.state, Date.now(), seconds)
+    return next === cur.state ? null : next
+  })
+}
+
 export async function submitAnswer(d: Deps, code: string, token: string, text: string): Promise<AnswerResult> {
   const g = await load(d, code)
   const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
@@ -143,6 +221,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   if (s.phase !== 'playing' || s.round?.status !== 'open') return 'closed'
   const rows = await d.store.getQuizItems(g.quizId)
   const q = rows[s.index]?.question
+  if (s.round.turn) return submitTurnGuess(d, code, g, p, rows, text)
   if (s.round.team) {
     const tf = q ? getFormat(q.format).team : undefined
     if (!q || !tf || rows[s.index].id !== s.round.key.split('#')[0]) return 'closed'
