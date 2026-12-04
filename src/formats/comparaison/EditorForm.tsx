@@ -1,19 +1,21 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
 import { ImageSourcePicker } from '../swap-face/ImageSourcePicker'
+import { PhotoSearch } from '../swap-face/PhotoSearch'
 import { validateQuestionContent } from '../registry'
 import type { EditorProps } from '../types'
 import type { ComparaisonContent, ComparaisonItem } from './definition'
 import { formatNumber, parseNumber } from './parse-number'
 import { Preview } from './Preview'
 
-interface ItemState { name: string; image: string; valueText: string; source: string; busy: boolean; error: string | null }
+/** `busy` : envoi de l'image ; `fetching` : récupération en cours (recherche Wikimedia ou lien). */
+interface ItemState { name: string; image: string; valueText: string; source: string; busy: boolean; fetching: boolean; error: string | null }
 interface PairState { id: number; a: ItemState; b: ItemState }
 type Side = 'a' | 'b'
 
@@ -21,13 +23,55 @@ const MAX_PAIRS = 10
 /** Identifiant local stable d'une paire (clé React et cible des envois d'image). */
 let lastId = 0
 const newId = () => ++lastId
-const emptyItem = (): ItemState => ({ name: '', image: '', valueText: '', source: '', busy: false, error: null })
+const emptyItem = (): ItemState => ({ name: '', image: '', valueText: '', source: '', busy: false, fetching: false, error: null })
 const fromItem = (it: ComparaisonItem): ItemState => ({
-  name: it.name, image: it.image, valueText: formatNumber(it.value), source: it.source, busy: false, error: null,
+  name: it.name, image: it.image, valueText: formatNumber(it.value), source: it.source, busy: false, fetching: false, error: null,
 })
 const toItem = (s: ItemState): ComparaisonItem => ({
   name: s.name.trim(), image: s.image, value: parseNumber(s.valueText) ?? 0, source: s.source.trim(),
 })
+
+const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
+
+/** Image d'un élément : recherche Wikimedia (repliée par défaut) puis collage, fichier ou lien. */
+function ItemPhoto({ name, label, uploading, onPick, onBusy }: {
+  name: string
+  label: string
+  uploading: boolean
+  onPick: (blob: Blob) => void
+  onBusy: (b: boolean) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [searchBusy, setSearchBusy] = useState(false)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const busy = searchBusy || linkBusy
+  // Rappel parent lu via une référence : son identité change à chaque rendu du formulaire.
+  const onBusyRef = useRef(onBusy)
+  useEffect(() => {
+    onBusyRef.current = onBusy
+  })
+  useEffect(() => {
+    onBusyRef.current(busy)
+  }, [busy])
+
+  return (
+    <div className="flex flex-col gap-3">
+      <button type="button" className={`${small} w-fit`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? 'Fermer la recherche' : 'Chercher une photo'}
+      </button>
+      {/* Toujours monté, masqué quand replié : la requête et les résultats survivent à la fermeture. */}
+      <div className={open ? 'flex flex-col gap-3' : 'hidden'}>
+        <PhotoSearch
+          initialQuery={name}
+          onPick={(blob) => { setOpen(false); onPick(blob) }}
+          disabled={linkBusy || uploading}
+          onBusy={setSearchBusy}
+        />
+      </div>
+      <ImageSourcePicker label={label} busy={uploading || searchBusy} onBusy={setLinkBusy} onPick={onPick} />
+    </div>
+  )
+}
 
 export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<ComparaisonContent>) {
   const router = useRouter()
@@ -44,7 +88,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
-  const anyBusy = pairs.some((p) => p.a.busy || p.b.busy)
+  const anyBusy = pairs.some((p) => p.a.busy || p.b.busy || p.a.fetching || p.b.fetching)
   const content: ComparaisonContent = {
     prompt: prompt.trim(), direction, unit: unit.trim(), seconds: Number(secondsText.trim()),
     pairs: pairs.map((p) => ({ a: toItem(p.a), b: toItem(p.b) })),
@@ -106,7 +150,6 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   }
 
   const h2 = 'text-xl font-bold'
-  const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
   function itemFields(p: PairState, side: Side) {
     const it = p[side]
     const set = (change: Partial<ItemState>) => patch(p.id, side, change)
@@ -128,7 +171,13 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
           // eslint-disable-next-line @next/next/no-img-element
           <img src={mediaUrl(it.image)} alt={it.name || `Élément ${side.toUpperCase()}`} className="h-32 w-32 rounded-2xl object-cover" />
         ) : null}
-        <ImageSourcePicker label={it.image ? "Changer l'image" : 'Image'} busy={it.busy} onPick={(blob) => void upload(p.id, side, blob)} />
+        <ItemPhoto
+          name={it.name.trim()}
+          label={it.image ? "Changer l'image" : 'Image'}
+          uploading={it.busy}
+          onPick={(blob) => void upload(p.id, side, blob)}
+          onBusy={(b) => set({ fetching: b })}
+        />
         {it.busy ? <p role="status" className="text-sm">Envoi de l&apos;image…</p> : null}
         {it.error ? <p role="alert" className="text-sm text-red-300">{it.error}</p> : null}
       </div>
