@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 
-export type FormatId = 'swap-face' | 'drapeaux'
+export type FormatId = 'swap-face' | 'drapeaux' | 'comparaison'
 export interface PublicItemView { format: FormatId; step: number; data: Record<string, unknown> }
 export interface HostItemView { answer: string; notes?: string }
 export interface SpeedConfig<C> {
@@ -11,13 +11,20 @@ export interface SpeedConfig<C> {
   /** Vrai si la saisie doit être refusée même si la tolérance aux fautes l'accepterait (ex. un pays voisin). */
   rejects?(content: C, input: string): boolean
 }
+export interface TeamConfig<C> {
+  rounds(c: C): { openStep: number; revealStep: number }[]
+  seconds(c: C): number
+  isValid(c: C, index: number, text: string): boolean
+  score(c: C, index: number, text: string): number
+}
 export interface FormatDef<C> {
   id: FormatId
   label: string
   schema: z.ZodType<C>
   /** nombre d'étapes de révélation */
-  steps: number
+  steps: number | ((c: C) => number)
   speed?: SpeedConfig<C>
+  team?: TeamConfig<C>
   publicView(content: C, step: number): Record<string, unknown>
   hostView(content: C): HostItemView
   /** libellé court de la question pour les listes */

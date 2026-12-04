@@ -1,15 +1,16 @@
 import { computeScores } from '@/engine/scores'
 import type { ItemMeta } from '@/engine/types'
 import type { PublicSnapshot } from '@/engine/snapshot'
-import { getFormat } from '@/formats/registry'
+import { getFormat, resolveSteps } from '@/formats/registry'
 import type { GameRow, GameStore, QuizItemRow } from './store'
 
 export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
   return rows.map((r) => {
     if (r.kind !== 'question' || !r.question) return { id: r.id, kind: r.kind, steps: 1 }
     const f = getFormat(r.question.format)
-    const meta: ItemMeta = { id: r.id, kind: 'question', steps: f.steps }
+    const meta: ItemMeta = { id: r.id, kind: 'question', steps: resolveSteps(f, r.question.content) }
     if (f.speed) meta.speed = { openStep: f.speed.openStep, revealStep: f.speed.revealStep }
+    if (f.team) meta.team = { rounds: f.team.rounds(r.question.content), seconds: f.team.seconds(r.question.content) }
     return meta
   })
 }
