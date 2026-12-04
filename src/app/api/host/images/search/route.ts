@@ -1,8 +1,10 @@
+import { connection } from 'next/server'
 import { requireHost } from '@/server/auth'
 import { handleError, json } from '@/server/http'
 import { searchWikimedia } from '@/server/wikimedia'
 
 export async function GET(req: Request) {
+  await connection()
   try {
     await requireHost()
     const q = (new URL(req.url).searchParams.get('q') ?? '').trim()

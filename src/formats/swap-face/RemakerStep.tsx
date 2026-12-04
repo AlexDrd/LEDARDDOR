@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { btn } from '@/components/AtelierShell'
 import { mediaUrl } from '@/client/media'
-import { downloadFromMedia, slugFileName, uploadImage } from '@/client/image-tools'
+import { downloadFromMedia, slugFileName, uploadImage, userMessage } from '@/client/image-tools'
 import type { Person } from './definition'
 import { ImageSourcePicker } from './ImageSourcePicker'
 
@@ -36,7 +36,7 @@ function Block({ title, face, body, faceName, bodyName, faceOrig, bodyOrig, resu
     setBusy(true)
     setError(null)
     try { onResult(await uploadImage(blob, fileName)) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Envoi impossible, réessayez.') }
+    catch (e) { setError(userMessage(e, 'Envoi impossible, réessayez.')) }
     finally { setBusy(false) }
   }
 

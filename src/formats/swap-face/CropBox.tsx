@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { btn } from '@/components/AtelierShell'
-import { MAX_ZOOM, clampCrop, cropRect, renderCrop, type Crop } from '@/client/image-tools'
+import { MAX_ZOOM, clampCrop, cropRect, renderCrop, userMessage, type Crop } from '@/client/image-tools'
 
 const FRAME = 288
 
@@ -13,6 +13,7 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
   const [crop, setCrop] = useState<Crop>({ zoom: 1, cx: 0.5, cy: 0.5 })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [broken, setBroken] = useState(false)
   const drag = useRef<{ x: number; y: number; crop: Crop } | null>(null)
 
   useEffect(() => {
@@ -25,14 +26,14 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
   const scale = rect ? FRAME / rect.size : 1
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!dims) return
+    if (!dims || busy) return
     e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = { x: e.clientX, y: e.clientY, crop }
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const d = drag.current
-    if (!d || !dims) return
+    if (!d || !dims || busy) return
     const r = cropRect(dims.w, dims.h, d.crop)
     const k = r.size / FRAME // px du cadre -> px source
     // Glisser l'image vers la droite déplace le centre du carré vers la gauche.
@@ -46,7 +47,7 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
   }
 
   function onZoom(zoom: number) {
-    if (!dims) return
+    if (!dims || busy) return
     setCrop((c) => clampCrop(dims.w, dims.h, { ...c, zoom }))
   }
 
@@ -54,10 +55,11 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
     setBusy(true)
     setError(null)
     try {
-      onDone(await renderCrop(source, crop))
+      const out = await renderCrop(source, crop)
+      // Pas de setBusy(false) après onDone : le parent démonte le cadrage.
+      onDone(out)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Cadrage impossible.')
-    } finally {
+      setError(userMessage(e, 'Cadrage impossible, essaie une autre image.'))
       setBusy(false)
     }
   }
@@ -78,6 +80,7 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
             ref={imgRef}
             alt="Photo à cadrer"
             draggable={false}
+            onError={() => setBroken(true)}
             onLoad={(e) => {
               setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
               setCrop({ zoom: 1, cx: 0.5, cy: 0.5 })
@@ -98,6 +101,7 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
           />
         }
       </div>
+      {broken ? <p role="alert" className="text-sm text-red-300">Image illisible, essaie une autre image.</p> : null}
       <label className="flex w-full max-w-72 items-center gap-2 text-sm">
         Zoom
         <input
@@ -106,13 +110,14 @@ export function CropBox({ source, onDone, onCancel }: { source: Blob; onDone: (c
           max={MAX_ZOOM}
           step={0.01}
           value={crop.zoom}
+          disabled={busy}
           onChange={(e) => onZoom(Number(e.target.value))}
           className="flex-1"
         />
       </label>
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="min-h-12 rounded-2xl bg-white/15 px-5 py-2 font-bold">Annuler</button>
+        <button type="button" disabled={busy} onClick={onCancel} className="min-h-12 rounded-2xl bg-white/15 px-5 py-2 font-bold disabled:opacity-50">Annuler</button>
         <button type="button" disabled={busy || !dims} onClick={() => void validate()} className={btn}>Valider</button>
       </div>
     </div>

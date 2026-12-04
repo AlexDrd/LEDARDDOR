@@ -70,6 +70,14 @@ export function pickImageFile(dt: PickSource | null): File | null {
   return null
 }
 
+/** Erreur dont le message est déjà en français et affichable tel quel. */
+export class ToolError extends Error {}
+
+/** Message affichable : celui de nos helpers, sinon un message français générique (jamais le texte du navigateur). */
+export function userMessage(e: unknown, fallback: string): string {
+  return e instanceof ToolError ? e.message : fallback
+}
+
 // --- Navigateur uniquement ---
 
 export async function renderCrop(source: Blob, crop: Crop): Promise<Blob> {
@@ -87,13 +95,13 @@ export async function renderCrop(source: Blob, crop: Crop): Promise<Blob> {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Conversion impossible'))), 'image/jpeg', 0.85))
 }
 
-export async function uploadImage(blob: Blob, name: string): Promise<string> {
-  const resized = await resizeImage(blob)
+export async function uploadImage(blob: Blob, name: string, options: { resize?: boolean } = {}): Promise<string> {
+  const resized = options.resize === false ? blob : await resizeImage(blob)
   const form = new FormData()
   form.set('file', resized, name)
   const res = await fetch('/api/host/media', { method: 'POST', body: form })
   const body = (await res.json().catch(() => ({}))) as { path?: string; error?: string }
-  if (!res.ok || !body.path) throw new Error(body.error ?? 'Envoi impossible.')
+  if (!res.ok || !body.path) throw new ToolError(body.error ?? 'Envoi impossible.')
   return body.path
 }
 
@@ -105,21 +113,33 @@ export async function fetchViaServer(url: string): Promise<Blob> {
   })
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string }
-    throw new Error(body.error ?? REMOTE_IMAGE_FALLBACK)
+    throw new ToolError(body.error ?? REMOTE_IMAGE_FALLBACK)
   }
   return res.blob()
+}
+
+/** Importe une image depuis un lien : `data:image/…` converti sur place, le reste via le serveur. */
+export async function importImageUrl(url: string): Promise<Blob> {
+  if (url.startsWith('data:image/')) {
+    try {
+      return await (await fetch(url)).blob()
+    } catch {
+      throw new ToolError('Image illisible, essaie une autre image.')
+    }
+  }
+  return fetchViaServer(url)
 }
 
 export async function searchImages(q: string): Promise<ImageCandidate[]> {
   const res = await fetch(`/api/host/images/search?q=${encodeURIComponent(q)}`)
   const body = (await res.json().catch(() => ({}))) as { results?: ImageCandidate[]; error?: string }
-  if (!res.ok) throw new Error(body.error ?? 'Recherche impossible.')
+  if (!res.ok) throw new ToolError(body.error ?? 'Recherche impossible.')
   return body.results ?? []
 }
 
 export async function downloadFromMedia(path: string, fileName: string): Promise<void> {
   const res = await fetch(mediaUrl(path))
-  if (!res.ok) throw new Error('Téléchargement impossible.')
+  if (!res.ok) throw new ToolError('Téléchargement impossible.')
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -128,5 +148,6 @@ export async function downloadFromMedia(path: string, fileName: string): Promise
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // Révocation différée : Safari peut annuler le téléchargement si l'URL disparaît tout de suite.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

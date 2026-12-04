@@ -29,11 +29,11 @@ describe('sniffImageType', () => {
 })
 
 describe('isPrivateAddress', () => {
-  it.each(['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.67', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '::', '::1', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', 'pas-une-ip'])(
+  it.each(['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.67', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '192.0.0.8', '198.18.0.1', '198.19.255.255', '192.0.2.5', '198.51.100.7', '203.0.113.9', '::', '::1', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', 'pas-une-ip'])(
     '%s est privée',
     (ip) => expect(isPrivateAddress(ip)).toBe(true),
   )
-  it.each(['8.8.8.8', '172.32.0.1', '2a00:1450:4007::1', '::ffff:8.8.8.8', '::ffff:808:808'])('%s est publique', (ip) =>
+  it.each(['8.8.8.8', '198.20.0.1', '192.0.1.1', '172.32.0.1', '2a00:1450:4007::1', '::ffff:8.8.8.8', '::ffff:808:808'])('%s est publique', (ip) =>
     expect(isPrivateAddress(ip)).toBe(false),
   )
 })
@@ -87,6 +87,20 @@ describe('fetchRemoteImage', () => {
     const r = await fetchRemoteImage('https://example.com/a', deps)
     expect(r).toMatchObject({ ok: true, type: 'image/png' })
     expect((fetchMock.mock.calls[1] as unknown as [string])[0]).toBe('https://example.com/img.png')
+  })
+  it('exactement 3 redirections réussissent', async () => {
+    const { deps, fetchMock } = mk([redirect('/a'), redirect('/b'), redirect('/c'), () => res(PNG)])
+    expect(await fetchRemoteImage('https://example.com/a', deps)).toMatchObject({ ok: true, type: 'image/png' })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+  it('la résolution DNS est refaite à chaque saut, selon l hôte', async () => {
+    const fetchMock = vi.fn(async () => redirect('https://evil.example/x')())
+    const deps: RemoteImageDeps = {
+      fetch: fetchMock as unknown as typeof fetch,
+      lookup: async (h) => (h === 'evil.example' ? ['10.0.0.1'] : ['93.184.216.34']),
+    }
+    expect((await fetchRemoteImage('https://example.com/a', deps)).ok).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
   it('trop de redirections', async () => {
     const { deps } = mk([1, 2, 3, 4].map(() => redirect('/n')))

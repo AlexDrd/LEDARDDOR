@@ -61,20 +61,30 @@ const WIKI_FR = 'https://fr.wikipedia.org/w/api.php'
 const COMMONS = 'https://commons.wikimedia.org/w/api.php'
 const IMAGEINFO = { prop: 'imageinfo', iiprop: 'url|size|mime', iiurlwidth: '960' }
 
-export async function searchWikimedia(q: string, fetchFn: typeof fetch = fetch): Promise<ImageCandidate[]> {
+/** Majuscule à chaque mot (et après un trait d'union) : le paramètre `titles` de frwiki est sensible à la casse. */
+export function titleCase(q: string): string {
+  return q.replace(/(^|[\s-])(\p{L})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase())
+}
+
+async function mainPhotos(q: string, fetchFn: typeof fetch): Promise<ImageCandidate[]> {
   const mainName = parsePageImage(
-    await getJson(WIKI_FR, { action: 'query', titles: q, redirects: '1', prop: 'pageimages', piprop: 'name' }, fetchFn),
+    await getJson(WIKI_FR, { action: 'query', titles: titleCase(q), redirects: '1', prop: 'pageimages', piprop: 'name' }, fetchFn),
   )
-  const main = mainName
+  return mainName
     ? parseCommonsImages(await getJson(COMMONS, { action: 'query', titles: `File:${mainName}`, ...IMAGEINFO }, fetchFn))
     : []
-  const found = parseCommonsImages(
-    await getJson(
+}
+
+export async function searchWikimedia(q: string, fetchFn: typeof fetch = fetch): Promise<ImageCandidate[]> {
+  const [mainResult, found] = await Promise.all([
+    // Une panne de frwiki (ou de l'infos de la photo principale) ne doit pas faire échouer la recherche.
+    mainPhotos(q, fetchFn).catch(() => [] as ImageCandidate[]),
+    getJson(
       COMMONS,
       { action: 'query', generator: 'search', gsrsearch: `${q} filetype:bitmap`, gsrnamespace: '6', gsrlimit: '40', ...IMAGEINFO },
       fetchFn,
-    ),
-  )
+    ).then(parseCommonsImages),
+  ])
   const seen = new Set<string>()
-  return [...main, ...found].filter((c) => (seen.has(c.url) ? false : (seen.add(c.url), true)))
+  return [...mainResult, ...found].filter((c) => (seen.has(c.url) ? false : (seen.add(c.url), true)))
 }

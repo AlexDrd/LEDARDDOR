@@ -1,19 +1,26 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
-import { fetchViaServer, pickImageFile } from '@/client/image-tools'
+import { importImageUrl, pickImageFile, userMessage, ToolError } from '@/client/image-tools'
 
 const NOT_IMAGE = "Ce n'est pas une image."
 
 /** Zone de sélection d'une image : collage, glisser-déposer, fichier, appareil photo ou lien. */
-export function ImageSourcePicker({ label, onPick, busy }: { label: string; onPick: (blob: Blob) => void; busy?: boolean }) {
+export function ImageSourcePicker({ label, onPick, busy, onBusy }: { label: string; onPick: (blob: Blob) => void; busy?: boolean; onBusy?: (b: boolean) => void }) {
   const [link, setLink] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
   const disabled = busy || loading
+  // Après démontage, un import qui se termine ne doit plus appeler onPick.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => { onBusy?.(loading) }, [loading, onBusy])
 
   async function importLink(url: string) {
     const clean = url.trim()
@@ -21,14 +28,15 @@ export function ImageSourcePicker({ label, onPick, busy }: { label: string; onPi
     setLoading(true)
     setError(null)
     try {
-      const blob = await fetchViaServer(clean)
-      if (blob.type && !blob.type.startsWith('image/')) throw new Error(NOT_IMAGE)
+      const blob = await importImageUrl(clean)
+      if (!mounted.current) return
+      if (blob.type && !blob.type.startsWith('image/')) throw new ToolError(NOT_IMAGE)
       setLink('')
       onPick(blob)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import impossible.')
+      if (mounted.current) setError(userMessage(e, 'Import impossible.'))
     } finally {
-      setLoading(false)
+      if (mounted.current) setLoading(false)
     }
   }
 
@@ -50,7 +58,7 @@ export function ImageSourcePicker({ label, onPick, busy }: { label: string; onPi
       return
     }
     const text = textTypes.map((t) => dt.getData(t)).find((v) => v)?.trim() ?? ''
-    if (text.startsWith('http')) void importLink(text)
+    if (text.startsWith('http') || text.startsWith('data:image/')) void importLink(text)
     else setError(NOT_IMAGE)
   }
 

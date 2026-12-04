@@ -1,14 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
-import { fetchViaServer, googleImagesUrl, searchImages } from '@/client/image-tools'
+import { fetchViaServer, googleImagesUrl, searchImages, userMessage } from '@/client/image-tools'
 import type { ImageCandidate } from '@/server/wikimedia'
 
 const PAGE = 8
 
 /** Recherche de photos sur Wikimedia ; un clic sur une vignette récupère l'image via le serveur. */
-export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; onPick: (blob: Blob) => void }) {
+export function PhotoSearch({ initialQuery, onPick, disabled, onBusy }: { initialQuery: string; onPick: (blob: Blob) => void; disabled?: boolean; onBusy?: (b: boolean) => void }) {
   const [edited, setEdited] = useState<string | null>(null)
   const query = edited ?? initialQuery
   const [results, setResults] = useState<ImageCandidate[] | null>(null)
@@ -16,32 +16,43 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
   const [searching, setSearching] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => { onBusy?.(fetching) }, [fetching, onBusy])
+  const blocked = searching || fetching || !!disabled
 
   async function search() {
     const q = query.trim()
-    if (!q || searching || fetching) return
+    if (!q || blocked) return
     setSearching(true)
     setError(null)
     try {
-      setResults(await searchImages(q))
+      const found = await searchImages(q)
+      if (!mounted.current) return
+      setResults(found)
       setShown(PAGE)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Recherche impossible.')
+      if (mounted.current) setError(userMessage(e, 'Recherche impossible.'))
     } finally {
-      setSearching(false)
+      if (mounted.current) setSearching(false)
     }
   }
 
   async function pick(c: ImageCandidate) {
-    if (searching || fetching) return
+    if (blocked) return
     setFetching(true)
     setError(null)
     try {
-      onPick(await fetchViaServer(c.url))
+      const blob = await fetchViaServer(c.url)
+      if (!mounted.current) return
+      onPick(blob)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import impossible.')
+      if (mounted.current) setError(userMessage(e, 'Import impossible.'))
     } finally {
-      setFetching(false)
+      if (mounted.current) setFetching(false)
     }
   }
 
@@ -56,7 +67,7 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
           aria-label="Rechercher une photo"
           className={`${field} min-w-0 flex-1`}
         />
-        <button type="button" disabled={searching || fetching || !query.trim()} onClick={() => void search()} className={btn}>Chercher</button>
+        <button type="button" disabled={blocked || !query.trim()} onClick={() => void search()} className={btn}>Chercher</button>
       </div>
       <a href={googleImagesUrl(query)} target="_blank" rel="noopener noreferrer" className="text-sm underline">Chercher sur Google Images ↗</a>
       {searching ? <p role="status" className="text-sm">Recherche…</p> : null}
@@ -72,7 +83,7 @@ export function PhotoSearch({ initialQuery, onPick }: { initialQuery: string; on
               <li key={c.url}>
                 <button
                   type="button"
-                  disabled={fetching || searching}
+                  disabled={blocked}
                   onClick={() => void pick(c)}
                   title={c.title}
                   className="block aspect-square w-full overflow-hidden rounded-xl bg-white/10 disabled:opacity-50"

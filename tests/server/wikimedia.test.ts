@@ -70,7 +70,7 @@ describe('parseCommonsImages', () => {
 })
 
 describe('searchWikimedia', () => {
-  const make = (missing: boolean, ok = true) => {
+  const make = (missing: boolean, ok = true, failHost?: string) => {
     const calls: { url: URL; headers: Record<string, string> }[] = []
     const fakeFetch = (async (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input))
@@ -83,7 +83,7 @@ describe('searchWikimedia', () => {
       } else {
         body = { query: { pages: [page('File:Main.jpg', 1, 'image/jpeg')] } }
       }
-      return { ok, json: async () => body } as Response
+      return { ok: ok && url.hostname !== failHost, status: 500, json: async () => body } as Response
     }) as unknown as typeof fetch
     return { fakeFetch, calls }
   }
@@ -101,6 +101,21 @@ describe('searchWikimedia', () => {
     const r = await searchWikimedia('Mimie Mathy', fakeFetch)
     expect(r.map((c) => c.title)).toEqual(['Main', 'Other'])
     expect(calls).toHaveLength(2)
+  })
+  it('met une majuscule à chaque mot du titre frwiki, traits d union compris', async () => {
+    const a = make(true)
+    await searchWikimedia('mimie mathy', a.fakeFetch)
+    expect(a.calls.find((c) => c.url.hostname === 'fr.wikipedia.org')?.url.searchParams.get('titles')).toBe('Mimie Mathy')
+    const b = make(true)
+    await searchWikimedia('jean-claude van damme', b.fakeFetch)
+    expect(b.calls.find((c) => c.url.hostname === 'fr.wikipedia.org')?.url.searchParams.get('titles')).toBe('Jean-Claude Van Damme')
+  })
+  it('une panne de frwiki ne fait pas échouer la recherche', async () => {
+    const r = await searchWikimedia('Mimie Mathy', make(false, true, 'fr.wikipedia.org').fakeFetch)
+    expect(r.map((c) => c.title)).toEqual(['Main', 'Other'])
+  })
+  it('rejette si Commons échoue', async () => {
+    await expect(searchWikimedia('x', make(false, true, 'commons.wikimedia.org').fakeFetch)).rejects.toThrow()
   })
   it('rejette si Wikimedia répond en erreur', async () => {
     await expect(searchWikimedia('x', make(false, false).fakeFetch)).rejects.toThrow()

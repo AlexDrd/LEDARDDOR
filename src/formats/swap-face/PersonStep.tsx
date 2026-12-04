@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
 import { mediaUrl } from '@/client/media'
-import { slugFileName, uploadImage } from '@/client/image-tools'
+import { slugFileName, uploadImage, userMessage } from '@/client/image-tools'
 import { splitFullName } from '@/lib/person-name'
 import type { Person } from './definition'
 import { CropBox } from './CropBox'
@@ -24,6 +24,10 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   const [source, setSource] = useState<{ blob: Blob; key: number; name: string } | null>(null)
   // Identifiant de la dernière sélection : les résultats d'une sélection périmée sont ignorés.
   const latest = useRef(0)
+  // Compteur d'envois distinct de `latest` : `uploading` retombe toujours à false.
+  const uploadId = useRef(0)
+  const [searchBusy, setSearchBusy] = useState(false)
+  const [linkBusy, setLinkBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
@@ -40,18 +44,20 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
 
   async function cropped(blob: Blob, id: number, fileOwner: string) {
     setSource(null)
+    const upload = ++uploadId.current
     setUploading(true)
     setError(null)
     try {
-      const path = await uploadImage(blob, slugFileName(fileOwner))
+      // Le cadrage sort déjà un JPEG réduit : pas de seconde compression.
+      const path = await uploadImage(blob, slugFileName(fileOwner), { resize: false })
       if (latest.current !== id) return
       onPhoto(path)
       setChanging(false)
     } catch (e) {
       if (latest.current !== id) return
-      setError(e instanceof Error ? e.message : 'Envoi impossible, réessayez.')
+      setError(userMessage(e, 'Envoi impossible, réessayez.'))
     } finally {
-      if (latest.current === id) setUploading(false)
+      if (uploadId.current === upload) setUploading(false)
     }
   }
 
@@ -73,20 +79,26 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
         <input aria-label={`Nom de ${label}`} placeholder="Nom" value={person.last} onChange={(e) => setPart({ ...person, last: e.target.value })} className={field} />
       </div>
       {source ? (
-        <CropBox key={source.key} source={source.blob} onDone={(c) => cropped(c, source.key, source.name)} onCancel={() => setSource(null)} />
-      ) : showPhoto ? (
+        <>
+          <p className="font-semibold">3. Cadrage</p>
+          <CropBox key={source.key} source={source.blob} onDone={(c) => cropped(c, source.key, source.name)} onCancel={() => setSource(null)} />
+        </>
+      ) : (
+        <p className="font-semibold">2. Photo</p>
+      )}
+      {!source && showPhoto ? (
         <div className="flex flex-col items-start gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={mediaUrl(photo)} alt={`Photo de ${name || label}`} className="size-40 rounded-2xl object-cover" />
           <button type="button" className={btn} onClick={() => setChanging(true)}>Changer la photo</button>
         </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {uploading ? null : <PhotoSearch initialQuery={name} onPick={pick} />}
-          <ImageSourcePicker label={`Photo de ${name || label}`} onPick={pick} busy={uploading} />
-          {changing ? <button type="button" className={btn} onClick={() => setChanging(false)}>Garder la photo actuelle</button> : null}
-        </div>
-      )}
+      ) : null}
+      {/* Toujours monté, masqué pendant le cadrage : la recherche (requête, résultats, pagination) survit à « Annuler ». */}
+      <div className={source || uploading || showPhoto ? 'hidden' : 'flex flex-col gap-3'}>
+        <PhotoSearch initialQuery={name} onPick={pick} disabled={linkBusy || uploading} onBusy={setSearchBusy} />
+        <ImageSourcePicker label={`Photo de ${name || label}`} onPick={pick} busy={uploading || searchBusy} onBusy={setLinkBusy} />
+        {changing ? <button type="button" className={btn} onClick={() => setChanging(false)}>Garder la photo actuelle</button> : null}
+      </div>
       {uploading ? <p role="status">Envoi de la photo…</p> : null}
       {error ? <p role="alert" className="rounded-2xl bg-red-500/20 p-3 text-red-200">{error}</p> : null}
     </fieldset>
