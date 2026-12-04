@@ -2,6 +2,7 @@ import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
+import { formatDisplayNumber } from './parse-number'
 
 type Round = NonNullable<PublicSnapshot['current']>['round']
 type Result = NonNullable<NonNullable<NonNullable<Round>['team']>['results']>[number]
@@ -30,25 +31,22 @@ function Card({ letter, side, unit, gold, picks, teams, imgClass }: {
   picks?: Result[]
   teams: TeamView[]
 }) {
+  // Même cadre (or pour le gagnant) qu'il y ait une image ou une case vide.
+  const frame = { border: `8px solid ${gold ? GOLD : 'rgba(255,255,255,0.25)'}`, boxShadow: gold ? `0 0 48px ${GOLD}` : undefined }
   return (
     <figure className="flex min-h-0 w-1/2 min-w-0 flex-col items-center gap-3">
       {side.image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={mediaUrl(side.image)}
-          alt={side.name}
-          className={`${imgClass} shrink-0 rounded-3xl object-cover`}
-          style={{ border: `8px solid ${gold ? GOLD : 'rgba(255,255,255,0.25)'}`, boxShadow: gold ? `0 0 48px ${GOLD}` : undefined }}
-        />
+        <img src={mediaUrl(side.image)} alt={side.name} className={`${imgClass} shrink-0 rounded-3xl object-cover`} style={frame} />
       ) : (
-        <div className={`${imgClass} shrink-0 rounded-3xl bg-white/10`} style={{ border: '8px solid rgba(255,255,255,0.25)' }} />
+        <div className={`${imgClass} shrink-0 rounded-3xl bg-white/10`} style={frame} />
       )}
       <figcaption className="line-clamp-2 w-full break-words text-center text-5xl font-bold leading-tight text-white">
         <span className="text-[#B8864B]">{letter} · </span>{side.name}
       </figcaption>
       {side.value !== undefined ? (
         <p className="tv-fade-in text-center text-5xl font-bold leading-none text-[#B8864B]">
-          {side.value}{unit ? ` ${unit}` : ''}
+          {formatDisplayNumber(side.value)}{unit ? ` ${unit}` : ''}
         </p>
       ) : null}
       {picks ? (
@@ -80,6 +78,8 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const team = round?.team
   const results = team?.results ?? null
   const revealed = results !== null && data.winner !== undefined
+  // Manche fermée mais pas encore révélée : plus de compte à rebours.
+  const voteClosed = round?.status === 'closed' && results === null
   const answered = (team?.answered ?? []).map((id) => teams.find((t) => t.id === id)).filter((t): t is TeamView => !!t)
   const none = results?.filter((r) => r.answer === null) ?? []
 
@@ -93,7 +93,8 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
         <p className="text-5xl font-bold leading-tight text-white/80">
           Paire {(data.pairIndex ?? 0) + 1} / {data.pairCount}
         </p>
-        {!revealed ? <Countdown deadline={team?.deadline ?? null} /> : null}
+        {!revealed && voteClosed ? <p className="tv-fade-in text-5xl font-bold leading-tight text-[#B8864B]">Vote terminé</p> : null}
+        {!revealed && !voteClosed ? <Countdown deadline={team?.deadline ?? null} /> : null}
         {revealed && data.winner === 'both' ? <p className="tv-fade-in text-5xl font-bold leading-tight text-[#B8864B]">Égalité</p> : null}
       </div>
       <div className="flex min-h-0 items-start justify-center gap-12 px-12 w-full">
