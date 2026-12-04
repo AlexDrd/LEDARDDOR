@@ -8,7 +8,7 @@ import { EditorForm as ComparaisonEditor } from './comparaison/EditorForm'
 import { ScreenView as ComparaisonScreen } from './comparaison/ScreenView'
 import { EditorForm as ClassementEditor } from './classement/EditorForm'
 import { ScreenView as ClassementScreen } from './classement/ScreenView'
-import { EditorForm as JustePrixEditor } from './juste-prix/Placeholder'
+import { EditorForm as JustePrixEditor } from './juste-prix/EditorForm'
 import { ScreenView as JustePrixScreen } from './juste-prix/ScreenView'
 import { EditorForm as SwapFaceEditor } from './swap-face/EditorForm'
 import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
@@ -24,7 +24,7 @@ export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewP
   drapeaux: { ScreenView: DrapeauxScreen, EditorForm: DrapeauxEditor as ComponentType<EditorProps> },
   comparaison: { ScreenView: ComparaisonScreen, EditorForm: ComparaisonEditor as ComponentType<EditorProps> },
   classement: { ScreenView: ClassementScreen, EditorForm: ClassementEditor as ComponentType<EditorProps> },
-  'juste-prix': { ScreenView: JustePrixScreen, EditorForm: JustePrixEditor },
+  'juste-prix': { ScreenView: JustePrixScreen, EditorForm: JustePrixEditor as ComponentType<EditorProps> },
 }
 
 /** Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables). */
