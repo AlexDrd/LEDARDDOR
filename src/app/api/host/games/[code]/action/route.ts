@@ -11,6 +11,13 @@ const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('toggleScores') }),
   z.object({ type: z.literal('end') }),
   z.object({ type: z.literal('skipTurn'), deadline: z.number().int() }),
+  z.object({
+    type: z.literal('duelJudge'),
+    ok: z.boolean(),
+    face: z.number().int().min(0).max(29).optional(),
+    expected: z.number().int().min(0).max(1000),
+  }),
+  z.object({ type: z.literal('duelUndo'), expected: z.number().int().min(0).max(1000) }),
   z.object({ type: z.literal('acceptAttempt'), attemptId: z.uuid() }),
   z.object({
     type: z.literal('adjustScore'),

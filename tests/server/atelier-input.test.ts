@@ -18,6 +18,8 @@ describe('atelier-input', () => {
   })
   it('accepte le format juste-prix', () =>
     expect(parseInput(SaveQuestionInput, { themeId: id, format: 'juste-prix', content: {}, points: 1 }, 'q').format).toBe('juste-prix'))
+  it('accepte le format duel', () =>
+    expect(parseInput(SaveQuestionInput, { themeId: id, format: 'duel', content: {}, points: 1 }, 'q').format).toBe('duel'))
   it('accepte le format drapeaux', () =>
     expect(parseInput(SaveQuestionInput, { themeId: id, format: 'drapeaux', content: {}, points: 1 }, 'q').format).toBe('drapeaux'))
   it('accepte le format comparaison', () =>

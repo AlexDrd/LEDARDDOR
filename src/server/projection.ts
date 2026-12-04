@@ -1,8 +1,10 @@
 import { computeScores } from '@/engine/scores'
+import { duelStatus, type DuelStatus } from '@/engine/duel'
 import { turnTeamId } from '@/engine/turns'
-import type { ItemMeta } from '@/engine/types'
+import type { GameState, ItemMeta } from '@/engine/types'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
+import type { DuelConfig } from '@/formats/types'
 import type { GameRow, GameStore, QuizItemRow } from './store'
 
 /** Réponse d'une équipe = sa tentative la plus récente, quel que soit le nombre de tentatives de la manche. */
@@ -18,8 +20,27 @@ export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
     if (f.speed) meta.speed = { openStep: f.speed.openStep, revealStep: f.speed.revealStep }
     if (f.team) meta.team = { rounds: f.team.rounds(r.question.content), seconds: f.team.seconds(r.question.content) }
     if (f.turns) meta.turns = { openStep: f.turns.openStep, revealStep: f.turns.revealStep, seconds: f.turns.seconds(r.question.content) }
+    if (f.duel) meta.duel = { playStep: f.duel.playStep(r.question.content), resultStep: f.duel.resultStep(r.question.content) }
     return meta
   })
+}
+
+export interface DuelContext {
+  cfg: DuelConfig<unknown>
+  content: unknown
+  key: string
+  history: { ok: boolean; face?: number }[]
+  status: DuelStatus
+}
+
+/** Contexte du duel d'un élément (`null` si ce n'est pas un duel) ; l'état dérive de l'historique seul. */
+export function duelContext(row: QuizItemRow | undefined, st: GameState, teamIds: string[], history?: { ok: boolean; face?: number }[]): DuelContext | null {
+  const q = row?.question
+  const cfg = q ? getFormat(q.format).duel : undefined
+  if (!row || !q || !cfg) return null
+  const h = history ?? st.duels?.[row.id] ?? []
+  const status = duelStatus(teamIds, st.index, cfg.lives(q.content), cfg.kind(q.content), cfg.itemCount(q.content), h)
+  return { cfg, content: q.content, key: row.id, history: h, status }
 }
 
 export function nextLabelOf(rows: QuizItemRow[], index: number): string | null {
@@ -61,6 +82,34 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           })),
         }
       }
+      const dc = duelContext(row, s, teams.map((t) => t.id))
+      if (dc && s.round.key === dc.key) {
+        const { cfg, content, history, status } = dc
+        const ids = teams.map((t) => t.id)
+        const lastJ = history[history.length - 1]
+        let last: NonNullable<NonNullable<typeof round.duel>['last']> | null = null
+        if (lastJ) {
+          const judged = duelStatus(ids, s.index, cfg.lives(content), cfg.kind(content), cfg.itemCount(content), history.slice(0, -1)).turnTeamId
+          const idx = cfg.kind(content) === 'list' ? history.length - 1 : lastJ.face
+          if (judged && idx !== undefined) {
+            const r = cfg.reveal(content, idx)
+            last = { teamId: judged, ok: lastJ.ok, text: r.text, ...(r.image ? { image: r.image } : {}) }
+          } else if (judged) {
+            last = { teamId: judged, ok: false, text: 'Raté' }
+          }
+        }
+        round.duel = {
+          teams: ids.map((teamId) => ({ teamId, lives: status.lives[teamId], alive: status.alive.includes(teamId) })),
+          turnTeamId: s.round.status === 'open' ? status.turnTeamId : null,
+          last,
+          cited: status.cited.map((index) => {
+            const r = cfg.reveal(content, index)
+            return { index, name: r.text, image: r.image ?? '' }
+          }),
+          winnerTeamId: status.winnerTeamId,
+          exhausted: status.exhausted,
+        }
+      }
       const rt = s.round.team
       if (rt) {
         const answers = await latestTeamAnswers(store, game.id, s.round.key, teams.map((t) => t.id))
@@ -78,7 +127,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         }
       }
     }
-    current = { itemId: row.id, kind: row.kind, label: row.label, step: s.step, steps: meta.steps, view, round }
+    current = { itemId: row.id, kind: row.kind, label: row.label, step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
   }
   return {
     code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, overlay: s.overlay,

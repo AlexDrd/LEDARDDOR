@@ -16,6 +16,7 @@ export interface PublicSnapshot {
     kind: ItemKind
     label: string | null
     step: number
+    stepStartedAt: number | null
     steps: number
     view: PublicItemView | null
     round: null | {
@@ -25,6 +26,14 @@ export interface PublicSnapshot {
         teamId: string | null
         deadline: number | null
         history: { teamId: string; value: number; verdict: 'plus' | 'moins' | 'exact' }[]
+      }
+      duel?: {
+        teams: { teamId: string; lives: number; alive: boolean }[]
+        turnTeamId: string | null
+        last: null | { teamId: string; ok: boolean; text: string; image?: string }
+        cited: { index: number; name: string; image: string }[]
+        winnerTeamId: string | null
+        exhausted: boolean
       }
       team?: {
         deadline: number | null
@@ -48,6 +57,12 @@ export interface HostSnapshot extends PublicSnapshot {
   total: number
   attempts: HostAttempt[]
   nextLabel: string | null
+  /** Manche duel (ouverte ou fermée) ; `expected` = longueur de l'historique vue par l'animateur. */
+  duel: null | {
+    prompt: string | null
+    expected: number
+    faces?: { index: number; name: string; cited: boolean }[]
+  }
 }
 
 /** Garde la version la plus haute (les diffusions peuvent arriver dans le désordre). */

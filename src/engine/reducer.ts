@@ -47,6 +47,17 @@ function computeTurnRound(
   return { key, status: 'closed', turn: { n: same?.n ?? 0, deadline: null } }
 }
 
+function computeDuelRound(
+  item: ItemMeta & { duel: NonNullable<ItemMeta['duel']> },
+  step: number,
+  closedKeys: ReadonlySet<string>,
+): RoundState | null {
+  const { playStep, resultStep } = item.duel
+  const key = item.id
+  if (step < playStep) return null
+  return { key, status: step < resultStep && !closedKeys.has(key) ? 'open' : 'closed' }
+}
+
 function computeRound(
   index: number,
   step: number,
@@ -56,6 +67,7 @@ function computeRound(
   now: number,
 ): RoundState | null {
   const item = items[index]
+  if (item?.duel) return computeDuelRound({ ...item, duel: item.duel }, step, closedKeys)
   if (item?.turns) return computeTurnRound({ ...item, turns: item.turns }, step, current, closedKeys, now)
   if (item?.team) return computeTeamRound({ ...item, team: item.team }, step, current, closedKeys, now)
   if (!item?.speed) return null
@@ -75,12 +87,16 @@ function moveTo(
 ): GameState {
   const closed = new Set([...closedKeys, ...(s.scored ?? [])])
   const round = computeRound(index, step, items, s.round, closed, now)
-  const next: GameState = { ...s, index, step, round }
+  const next: GameState = { ...s, index, step, round, stepStartedAt: now }
   if (round?.team?.revealed && !(s.scored ?? []).includes(round.key)) {
     next.scored = [...(s.scored ?? []), round.key]
   }
   const reveal = items[index]?.turns?.revealStep
   if (round?.turn && reveal !== undefined && step >= reveal && !(next.scored ?? []).includes(round.key)) {
+    next.scored = [...(next.scored ?? []), round.key]
+  }
+  const duelResult = items[index]?.duel?.resultStep
+  if (round && duelResult !== undefined && step >= duelResult && !(next.scored ?? []).includes(round.key)) {
     next.scored = [...(next.scored ?? []), round.key]
   }
   return next

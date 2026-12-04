@@ -4,6 +4,7 @@ import { drapeaux } from './drapeaux/definition'
 import { comparaison } from './comparaison/definition'
 import { classement } from './classement/definition'
 import { justePrix } from './juste-prix/definition'
+import { duel } from './duel/definition'
 
 // Cast : FormatDef<C> est invariant en C ; le type reste sûr à la définition.
 export const FORMATS: FormatDef<unknown>[] = [
@@ -12,6 +13,7 @@ export const FORMATS: FormatDef<unknown>[] = [
   comparaison as unknown as FormatDef<unknown>,
   classement as unknown as FormatDef<unknown>,
   justePrix as unknown as FormatDef<unknown>,
+  duel as unknown as FormatDef<unknown>,
 ]
 
 export const FORMAT_IDS: readonly FormatId[] = FORMATS.map((f) => f.id)

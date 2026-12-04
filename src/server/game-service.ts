@@ -1,4 +1,5 @@
 import { applyWin, initialState, reduceHost } from '@/engine/reducer'
+import { canJudge } from '@/engine/duel'
 import { applyGuess, expireTurn, turnTeamId } from '@/engine/turns'
 import type { GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
@@ -6,7 +7,7 @@ import { getFormat } from '@/formats/registry'
 import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
-import { buildMetas, buildPublic, latestTeamAnswers, nextLabelOf } from './projection'
+import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf } from './projection'
 import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
 export interface Deps { store: GameStore; broadcaster: Broadcaster }
@@ -14,6 +15,8 @@ export class NotFoundError extends Error {}
 export class ValidationError extends Error {}
 export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late' | 'recorded' | 'not_your_turn'
 export type HostCommand = HostAction
+  | { type: 'duelJudge'; ok: boolean; face?: number; expected: number }
+  | { type: 'duelUndo'; expected: number }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
@@ -127,7 +130,20 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const nicknames = new Map((await d.store.listPlayers(g.id)).map((p) => [p.id, p.nickname]))
   const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))
   const position = row ? g.state.index + 1 : 0
-  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index) }
+  let duel: HostSnapshot['duel'] = null
+  const dc = round && row ? duelContext(row, g.state, snap.teams.map((t) => t.id)) : null
+  if (dc && round?.key === dc.key) {
+    const { cfg, content, history, status } = dc
+    const faces = cfg.kind(content) === 'faces'
+    duel = {
+      prompt: !faces && !status.winnerTeamId && status.nextItem !== null ? cfg.prompt(content, status.nextItem) : null,
+      expected: history.length,
+      ...(faces
+        ? { faces: Array.from({ length: cfg.itemCount(content) }, (_, index) => ({ index, name: cfg.reveal(content, index).text, cited: status.cited.includes(index) })) }
+        : {}),
+    }
+  }
+  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), duel }
 }
 
 /** claimWin → points → applyWin, pour la manche ouverte courante. */
@@ -250,12 +266,57 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   }
 }
 
+/** Jugement ou annulation d'un duel : atomique (dans `commit`), ignoré si `expected` est périmé. */
+async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'duelJudge' | 'duelUndo' }>): Promise<void> {
+  const rows = await d.store.getQuizItems(g.quizId)
+  const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
+  const idx = g.state.index
+  const row = rows[idx]
+  let winner: string | null = null
+  const changed = await commitIfChanged(d, code, async (cur) => {
+    winner = null
+    const st = cur.state
+    const dc = duelContext(row, st, teamIds)
+    if (!dc || st.phase !== 'playing' || st.index !== idx || st.round?.key !== dc.key || st.round.status !== 'open') return null
+    const { cfg, content, key, history, status } = dc
+    if (cmd.expected !== history.length) return null
+    let next: typeof history
+    if (cmd.type === 'duelUndo') {
+      if (history.length === 0 || status.winnerTeamId) return null
+      next = history.slice(0, -1)
+    } else {
+      const j = { ok: cmd.ok, ...(cmd.face !== undefined ? { face: cmd.face } : {}) }
+      if (!canJudge(status, cfg.kind(content), j, cfg.itemCount(content))) return null
+      next = [...history, j]
+    }
+    const after = duelContext(row, st, teamIds, next)!.status
+    const state: GameState = { ...st, duels: { ...(st.duels ?? {}), [key]: next } }
+    if (!after.winnerTeamId) return state
+    winner = after.winnerTeamId
+    return {
+      ...state,
+      scored: (st.scored ?? []).includes(key) ? st.scored : [...(st.scored ?? []), key],
+      round: { ...st.round, status: 'closed' },
+    }
+  })
+  const q = row?.question
+  if (!changed || !winner || !q) return
+  // Points après le commit (la manche est déjà fermée) ; claimWin garantit un seul événement.
+  if (!(await d.store.claimWin({ gameId: g.id, roundKey: row.id, teamId: winner, playerId: null, answer: 'duel', source: 'host' }))) return
+  await d.store.addScoreEvent({ gameId: g.id, teamId: winner, points: q.points, reason: 'round', roundKey: row.id })
+  await touch(d, code)
+}
+
 export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promise<void> {
   const g = await load(d, code)
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
     if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.turn || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
     await winRound(d, code, g, await d.store.getQuizItems(g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
+    return
+  }
+  if (cmd.type === 'duelJudge' || cmd.type === 'duelUndo') {
+    await duelCommand(d, code, g, cmd)
     return
   }
   if (cmd.type === 'adjustScore') {
