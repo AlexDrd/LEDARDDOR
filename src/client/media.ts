@@ -17,6 +17,9 @@ export async function resizeImage(file: Blob, maxSide = 1600): Promise<Blob> {
   canvas.height = Math.max(1, Math.round(bitmap.height * scale))
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas indisponible')
+  // Fond blanc : la transparence deviendrait noire en JPEG.
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
   return new Promise((resolve, reject) =>
