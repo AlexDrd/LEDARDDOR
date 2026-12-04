@@ -7,7 +7,7 @@ import { unlockAudio } from '@/client/audio'
 import { useGameChannel } from '@/client/useGameChannel'
 import { QrJoin } from '@/components/QrJoin'
 import { Scoreboard, rankTeams } from '@/components/Scoreboard'
-import { ScreenView } from '@/formats/swap-face/ScreenView'
+import { FORMAT_UI } from '@/formats/ui'
 import { gameTopic } from '@/lib/topics'
 import { Confetti } from './Confetti'
 
@@ -143,7 +143,10 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
     return <h1 key={cur.itemId} className="tv-fade-in text-center text-9xl font-bold text-[#B8864B]">{cur.label}</h1>
   }
   if (cur.kind === 'scores') return <Scoreboard teams={snapshot.teams} />
-  if (cur.view) return <ScreenView view={cur.view} round={cur.round} teams={snapshot.teams} />
+  if (cur.view) {
+    const { ScreenView } = FORMAT_UI[cur.view.format]
+    return <ScreenView view={cur.view} round={cur.round} teams={snapshot.teams} />
+  }
   return null
 }
 
