@@ -50,7 +50,7 @@ Après la première connexion réussie de l'animateur, désactiver « Allow new 
 
 Dans l'atelier (`/atelier`), le formulaire Swap Face se remplit en 5 étapes : les deux personnes, leurs photos, le cadrage, l'échange dans Remaker, puis la vérification.
 
-- Taper le nom complet remplit le prénom et le nom ; la recherche de photos utilise Wikimedia, sans clé d'API.
+- Un seul champ « Personne » par personne : en tapant (2 caractères minimum), l'application propose des personnes de Wikipédia, même avec une faute d'orthographe (« Fabien Barthes » donne « Fabien Barthez »). Choisir une proposition remplit le prénom et le nom (Wikidata), lance la recherche de photos et ouvre la photo principale dans le cadrage. Le texte tapé reste utilisable pour une personne absente de Wikipédia : il est alors découpé en prénom et nom. Le lien « Modifier » corrige le prénom et le nom, « Chercher une autre photo » rouvre la recherche de photos (Wikimedia, sans clé d'API).
 - On peut aussi coller une image (Ctrl+V) depuis Google Images, déposer un fichier, prendre une photo ou donner un lien.
 - Chaque photo est cadrée en carré puis enregistrée sous un nom parlant (ex. `teddy-riner.jpg`).
 - Dans Remaker (https://remaker.ai/face-swap-free/) : *Original Image* = la photo du corps, *Target face* = la photo du visage. Le résultat est déposé tel quel dans le formulaire.

@@ -1,5 +1,6 @@
 import { mediaUrl, resizeImage } from '@/client/media'
 import { REMOTE_IMAGE_FALLBACK } from '@/lib/image-messages'
+import type { PersonCandidate } from '@/server/people'
 import type { ImageCandidate } from '@/server/wikimedia'
 
 /** zoom 1 = plus grand carré possible ; cx/cy = centre du carré en fraction de la largeur/hauteur. */
@@ -133,6 +134,13 @@ export async function importImageUrl(url: string): Promise<Blob> {
 export async function searchImages(q: string): Promise<ImageCandidate[]> {
   const res = await fetch(`/api/host/images/search?q=${encodeURIComponent(q)}`)
   const body = (await res.json().catch(() => ({}))) as { results?: ImageCandidate[]; error?: string }
+  if (!res.ok) throw new ToolError(body.error ?? 'Recherche impossible.')
+  return body.results ?? []
+}
+
+export async function searchPeople(q: string): Promise<PersonCandidate[]> {
+  const res = await fetch(`/api/host/people/search?q=${encodeURIComponent(q)}`)
+  const body = (await res.json().catch(() => ({}))) as { results?: PersonCandidate[]; error?: string }
   if (!res.ok) throw new ToolError(body.error ?? 'Recherche impossible.')
   return body.results ?? []
 }
