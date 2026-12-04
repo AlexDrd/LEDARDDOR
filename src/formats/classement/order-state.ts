@@ -36,9 +36,10 @@ export function orderSettled(p: PendingOrder, myTeamAnswer: string | null): bool
 
 /**
  * Prochain envoi : un seul envoi à la fois. Rien tant qu'un envoi est en vol ; ensuite l'ordre en attente
- * (le plus récent), sauf s'il est identique à ce qui vient d'être envoyé.
+ * (le plus récent), sauf s'il est identique à ce qui vient d'être envoyé, ou à `confirmed` : la réponse d'équipe
+ * de l'instantané quand aucun envoi n'attend sa confirmation (null sinon, l'instantané pouvant être périmé).
  */
-export function nextSend(inFlight: boolean, queued: string | null, lastSent: string | null): string | null {
-  if (inFlight || queued === null || queued === lastSent) return null
+export function nextSend(inFlight: boolean, queued: string | null, lastSent: string | null, confirmed: string | null = null): string | null {
+  if (inFlight || queued === null || queued === lastSent || queued === confirmed) return null
   return queued
 }

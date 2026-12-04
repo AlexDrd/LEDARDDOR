@@ -96,7 +96,6 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     const points = Number(pointsText.trim())
-    if (pointsText.trim() === '' || !Number.isInteger(points) || points < 0) return setErrors(['Points : entier positif ou nul attendu.'])
     const errs: string[] = []
     if (!prompt.trim()) errs.push('Consigne : à renseigner.')
     if (!Number.isInteger(content.seconds) || content.seconds < 10 || content.seconds > 180) errs.push('Durée : entier entre 10 et 180 secondes.')
@@ -108,6 +107,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
       if (parseNumber(it.valueText) === null) errs.push(`${where} : valeur numérique attendue (ex. 1 234,5).`)
       if (!/^https?:\/\/\S+$/.test(it.source.trim())) errs.push(`${where} : lien source (http ou https) à renseigner.`)
     })
+    if (pointsText.trim() === '' || !Number.isInteger(points) || points < 0) errs.push('Points : entier positif ou nul attendu.')
     if (errs.length > 0) return setErrors(errs)
     const v = validateQuestionContent('classement', content)
     if (!v.ok) return setErrors(['Contenu invalide.'])
@@ -186,6 +186,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={items.length >= MAX_ITEMS}
           onClick={() => setItems((xs) => [...xs, emptyItem(xs.map((x) => x.id))])}>Ajouter un élément</button>
         {items.length >= MAX_ITEMS ? <p className="text-sm text-white/70">10 éléments au maximum.</p> : null}
+        <p className="text-sm text-white/70">L&apos;ordre de saisie n&apos;a pas d&apos;importance : le bon ordre est calculé à partir des valeurs.</p>
       </section>
       <section className="flex flex-col gap-4">
         <h2 className={h2}>3. Vérifier et enregistrer</h2>

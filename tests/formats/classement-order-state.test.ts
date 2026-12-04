@@ -48,4 +48,12 @@ describe('nextSend (un seul envoi en vol)', () => {
   it('rien si l’ordre en attente est celui qui vient d’être envoyé', () => expect(nextSend(false, 'a,b', 'a,b')).toBeNull())
   it('envoie l’ordre en attente différent', () => expect(nextSend(false, 'b,a', 'a,b')).toBe('b,a'))
   it('premier envoi', () => expect(nextSend(false, 'b,a', null)).toBe('b,a'))
+  it('rien si l’ordre en attente est déjà la réponse confirmée de l’équipe', () => {
+    expect(nextSend(false, 'a,b', null, 'a,b')).toBeNull()
+    expect(nextSend(false, 'a,b', 'b,a', 'a,b')).toBeNull()
+  })
+  it('envoie si la réponse d’équipe n’est pas confirmée (envoi en attente de l’instantané)', () => {
+    expect(nextSend(false, 'a,b', 'b,a', null)).toBe('a,b')
+    expect(nextSend(false, 'b,a', null, 'a,b')).toBe('b,a')
+  })
 })
