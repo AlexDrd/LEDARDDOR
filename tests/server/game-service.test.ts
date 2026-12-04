@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryGameStore } from '@/server/memory-store'
 import { RecordingBroadcaster, gameTopic, hostTopic } from '@/server/broadcaster'
 import {
@@ -30,9 +30,9 @@ const ANSWER = 'Lionel PUTIN'
 interface Ctx { d: Deps; b: RecordingBroadcaster; store: MemoryGameStore; code: string; teamA: string; teamB: string; a1: string; a2: string; b1: string }
 let c: Ctx
 
-async function setup(): Promise<Ctx> {
+async function setup(quiz: QuizItemRow[] = items): Promise<Ctx> {
   const store = new MemoryGameStore()
-  store.seedQuiz(quizId, items)
+  store.seedQuiz(quizId, quiz)
   const b = new RecordingBroadcaster()
   const d: Deps = { store, broadcaster: b }
   const { code } = await createGame(d, { quizId, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] })
@@ -272,5 +272,78 @@ describe('game-service — Drapeaux', () => {
     await hostAction(d, code, { type: 'next' })
     expect(await submitAnswer(d, code, token, 'Islande')).toBe('wrong')
     expect(await submitAnswer(d, code, token, 'Irland')).toBe('won')
+  })
+})
+
+describe('réponses par équipe (comparaison)', () => {
+  const cmpIds = { title: crypto.randomUUID(), q: crypto.randomUUID(), scores: crypto.randomUUID() }
+  const it_ = (name: string, value: number) => ({ name, image: `${name}.jpg`, value, source: 'https://example.com/x' })
+  const cmpItems: QuizItemRow[] = [
+    { id: cmpIds.title, position: 0, kind: 'title', label: 'T', question: null },
+    {
+      id: cmpIds.q, position: 1, kind: 'question', label: null,
+      question: {
+        id: crypto.randomUUID(), format: 'comparaison', points: 3,
+        content: {
+          prompt: 'Le plus grand ?', direction: 'max', unit: 'm', seconds: 30,
+          pairs: [{ a: it_('x', 10), b: it_('y', 5) }, { a: it_('z', 1), b: it_('w', 2) }],
+        },
+      },
+    },
+    { id: cmpIds.scores, position: 2, kind: 'scores', label: null, question: null },
+  ]
+  const T0 = new Date('2026-01-01T12:00:00Z').getTime()
+  const score = async (team: string) => (await getPublicSnapshot(c.d, c.code)).teams.find((t) => t.id === team)!.score
+  const attemptsOf = async (key: string) => { const g = (await c.store.getGameByCode(c.code))!; return c.store.listAttempts(g.id, key, 500) }
+
+  beforeEach(async () => {
+    vi.useFakeTimers(); vi.setSystemTime(T0)
+    c = await setup(cmpItems)
+    await act({ type: 'start' }); await act({ type: 'next' }) // intro (étape 0)
+    await act({ type: 'next' }) // paire 0 ouverte
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('garde la dernière réponse par équipe et rejette les valeurs invalides', async () => {
+    expect(await submitAnswer(c.d, c.code, c.a1, 'B')).toBe('recorded')
+    expect(await submitAnswer(c.d, c.code, c.a2, 'A')).toBe('recorded')
+    expect((await getPlayerSnapshot(c.d, c.code, c.a1)).myTeamAnswer).toBe('A')
+    await expect(submitAnswer(c.d, c.code, c.b1, 'C')).rejects.toThrow('Réponse invalide')
+    expect(await attemptsOf(`${cmpIds.q}#0`)).toHaveLength(2)
+  })
+
+  it('too_late après la deadline', async () => {
+    vi.setSystemTime(T0 + 30_000 + 1)
+    expect(await submitAnswer(c.d, c.code, c.b1, 'A')).toBe('too_late')
+  })
+
+  it('instantanés pendant la manche', async () => {
+    await submitAnswer(c.d, c.code, c.a1, 'A')
+    const pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.current!.round!.team).toMatchObject({ deadline: T0 + 30_000, answered: [c.teamA], results: null })
+    expect(JSON.stringify(pub.current!.round!.team)).not.toContain('"A"')
+    expect((await getPlayerSnapshot(c.d, c.code, c.a1)).myTeamAnswer).toBe('A')
+    expect((await getPlayerSnapshot(c.d, c.code, c.b1)).myTeamAnswer).toBeNull()
+  })
+
+  it('révélation : points, résultats, pas de double comptage', async () => {
+    await submitAnswer(c.d, c.code, c.a1, 'A')
+    await act({ type: 'next' }) // révélation paire 0
+    expect(await score(c.teamA)).toBe(3)
+    expect(await score(c.teamB)).toBe(0)
+    const r = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!.results!
+    expect(r).toContainEqual({ teamId: c.teamA, answer: 'A', correct: true })
+    expect(r).toContainEqual({ teamId: c.teamB, answer: null, correct: false })
+    await act({ type: 'prev' }); await act({ type: 'next' })
+    expect(await score(c.teamA)).toBe(3)
+    await act({ type: 'prev' })
+    expect(await submitAnswer(c.d, c.code, c.a1, 'A')).toBe('closed')
+    expect(await score(c.teamA)).toBe(3)
+  })
+
+  it('changement d’équipe : voit la réponse de l’équipe actuelle', async () => {
+    await submitAnswer(c.d, c.code, c.a1, 'A')
+    await joinGame(c.d, c.code, { nickname: 'b1', teamId: c.teamA, token: c.b1 })
+    expect((await getPlayerSnapshot(c.d, c.code, c.b1)).myTeamAnswer).toBe('A')
   })
 })

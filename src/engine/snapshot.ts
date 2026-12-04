@@ -16,10 +16,20 @@ export interface PublicSnapshot {
     step: number
     steps: number
     view: PublicItemView | null
-    round: null | { status: 'open' | 'closed'; winner: null | { teamId: string } }
+    round: null | { status: 'open' | 'closed'; winner: null | { teamId: string }
+      team?: {
+        deadline: number | null
+        answered: string[]
+        results: null | { teamId: string; answer: string | null; correct: boolean }[]
+      }
+    }
   }
 }
-export interface PlayerSnapshot extends PublicSnapshot { me: { playerId: string; nickname: string; teamId: string } }
+export interface PlayerSnapshot extends PublicSnapshot {
+  me: { playerId: string; nickname: string; teamId: string }
+  /** dernière réponse de l'équipe actuelle du joueur pour la manche équipe en cours */
+  myTeamAnswer: string | null
+}
 export interface HostAttempt extends AttemptRow { nickname: string }
 export interface HostSnapshot extends PublicSnapshot {
   hostChannel: string
