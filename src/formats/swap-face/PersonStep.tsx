@@ -8,11 +8,13 @@ import { splitFullName } from '@/lib/person-name'
 import type { Person } from './definition'
 import { CropBox } from './CropBox'
 import { ImageSourcePicker } from './ImageSourcePicker'
-import { PhotoSearch } from './PhotoSearch'
+import type { PersonCandidate } from '@/server/people'
+import { PersonPicker } from './PersonPicker'
+import { PhotoSearch, type AutoQuery } from './PhotoSearch'
 
 const join = (p: Person) => `${p.first} ${p.last}`.trim()
 
-/** Une personne : nom complet, prénom/nom, photo (recherche, collage, cadrage, envoi). */
+/** Une personne : champ unique (suggestions), prénom/nom automatiques, photo (recherche, collage, cadrage, envoi). */
 export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   label: string
   person: Person
@@ -31,6 +33,8 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
+  const [editingParts, setEditingParts] = useState(false)
+  const [auto, setAuto] = useState<AutoQuery>({ q: '', key: 0, mainImage: null })
 
   const name = join(person)
   const showPhoto = photo !== '' && !changing
@@ -61,8 +65,19 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
     }
   }
 
-  // Règle : « Nom complet » reste tel que l'utilisateur l'a tapé (espaces compris) et est
-  // redécoupé à chaque frappe ; modifier Prénom ou Nom le reconstruit en « prénom nom » (trim).
+  function typed(text: string) {
+    setFullName(text)
+    onPerson(splitFullName(text))
+  }
+
+  function chosen(c: PersonCandidate) {
+    setFullName(c.title)
+    onPerson({ first: c.firstName, last: c.lastName })
+    // La photo principale ne s'ouvre que s'il n'y a pas encore de photo ; le jeton `key` relance la recherche.
+    setAuto((prev) => ({ q: c.title, key: prev.key + 1, mainImage: photo === '' ? c.image : null }))
+  }
+
+  // Modifier Prénom ou Nom reconstruit le champ en « prénom nom ».
   function setPart(p: Person) {
     onPerson(p)
     setFullName(join(p))
@@ -71,13 +86,21 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 font-bold">{label}</legend>
-      <label className="flex flex-col gap-1">Nom complet
-        <input value={fullName} onChange={(e) => { setFullName(e.target.value); onPerson(splitFullName(e.target.value)) }} className={field} placeholder="Ex. Mimie Mathy" />
-      </label>
-      <div className="grid grid-cols-2 gap-2">
-        <input aria-label={`Prénom de ${label}`} placeholder="Prénom" value={person.first} onChange={(e) => setPart({ ...person, first: e.target.value })} className={field} />
-        <input aria-label={`Nom de ${label}`} placeholder="Nom" value={person.last} onChange={(e) => setPart({ ...person, last: e.target.value })} className={field} />
-      </div>
+      <PersonPicker label="Personne" value={fullName} onText={typed} onChoose={chosen} />
+      {editingParts ? (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <input aria-label={`Prénom de ${label}`} placeholder="Prénom" value={person.first} onChange={(e) => setPart({ ...person, first: e.target.value })} className={field} />
+            <input aria-label={`Nom de ${label}`} placeholder="Nom" value={person.last} onChange={(e) => setPart({ ...person, last: e.target.value })} className={field} />
+          </div>
+          <button type="button" className="w-fit text-sm underline" onClick={() => setEditingParts(false)}>Terminé</button>
+        </div>
+      ) : (
+        <p className="text-sm text-white/70">
+          Prénom : {person.first || '—'} · Nom : {person.last || '—'}{' '}
+          <button type="button" className="underline" onClick={() => setEditingParts(true)}>Modifier</button>
+        </p>
+      )}
       {source ? (
         <>
           <p className="font-semibold">3. Cadrage</p>
@@ -95,7 +118,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
       ) : null}
       {/* Toujours monté, masqué pendant le cadrage : la recherche (requête, résultats, pagination) survit à « Annuler ». */}
       <div className={source || uploading || showPhoto ? 'hidden' : 'flex flex-col gap-3'}>
-        <PhotoSearch initialQuery={name} onPick={pick} disabled={linkBusy || uploading} onBusy={setSearchBusy} />
+        <PhotoSearch initialQuery={name} autoQuery={auto} onPick={pick} disabled={linkBusy || uploading} onBusy={setSearchBusy} />
         <ImageSourcePicker label={`Photo de ${name || label}`} onPick={pick} busy={uploading || searchBusy} onBusy={setLinkBusy} />
         {changing ? <button type="button" className={btn} onClick={() => setChanging(false)}>Garder la photo actuelle</button> : null}
       </div>

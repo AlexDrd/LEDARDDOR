@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
 import { fetchViaServer, googleImagesUrl, searchImages, userMessage } from '@/client/image-tools'
+import { mainImageUrl, matchPhoto } from '@/client/person-search'
 import type { ImageCandidate } from '@/server/wikimedia'
 
 const PAGE = 8
 
-/** Recherche de photos sur Wikimedia ; un clic sur une vignette récupère l'image via le serveur. */
-export function PhotoSearch({ initialQuery, onPick, disabled, onBusy }: { initialQuery: string; onPick: (blob: Blob) => void; disabled?: boolean; onBusy?: (b: boolean) => void }) {
+export type AutoQuery = { q: string; key: number; mainImage: string | null }
+
+/** Recherche de photos sur Wikimedia ; un clic sur une vignette récupère l'image via le serveur.
+ *  Avec `autoQuery`, la recherche part seule quand `key` change, la requête est repliée, et la photo principale est ouverte. */
+export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery }: { initialQuery: string; onPick: (blob: Blob) => void; disabled?: boolean; onBusy?: (b: boolean) => void; autoQuery?: AutoQuery }) {
   const [edited, setEdited] = useState<string | null>(null)
   const query = edited ?? initialQuery
   const [results, setResults] = useState<ImageCandidate[] | null>(null)
@@ -16,48 +20,98 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy }: { initia
   const [searching, setSearching] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [showQuery, setShowQuery] = useState(false)
   const mounted = useRef(true)
+  // Jetons : une réponse périmée n'écrase pas une plus récente (recherche et import séparément).
+  const searchSeq = useRef(0)
+  const fetchSeq = useRef(0)
+  const onPickRef = useRef(onPick)
+  useEffect(() => { onPickRef.current = onPick })
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
   useEffect(() => { onBusy?.(fetching) }, [fetching, onBusy])
   const blocked = searching || fetching || !!disabled
+  const collapsed = autoQuery !== undefined && !showQuery
 
   async function search() {
     const q = query.trim()
     if (!q || blocked) return
+    const mine = ++searchSeq.current
     setSearching(true)
     setError(null)
     try {
       const found = await searchImages(q)
-      if (!mounted.current) return
+      if (!mounted.current || searchSeq.current !== mine) return
       setResults(found)
       setShown(PAGE)
     } catch (e) {
-      if (mounted.current) setError(userMessage(e, 'Recherche impossible.'))
+      if (mounted.current && searchSeq.current === mine) setError(userMessage(e, 'Recherche impossible.'))
     } finally {
-      if (mounted.current) setSearching(false)
+      if (mounted.current && searchSeq.current === mine) setSearching(false)
     }
   }
 
   async function pick(c: ImageCandidate) {
     if (blocked) return
+    await importUrl(c.url)
+  }
+
+  async function importUrl(url: string) {
+    const mine = ++fetchSeq.current
     setFetching(true)
     setError(null)
     try {
-      const blob = await fetchViaServer(c.url)
-      if (!mounted.current) return
-      onPick(blob)
+      const blob = await fetchViaServer(url)
+      if (!mounted.current || fetchSeq.current !== mine) return
+      onPickRef.current(blob)
     } catch (e) {
-      if (mounted.current) setError(userMessage(e, 'Import impossible.'))
+      if (mounted.current && fetchSeq.current === mine) setError(userMessage(e, 'Import impossible.'))
     } finally {
-      if (mounted.current) setFetching(false)
+      if (mounted.current && fetchSeq.current === mine) setFetching(false)
     }
   }
 
+  // Recherche automatique : lancée quand `key` change (pas à l'ouverture, key = 0 ou inchangée).
+  const handled = useRef(autoQuery?.key ?? 0)
+  const autoRef = useRef(autoQuery)
+  useEffect(() => { autoRef.current = autoQuery })
+  const autoKey = autoQuery?.key ?? 0
+  useEffect(() => {
+    const auto = autoRef.current
+    if (!auto || autoKey === handled.current) return
+    handled.current = autoKey
+    void (async () => {
+      const mineS = ++searchSeq.current
+      fetchSeq.current += 1
+      setEdited(auto.q)
+      setFetching(false)
+      setSearching(true)
+      setError(null)
+      let found: ImageCandidate[] = []
+      try {
+        found = await searchImages(auto.q)
+        if (!mounted.current || searchSeq.current !== mineS) return
+        setResults(found)
+        setShown(PAGE)
+      } catch (e) {
+        if (mounted.current && searchSeq.current === mineS) setError(userMessage(e, 'Recherche impossible.'))
+      } finally {
+        if (mounted.current && searchSeq.current === mineS) setSearching(false)
+      }
+      if (!mounted.current || searchSeq.current !== mineS || !auto.mainImage) return
+      const hit = matchPhoto(found, auto.mainImage)
+      await importUrl(hit ? hit.url : mainImageUrl(auto.mainImage))
+    })()
+    // importUrl ne dépend que de refs et de setters stables.
+  }, [autoKey])
+
   return (
     <div className="flex flex-col gap-3">
+      {collapsed ? (
+        <button type="button" onClick={() => setShowQuery(true)} className="w-fit text-sm underline">Chercher une autre photo</button>
+      ) : (
       <div className="flex flex-wrap items-center gap-2">
         <input
           value={query}
@@ -69,6 +123,7 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy }: { initia
         />
         <button type="button" disabled={blocked || !query.trim()} onClick={() => void search()} className={btn}>Chercher</button>
       </div>
+      )}
       <a href={googleImagesUrl(query)} target="_blank" rel="noopener noreferrer" className="text-sm underline">Chercher sur Google Images ↗</a>
       {searching ? <p role="status" className="text-sm">Recherche…</p> : null}
       {fetching ? <p role="status" className="text-sm">Import de la photo…</p> : null}
