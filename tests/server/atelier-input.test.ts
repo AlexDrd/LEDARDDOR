@@ -20,6 +20,8 @@ describe('atelier-input', () => {
     expect(parseInput(SaveQuestionInput, { themeId: id, format: 'drapeaux', content: {}, points: 1 }, 'q').format).toBe('drapeaux'))
   it('accepte le format comparaison', () =>
     expect(parseInput(SaveQuestionInput, { themeId: id, format: 'comparaison', content: {}, points: 1 }, 'q').format).toBe('comparaison'))
+  it('accepte le format classement', () =>
+    expect(parseInput(SaveQuestionInput, { themeId: id, format: 'classement', content: {}, points: 1 }, 'q').format).toBe('classement'))
   it("l'énumération des formats correspond à FORMAT_IDS", () =>
     expect([...SaveQuestionInput.shape.format.options]).toEqual([...FORMAT_IDS]))
 })

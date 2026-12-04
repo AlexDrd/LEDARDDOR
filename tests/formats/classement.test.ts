@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { classement, correctOrder, countWellPlaced, parseOrder, type ClassementContent } from '@/formats/classement/definition'
+import { getFormat } from '@/formats/registry'
+
+const mk = (id: string, value: number, extra: object = {}) => ({ id, name: `N-${id}`, image: `${id}.jpg`, value, source: 'https://example.org/s', ...extra })
+const c: ClassementContent = {
+  prompt: 'Du plus ancien au plus récent', direction: 'asc', unit: 'ap. J.-C.', seconds: 60,
+  items: [mk('ccc333', 30), mk('aaa111', 10, { anecdote: 'ancien' }), mk('ddd444', 40), mk('bbb222', 20)],
+  note: 'secret-note',
+}
+const team = classement.team!
+
+describe('format Classement', () => {
+  it('schéma : accepte 4 éléments valides', () => expect(classement.schema.safeParse(c).success).toBe(true))
+  it('schéma : refuse les contenus invalides', () => {
+    const bad = (o: object) => classement.schema.safeParse({ ...c, ...o }).success
+    expect(bad({ items: c.items.slice(0, 3) })).toBe(false)
+    expect(bad({ items: Array.from({ length: 11 }, (_, i) => mk(`id${String(i).padStart(4, '0')}`, i)) })).toBe(false)
+    expect(bad({ items: [...c.items.slice(0, 3), mk('aaa111', 99)] })).toBe(false)
+    expect(bad({ seconds: 9 })).toBe(false)
+    expect(bad({ seconds: 181 })).toBe(false)
+    expect(bad({ items: [...c.items.slice(0, 3), mk('eee555', 1, { source: '' })] })).toBe(false)
+    expect(bad({ items: [...c.items.slice(0, 3), mk('eee555', 1, { source: 'ftp://x' })] })).toBe(false)
+    expect(bad({ items: [...c.items.slice(0, 3), mk('eee555', NaN)] })).toBe(false)
+  })
+  it('correctOrder asc, desc et stabilité', () => {
+    expect(correctOrder(c).map((i) => i.id)).toEqual(['aaa111', 'bbb222', 'ccc333', 'ddd444'])
+    expect(correctOrder({ ...c, direction: 'desc' }).map((i) => i.id)).toEqual(['ddd444', 'ccc333', 'bbb222', 'aaa111'])
+    const ties = { ...c, items: [mk('zzz999', 5), mk('yyy888', 5), mk('xxx777', 1), mk('www666', 9)] }
+    expect(correctOrder(ties).map((i) => i.id)).toEqual(['xxx777', 'zzz999', 'yyy888', 'www666'])
+    expect(correctOrder({ ...ties, direction: 'desc' }).map((i) => i.id)).toEqual(['www666', 'zzz999', 'yyy888', 'xxx777'])
+  })
+  it('parseOrder', () => expect(parseOrder(' a , b,c ')).toEqual(['a', 'b', 'c']))
+  it('isValid', () => {
+    expect(team.isValid(c, 0, 'ddd444,aaa111,ccc333,bbb222')).toBe(true)
+    expect(team.isValid(c, 0, 'aaa111,bbb222,ccc333')).toBe(false)
+    expect(team.isValid(c, 0, 'aaa111,aaa111,ccc333,ddd444')).toBe(false)
+    expect(team.isValid(c, 0, 'aaa111,bbb222,ccc333,zzzzzz')).toBe(false)
+    expect(team.isValid(c, 0, '')).toBe(false)
+  })
+  it('score', () => {
+    expect(team.score(c, 0, 'aaa111,bbb222,ccc333,ddd444')).toBe(4)
+    expect(team.score(c, 0, 'ddd444,ccc333,bbb222,aaa111')).toBe(0)
+    const ties = { ...c, items: [mk('zzz999', 5), mk('yyy888', 5), mk('xxx777', 1), mk('www666', 9)] }
+    expect(team.score(ties, 0, 'xxx777,yyy888,zzz999,www666')).toBe(4)
+    expect(team.score(ties, 0, 'xxx777,zzz999,yyy888,www666')).toBe(4)
+  })
+  it('countWellPlaced', () => {
+    const ranked = [{ id: 'a', value: 1 }, { id: 'b', value: 2 }]
+    expect(countWellPlaced(['a', 'b'], ranked)).toBe(2)
+    expect(countWellPlaced(['b', 'a'], ranked)).toBe(0)
+    expect(countWellPlaced(['a', 'x'], ranked)).toBe(1)
+  })
+  it('publicView : liste blanche par étape', () => {
+    for (const s of [0, 1]) {
+      const v = classement.publicView(c, s) as { items: Record<string, unknown>[] }
+      expect(Object.keys(v)).not.toContain('revealed')
+      expect(v.items.map((i) => i.id)).toEqual(['aaa111', 'bbb222', 'ccc333', 'ddd444'])
+      for (const it of v.items) expect(Object.keys(it).sort()).toEqual(['id', 'image', 'name'])
+    }
+    const v2 = classement.publicView(c, 2) as { revealed: { id: string; value: number; anecdote?: string }[]; final?: boolean }
+    expect(v2.revealed).toHaveLength(1)
+    expect(v2.revealed[0]).toMatchObject({ id: 'aaa111', value: 10, anecdote: 'ancien' })
+    expect(v2.final).toBeUndefined()
+    const vf = classement.publicView(c, 6) as { revealed: unknown[]; final?: boolean }
+    expect(vf.final).toBe(true)
+    expect(vf.revealed).toHaveLength(4)
+    for (let s = 0; s <= 6; s++) {
+      const json = JSON.stringify(classement.publicView(c, s))
+      expect(json).not.toContain('example.org')
+      expect(json).not.toContain('secret-note')
+      expect(json).not.toContain('source')
+    }
+  })
+  it('pas et manches', () => {
+    expect(getFormat('classement')).toBeTruthy()
+    expect((classement.steps as (c: ClassementContent) => number)(c)).toBe(7)
+    expect(team.rounds(c)).toEqual([{ openStep: 1, revealStep: 2 }])
+    expect(team.seconds(c)).toBe(60)
+  })
+  it('hostView et summary', () => {
+    const h = classement.hostView(c)
+    expect(h.answer.split('\n')[0]).toBe('1. N-aaa111 — 10 ap. J.-C.')
+    expect(h.answer.split('\n')).toHaveLength(4)
+    expect(h.notes).toBe('secret-note\nhttps://example.org/s\nhttps://example.org/s\nhttps://example.org/s\nhttps://example.org/s')
+    expect(classement.summary(c)).toBe('Du plus ancien au plus récent (4 éléments)')
+  })
+})
