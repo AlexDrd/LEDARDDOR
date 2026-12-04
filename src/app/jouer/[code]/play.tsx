@@ -291,7 +291,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             key={cur.itemId + ':' + cur.step}
             view={cur.view}
             round={round}
-            myTeamAnswer={'myTeamAnswer' in snapshot ? (snapshot as PlayerSnapshot).myTeamAnswer : null}
+            myTeamAnswer={(snapshot as PlayerSnapshot).myTeamAnswer ?? null}
             onAnswer={(text) => sendTeamAnswer(code, token, text)}
           />
         </div>

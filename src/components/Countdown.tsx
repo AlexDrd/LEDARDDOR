@@ -20,8 +20,10 @@ export function useRemaining(deadline: number | null): number | null {
   return deadline === null ? null : remainingSeconds(deadline, now)
 }
 
-export function Countdown({ deadline, className }: { deadline: number | null; className?: string }) {
-  const left = useRemaining(deadline)
+export function Countdown({ deadline, remaining, className }: { deadline?: number | null; remaining?: number | null; className?: string }) {
+  // `remaining` (déjà calculé par useRemaining) évite un second intervalle.
+  const own = useRemaining(remaining === undefined ? (deadline ?? null) : null)
+  const left = remaining === undefined ? own : remaining
   if (left === null) return null
   return (
     <p role="timer" className={className ?? 'text-5xl font-bold tabular-nums text-[#B8864B]'}>

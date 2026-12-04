@@ -13,8 +13,11 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const closed = round?.status !== 'open' || left === 0
-  // Source de vérité : le snapshot ; le choix optimiste ne sert qu'en attendant son arrivée.
-  const choice = myTeamAnswer ?? pending
+  // Le choix en cours d'envoi l'emporte ; il est effacé quand le snapshot le confirme (ou en cas d'erreur).
+  const choice = pending ?? myTeamAnswer
+
+  // Ajustement pendant le rendu (pas d'effet) : le snapshot confirme le choix -> on efface le pending.
+  if (pending !== null && myTeamAnswer === pending) setPending(null)
 
   async function pick(letter: 'A' | 'B') {
     setError(null)
@@ -29,7 +32,7 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
 
   return (
     <div className="flex w-full flex-col items-center gap-4">
-      <Countdown deadline={deadline} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+      <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
       {(['A', 'B'] as const).map((letter) => {
         const side = letter === 'A' ? data.a : data.b
         const mine = choice === letter
