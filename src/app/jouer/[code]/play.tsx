@@ -295,7 +295,8 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             onAnswer={(text) => sendTeamAnswer(code, token, text)}
           />
         </div>
-      ) : round?.status === 'open' ? (
+      ) : round?.status === 'open' && !round.team ? (
+        // Le champ de rapidité seulement pour une manche de rapidité ; une manche d'équipe sans PLAYER_ANSWER -> « Regardez l'écran ».
         <div className="w-full max-w-sm">
           <SpeedAnswerInput code={code} token={token} />
         </div>

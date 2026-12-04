@@ -1,31 +1,62 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PlayerAnswerProps } from '../types'
 import { Countdown, useRemaining } from '@/components/Countdown'
 
 const GOLD = '#B8864B'
+/** Délai de secours : sans nouvel instantané, l'état « envoi en cours » retombe quand même. */
+const PENDING_FALLBACK_MS = 2000
+
+/**
+ * Choix en cours d'envoi. `resolved` : la requête a répondu ; `base` : réponse d'équipe connue à ce moment-là.
+ * Tant que l'envoi n'est pas résolu, ce choix l'emporte sur l'instantané.
+ */
+export interface Pending { id: number; letter: 'A' | 'B'; resolved: boolean; base: string | null }
+
+/**
+ * Vrai quand l'état « envoi en cours » doit retomber : envoi résolu ET instantané qui confirme le choix
+ * ou qui a changé depuis (ex. un coéquipier a choisi l'autre lettre juste après). Pendant l'envoi : faux.
+ */
+export function pendingSettled(p: Pending, myTeamAnswer: string | null): boolean {
+  return p.resolved && (myTeamAnswer === p.letter || myTeamAnswer !== p.base)
+}
 
 export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnswerProps) {
   const data = view.data as { a?: { name: string }; b?: { name: string } }
   const deadline = round?.team?.deadline ?? null
   const left = useRemaining(deadline)
-  const [pending, setPending] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
   const [error, setError] = useState<string | null>(null)
   const closed = round?.status !== 'open' || left === 0
-  // Le choix en cours d'envoi l'emporte ; il est effacé quand le snapshot le confirme (ou en cas d'erreur).
-  const choice = pending ?? myTeamAnswer
 
-  // Ajustement pendant le rendu (pas d'effet) : le snapshot confirme le choix -> on efface le pending.
-  if (pending !== null && myTeamAnswer === pending) setPending(null)
+  // Dernière réponse d'équipe vue (lue après la résolution de l'envoi, hors rendu).
+  const latestAnswer = useRef(myTeamAnswer)
+  useEffect(() => {
+    latestAnswer.current = myTeamAnswer
+  }, [myTeamAnswer])
+  const seq = useRef(0)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+  }, [])
+
+  // Ajustement pendant le rendu (pas d'effet) : l'instantané reprend la main.
+  if (pending && pendingSettled(pending, myTeamAnswer)) setPending(null)
+
+  const choice = pending ? pending.letter : myTeamAnswer
 
   async function pick(letter: 'A' | 'B') {
+    const id = ++seq.current
+    if (timer.current) clearTimeout(timer.current)
     setError(null)
-    setPending(letter)
+    setPending({ id, letter, resolved: false, base: null })
     try {
       await onAnswer(letter)
+      setPending((p) => (p?.id === id ? { ...p, resolved: true, base: latestAnswer.current } : p))
+      timer.current = setTimeout(() => setPending((p) => (p?.id === id ? null : p)), PENDING_FALLBACK_MS)
     } catch (e) {
-      setPending(null)
+      setPending((p) => (p?.id === id ? null : p))
       setError(e instanceof Error && e.message ? e.message : 'Envoi impossible, réessaie.')
     }
   }
