@@ -34,6 +34,8 @@ export interface PublicSnapshot {
         cited: { index: number; name: string; image: string }[]
         winnerTeamId: string | null
         exhausted: boolean
+        /** Nombre de jugements (sert de clé d'animation côté télé). */
+        n: number
       }
       team?: {
         deadline: number | null

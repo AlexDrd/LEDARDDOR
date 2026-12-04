@@ -49,15 +49,15 @@ function Teams({ states, teams, max, turnId }: { states: TeamState[]; teams: Tea
 interface Tile { image: string; name?: string; shown: boolean }
 
 /** Grille de visages : 30 cases au plus, sans défilement (6 colonnes × 5 rangées à 1080p). */
-function FacesGrid({ tiles }: { tiles: Tile[] }) {
+function FacesGrid({ tiles, size = '11vh' }: { tiles: Tile[]; size?: string }) {
   const cols = gridColumns(tiles.length)
   return (
-    <div className="grid shrink-0 justify-center gap-[1vh]" style={{ gridTemplateColumns: `repeat(${cols}, 11vh)`, gridAutoRows: '11vh' }}>
+    <div className="grid shrink-0 justify-center gap-[1vh]" style={{ gridTemplateColumns: `repeat(${cols}, ${size})`, gridAutoRows: size }}>
       {tiles.map((t, i) =>
         t.shown ? (
           <div key={i} className="tv-fade-in relative overflow-hidden rounded-xl bg-white/10">
             <Photo image={t.image} className="h-full w-full" />
-            {t.name ? <span className="absolute inset-x-0 bottom-0 truncate bg-black/70 px-1 text-center text-3xl font-bold leading-tight text-white">{t.name}</span> : null}
+            {t.name ? <span className="absolute inset-x-0 bottom-0 line-clamp-2 break-words bg-black/70 px-1 text-center text-xl font-bold leading-tight text-white">{t.name}</span> : null}
           </div>
         ) : (
           <div key={i} className="flex items-center justify-center rounded-xl bg-white/10 text-5xl font-bold text-white/60">?</div>
@@ -104,8 +104,27 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
   }
 
   const winner = duel?.winnerTeamId ? teams.find((t) => t.id === duel.winnerTeamId) : undefined
+  const last = duel?.last
+  const lastTeam = last ? teams.find((t) => t.id === last.teamId) : undefined
+  const cited = new Map((duel?.cited ?? []).map((c) => [c.index, c]))
+  const citedTiles: Tile[] = Array.from({ length: data.count ?? 0 }, (_, i) => {
+    const c = cited.get(i)
+    return c ? { image: c.image, name: c.name, shown: true } : { image: '', shown: false }
+  })
+  const lastBlock = last ? (
+    <div key={`${duel?.n}-${last.ok}`} className="tv-fade-in flex shrink-0 items-center gap-6">
+      <span className="text-9xl leading-none" aria-hidden>{last.ok ? '✅' : '❌'}</span>
+      <div className="flex flex-col items-start">
+        <span className="text-5xl font-bold leading-tight" style={{ color: lastTeam?.color }}>{lastTeam?.name}</span>
+        <span className="max-w-[60vw] truncate text-7xl font-bold leading-tight text-white">{last.text}</span>
+      </div>
+    </div>
+  ) : null
 
   if (phase === 'result' || round?.status === 'closed') {
+    const atResult = phase === 'result'
+    // Visages : au résultat la grille complète avec noms ; sinon (manche fermée à l'étape de jeu) les cases citées.
+    const fullTiles: Tile[] | null = !faces ? null : images.length ? images.map((f) => ({ image: f.image, name: f.name, shown: true })) : citedTiles
     return (
       <div className={wrap}>
         {winner ? (
@@ -114,40 +133,21 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
           <p className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-white/80">Pas de gagnant</p>
         )}
         <Teams states={states} teams={teams} max={max} turnId={null} />
-        {faces ? <FacesGrid tiles={images.map((f) => ({ image: f.image, name: f.name, shown: true }))} /> : null}
+        {!atResult ? lastBlock : null}
+        {fullTiles ? <FacesGrid tiles={fullTiles} size={atResult ? '13vh' : '9vh'} /> : null}
       </div>
     )
   }
 
   // Duel en cours.
-  const last = duel?.last
-  const lastTeam = last ? teams.find((t) => t.id === last.teamId) : undefined
-  const cited = new Map((duel?.cited ?? []).map((c) => [c.index, c]))
   return (
     <div className={wrap}>
       <Teams states={states} teams={teams} max={max} turnId={duel?.turnTeamId ?? null} />
       <div className="flex min-h-0 shrink-0 flex-col items-center justify-center gap-1 text-center">
-        {last ? (
-          <div key={`${duel?.cited.length}-${last.text}-${last.ok}`} className="tv-fade-in flex items-center gap-6">
-            <span className="text-9xl leading-none" aria-hidden>{last.ok ? '✅' : '❌'}</span>
-            <div className="flex flex-col items-start">
-              <span className="text-5xl font-bold leading-tight" style={{ color: lastTeam?.color }}>{lastTeam?.name}</span>
-              <span className="max-w-[60vw] truncate text-7xl font-bold leading-tight text-white">{last.text}</span>
-            </div>
-          </div>
-        ) : (
-          <p className="text-5xl font-bold leading-tight text-white/70">C&apos;est parti !</p>
-        )}
+        {lastBlock ?? <p className="text-5xl font-bold leading-tight text-white/70">C&apos;est parti !</p>}
         {duel?.exhausted ? <p className="text-5xl font-bold leading-tight text-white/80">Plus d&apos;items</p> : null}
       </div>
-      {faces ? (
-        <FacesGrid
-          tiles={Array.from({ length: data.count ?? 0 }, (_, i) => {
-            const c = cited.get(i)
-            return c ? { image: c.image, name: c.name, shown: true } : { image: '', shown: false }
-          })}
-        />
-      ) : null}
+      {faces ? <FacesGrid tiles={citedTiles} /> : null}
     </div>
   )
 }

@@ -121,10 +121,14 @@ export function Remote({ code }: { code: string }) {
       </header>
 
       <div className="flex flex-1 flex-col gap-5 p-4">
-        {snapshot.host ? (
+        {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (
           <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
-            <p className="text-sm text-white/70">Réponse (privé)</p>
-            <p className="whitespace-pre-line break-words text-3xl font-bold">{snapshot.host.answer}</p>
+            {snapshot.host.answer ? (
+              <>
+                <p className="text-sm text-white/70">Réponse (privé)</p>
+                <p className="whitespace-pre-line break-words text-3xl font-bold">{snapshot.host.answer}</p>
+              </>
+            ) : null}
             {snapshot.host.notes ? <p className="mt-2 whitespace-pre-line break-words text-base text-white/80">{snapshot.host.notes}</p> : null}
           </section>
         ) : null}
@@ -169,7 +173,7 @@ export function Remote({ code }: { code: string }) {
           </section>
         ) : null}
 
-        <DuelPanel snapshot={snapshot} busy={busy} run={run} />
+        <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} />
 
         <button
           type="button"

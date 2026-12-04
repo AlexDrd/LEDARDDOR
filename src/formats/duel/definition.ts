@@ -59,7 +59,10 @@ export const duel: FormatDef<DuelContent> = {
     if (step >= 3) view.faces = c.faces.map((f) => ({ image: f.image, name: f.name }))
     return view
   },
-  hostView(c) {
+  hostView(c, step) {
+    // Pendant le duel, la liste complète noierait le panneau de jugement : aperçu à l'étape 0 seulement.
+    const playStep = c.variant === 'visages' ? 2 : 1
+    if (step !== undefined && step >= playStep) return { answer: '', notes: c.note?.trim() ?? '' }
     const lines = c.variant === 'orthographe' ? c.words
       : c.variant === 'calcul' ? c.calcs.map((x) => `${x.q} = ${x.a}`)
       : c.faces.map((f) => f.name)

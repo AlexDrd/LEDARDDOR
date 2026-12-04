@@ -108,6 +108,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           }),
           winnerTeamId: status.winnerTeamId,
           exhausted: status.exhausted,
+          n: history.length,
         }
       }
       const rt = s.round.team

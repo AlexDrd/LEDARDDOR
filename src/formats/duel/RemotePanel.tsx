@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { duelControls } from './view-logic'
 
@@ -9,6 +9,7 @@ export type DuelCommand =
   | { type: 'duelUndo'; expected: number }
 
 const KEY = 'duel'
+const CONFIRM_MS = 4000
 const btn = 'min-h-16 rounded-2xl text-xl font-bold disabled:opacity-40 active:brightness-90'
 
 export function RemotePanel({ snapshot, busy, run }: {
@@ -16,16 +17,24 @@ export function RemotePanel({ snapshot, busy, run }: {
   busy: string | null
   run: (key: string, cmd: DuelCommand) => Promise<boolean>
 }) {
-  // `expected` du dernier envoi : les boutons restent bloqués tant que l'instantané ne l'a pas fait avancer.
-  const [sent, setSent] = useState<number | null>(null)
-  // Confirmation d'annulation, valable pour un seul `expected`.
+  const itemId = snapshot.current?.itemId ?? null
+  // Dernier envoi (élément + `expected`) : les boutons restent bloqués tant que l'instantané ne l'a pas fait avancer.
+  const [sentToken, setSentToken] = useState<{ itemId: string | null; expected: number } | null>(null)
+  // Confirmation d'annulation, valable pour un seul `expected` et 4 s.
   const [confirmFor, setConfirmFor] = useState<number | null>(null)
+  const sent = sentToken && sentToken.itemId === itemId ? sentToken.expected : null
+
+  useEffect(() => {
+    if (confirmFor === null) return
+    const id = setTimeout(() => setConfirmFor(null), CONFIRM_MS)
+    return () => clearTimeout(id)
+  }, [confirmFor])
 
   const round = snapshot.current?.kind === 'question' ? snapshot.current.round : null
   const duel = round?.duel
   const host = snapshot.duel
   // Dès que `expected` change, le jeton est périmé (sinon un jugement suivi d'une annulation resterait bloqué).
-  if (sent !== null && host && sent !== host.expected) setSent(null)
+  if (sentToken && host && (sentToken.itemId !== itemId || sentToken.expected !== host.expected)) setSentToken(null)
   if (!round || !duel || !host) return null
 
   const name = (id: string | null) => snapshot.teams.find((t) => t.id === id)?.name ?? '?'
@@ -42,12 +51,13 @@ export function RemotePanel({ snapshot, busy, run }: {
 
   const expected = host.expected
   const send = (cmd: DuelCommand) => {
-    setSent(expected)
+    setSentToken({ itemId, expected })
     setConfirmFor(null)
     // En cas d'échec, réactiver les boutons pour permettre de réessayer.
-    void run(KEY, cmd).then((ok) => { if (!ok) setSent(null) })
+    void run(KEY, cmd).then((ok) => { if (!ok) setSentToken(null) })
   }
   const confirming = confirmFor === expected
+  const faces = host.faces ? [...host.faces].sort((a, b) => a.name.localeCompare(b.name, 'fr')) : null
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4" aria-label="Duel">
@@ -55,22 +65,8 @@ export function RemotePanel({ snapshot, busy, run }: {
 
       {duel.exhausted ? (
         <p className="rounded-xl bg-black/30 p-3 text-lg">Plus d&apos;items : passe à l&apos;étape suivante ou corrige les scores à la main.</p>
-      ) : host.faces ? (
+      ) : faces ? (
         <>
-          <ul className="grid grid-cols-2 gap-2">
-            {host.faces.map((f) => (
-              <li key={f.index} className="contents">
-                <button
-                  type="button"
-                  disabled={!ctl.canJudge || f.cited}
-                  onClick={() => send({ type: 'duelJudge', ok: true, face: f.index, expected })}
-                  className={`${btn} min-w-0 truncate bg-emerald-700 px-2`}
-                >
-                  {f.name}
-                </button>
-              </li>
-            ))}
-          </ul>
           <button
             type="button"
             disabled={!ctl.canJudge}
@@ -79,6 +75,20 @@ export function RemotePanel({ snapshot, busy, run }: {
           >
             ❌ Raté (répétition, absent, oubli)
           </button>
+          <ul className="grid grid-cols-2 gap-2">
+            {faces.map((f) => (
+              <li key={f.index} className="contents">
+                <button
+                  type="button"
+                  disabled={!ctl.canJudge || f.cited}
+                  onClick={() => send({ type: 'duelJudge', ok: true, face: f.index, expected })}
+                  className={`${btn} line-clamp-2 min-w-0 break-words bg-emerald-700 px-2 text-lg`}
+                >
+                  {f.cited ? '✓ ' : ''}{f.name}
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       ) : (
         <>
