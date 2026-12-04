@@ -95,6 +95,14 @@ describe('namesFor', () => {
     expect(namesFor('Jean-Pierre Papin', 'Jean-Pierre', null)).toEqual({ firstName: 'Jean-Pierre', lastName: 'Papin' })
     expect(namesFor('Michel Platini', null, 'Platini')).toEqual({ firstName: 'Michel', lastName: 'Platini' })
   })
+  it('respecte les frontières de mots', () => {
+    expect(namesFor('Jeanne Moreau', 'Jean', null)).toEqual({ firstName: 'Jean', lastName: 'Moreau' })
+    expect(namesFor('Marine Le Pen', null, 'Le Pen')).toEqual({ firstName: 'Marine', lastName: 'Le Pen' })
+  })
+  it("gère l'ordre inversé avec un seul libellé", () => {
+    expect(namesFor('Platini Michel', 'Michel', null)).toEqual({ firstName: 'Michel', lastName: 'Platini' })
+    expect(namesFor('Platini Michel', null, 'Platini')).toEqual({ firstName: 'Michel', lastName: 'Platini' })
+  })
   it('repli sur le titre', () => {
     expect(namesFor('Fabien Barthez (footballeur)', null, null)).toEqual({ firstName: 'Fabien', lastName: 'Barthez' })
   })
@@ -135,5 +143,26 @@ describe('searchPeople', () => {
   it('panne Wikidata -> repli par le titre', async () => {
     const r = await searchPeople('fabien barthes', mk(true))
     expect(r[0]).toMatchObject({ title: 'Fabien Barthez', firstName: 'Fabien', lastName: 'Barthez' })
+  })
+  it('titre sans parenthèse', async () => {
+    const f = (async (url: string) => {
+      const u = new URL(url)
+      const body =
+        u.hostname === 'fr.wikipedia.org'
+          ? wikiJson([page('Thierry Henry (football)', 1, null)])
+          : {}
+      return { ok: true, json: async () => body }
+    }) as unknown as typeof fetch
+    const r = await searchPeople('thierry henry', f)
+    expect(r[0]).toMatchObject({ title: 'Thierry Henry', firstName: 'Thierry', lastName: 'Henry' })
+  })
+  it('pas de seconde recherche si la suggestion égale q (casse ignorée)', async () => {
+    let calls = 0
+    const f = (async () => {
+      calls++
+      return { ok: true, json: async () => wikiJson([page('Fabien Barthez', 1, null)], 'Fabien Barthez') }
+    }) as unknown as typeof fetch
+    await searchPeople('fabien barthez', f)
+    expect(calls).toBe(1)
   })
 })

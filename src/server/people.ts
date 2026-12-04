@@ -59,12 +59,18 @@ export function mergeResults(primary: WikiPage[], suggested: WikiPage[]): WikiPa
     .slice(0, MAX_RESULTS)
 }
 
+function claimId(c: Record<string, unknown>): string | null {
+  const snak = c.mainsnak
+  if (!isObj(snak) || !isObj(snak.datavalue) || !isObj(snak.datavalue.value)) return null
+  return str(snak.datavalue.value.id)
+}
+
 function pickClaimId(claims: unknown): string | null {
   if (!Array.isArray(claims)) return null
   const valid = claims.filter((c): c is Record<string, unknown> => isObj(c) && c.rank !== 'deprecated')
-  const chosen = valid.find((c) => c.rank === 'preferred') ?? valid[0]
-  if (!chosen || !isObj(chosen.mainsnak) || !isObj(chosen.mainsnak.datavalue) || !isObj(chosen.mainsnak.datavalue.value)) return null
-  return str(chosen.mainsnak.datavalue.value.id)
+  const withId = valid.filter((c) => claimId(c) !== null)
+  const chosen = withId.find((c) => c.rank === 'preferred') ?? withId[0]
+  return chosen ? claimId(chosen) : null
 }
 
 export function pickNameIds(entity: unknown): { given: string | null; family: string | null } {
@@ -78,23 +84,35 @@ export function labelOf(entity: unknown): string | null {
   return get('fr') ?? get('en')
 }
 
+/** Retire les mots de `label` des mots de `words` (casse ignorée) ; null si un mot du libellé manque. */
+function withoutWords(words: string[], label: string): string[] | null {
+  const rest = [...words]
+  for (const w of label.split(/\s+/).filter(Boolean)) {
+    const i = rest.findIndex((r) => r.toLowerCase() === w.toLowerCase())
+    if (i < 0) return null
+    rest.splice(i, 1)
+  }
+  return rest
+}
+
 export function namesFor(
   title: string,
   given: string | null,
   family: string | null,
 ): { firstName: string; lastName: string } {
   const full = stripDisambiguation(title)
+  const fallback = splitFullName(full)
   if (given && family) return { firstName: given, lastName: family }
+  const words = full.split(/\s+/).filter(Boolean)
   if (given) {
-    const rest = full.startsWith(given) ? full.slice(given.length).trim() : splitFullName(full).last
-    return { firstName: given, lastName: rest }
+    const rest = withoutWords(words, given)
+    return { firstName: given, lastName: rest ? rest.join(' ') : fallback.last }
   }
   if (family) {
-    const rest = full.endsWith(family) ? full.slice(0, full.length - family.length).trim() : splitFullName(full).first
-    return { firstName: rest, lastName: family }
+    const rest = withoutWords(words, family)
+    return { firstName: rest ? rest.join(' ') : fallback.first, lastName: family }
   }
-  const { first, last } = splitFullName(full)
-  return { firstName: first, lastName: last }
+  return { firstName: fallback.first, lastName: fallback.last }
 }
 
 const entitiesOf = (json: unknown): Record<string, unknown> =>
@@ -114,13 +132,17 @@ async function wikidataNames(
   const nameIds = [...new Set([...ids.values()].flatMap((v) => [v.given, v.family]).filter((x): x is string => !!x))]
   const labels = new Map<string, string | null>()
   if (nameIds.length) {
-    const labelsJson = await getJson(
-      WIKIDATA,
-      { action: 'wbgetentities', ids: nameIds.join('|'), props: 'labels', languages: 'fr|en' },
-      fetchFn,
-    )
-    const ents = entitiesOf(labelsJson)
-    for (const id of nameIds) labels.set(id, labelOf(ents[id]))
+    try {
+      const labelsJson = await getJson(
+        WIKIDATA,
+        { action: 'wbgetentities', ids: nameIds.join('|'), props: 'labels', languages: 'fr|en' },
+        fetchFn,
+      )
+      const ents = entitiesOf(labelsJson)
+      for (const id of nameIds) labels.set(id, labelOf(ents[id]))
+    } catch {
+      // Sans libellés : chaque candidat se replie sur son titre.
+    }
   }
   for (const [q, v] of ids) {
     out.set(q, { given: v.given ? (labels.get(v.given) ?? null) : null, family: v.family ? (labels.get(v.family) ?? null) : null })
@@ -161,7 +183,7 @@ export async function searchPeople(q: string, fetchFn: typeof fetch = fetch): Pr
   return pages.map((p) => {
     const n = p.qid ? names.get(p.qid) : undefined
     return {
-      title: p.title,
+      title: stripDisambiguation(p.title),
       description: p.description,
       thumbUrl: p.thumbUrl,
       image: p.image,
