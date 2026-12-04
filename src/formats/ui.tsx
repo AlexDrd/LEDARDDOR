@@ -4,7 +4,7 @@ import type { ComponentType } from 'react'
 import type { EditorProps, FormatId, ScreenViewProps } from './types'
 import { EditorForm as DrapeauxEditor } from './drapeaux/EditorForm'
 import { ScreenView as DrapeauxScreen } from './drapeaux/ScreenView'
-import { EditorForm as ComparaisonEditor } from './comparaison/Placeholder'
+import { EditorForm as ComparaisonEditor } from './comparaison/EditorForm'
 import { ScreenView as ComparaisonScreen } from './comparaison/ScreenView'
 import { EditorForm as SwapFaceEditor } from './swap-face/EditorForm'
 import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
@@ -18,7 +18,7 @@ import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
 export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewProps>; EditorForm: ComponentType<EditorProps> }> = {
   'swap-face': { ScreenView: SwapFaceScreen, EditorForm: SwapFaceEditor as ComponentType<EditorProps> },
   drapeaux: { ScreenView: DrapeauxScreen, EditorForm: DrapeauxEditor as ComponentType<EditorProps> },
-  comparaison: { ScreenView: ComparaisonScreen, EditorForm: ComparaisonEditor },
+  comparaison: { ScreenView: ComparaisonScreen, EditorForm: ComparaisonEditor as ComponentType<EditorProps> },
 }
 
 /** Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables). */
