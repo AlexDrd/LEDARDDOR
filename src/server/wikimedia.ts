@@ -47,7 +47,7 @@ export function parseCommonsImages(json: unknown): ImageCandidate[] {
   return entries.map((e) => e.candidate)
 }
 
-async function getJson(base: string, params: Record<string, string>, fetchFn: typeof fetch): Promise<unknown> {
+export async function getJson(base: string, params: Record<string, string>, fetchFn: typeof fetch): Promise<unknown> {
   const qs = new URLSearchParams({ ...params, format: 'json', formatversion: '2' })
   const res = await fetchFn(`${base}?${qs}`, {
     headers: { 'User-Agent': WIKIMEDIA_USER_AGENT },
