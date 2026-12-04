@@ -12,7 +12,7 @@ export type AutoQuery = { q: string; key: number; mainImage: string | null }
 
 /** Recherche de photos sur Wikimedia ; un clic sur une vignette récupère l'image via le serveur.
  *  Avec `autoQuery`, la recherche part seule quand `key` change, la requête est repliée, et la photo principale est ouverte. */
-export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery }: { initialQuery: string; onPick: (blob: Blob) => void; disabled?: boolean; onBusy?: (b: boolean) => void; autoQuery?: AutoQuery }) {
+export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery }: { initialQuery: string; onPick: (blob: Blob, opts?: { auto?: boolean }) => void; disabled?: boolean; onBusy?: (b: boolean) => void; autoQuery?: AutoQuery }) {
   const [edited, setEdited] = useState<string | null>(null)
   const query = edited ?? initialQuery
   const [results, setResults] = useState<ImageCandidate[] | null>(null)
@@ -68,7 +68,7 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
       if (!mounted.current || fetchSeq.current !== mine) return
       // Photo automatique : jamais par-dessus un cadrage, un envoi ou un import en cours.
       if (auto && disabledRef.current) return
-      onPickRef.current(blob)
+      onPickRef.current(blob, auto ? { auto: true } : undefined)
     } catch (e) {
       if (mounted.current && fetchSeq.current === mine) setError(userMessage(e, 'Import impossible.'))
     } finally {
@@ -106,6 +106,9 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
       try {
         found = await searchImages(auto.q)
         if (!mounted.current || searchSeq.current !== mineS) return
+        // La photo principale de la personne choisie passe en tête (homonymes).
+        const main = auto.mainImage ? matchPhoto(found, auto.mainImage) : null
+        if (main) found = [main, ...found.filter((c) => c !== main)]
         setResults(found)
         setShown(PAGE)
       } catch (e) {

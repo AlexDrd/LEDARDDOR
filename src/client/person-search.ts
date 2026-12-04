@@ -16,7 +16,7 @@ export function matchPhoto(candidates: ImageCandidate[], mainImage: string): Ima
   return candidates.find((c) => norm(c.title) === wanted) ?? null
 }
 
-/** Adresse Commons d'un fichier (suit les redirections côté serveur), en 960 px. */
+/** Adresse frwiki (fichiers locaux ou Commons) d'un fichier (suit les redirections côté serveur), en 960 px. */
 export function mainImageUrl(mainImage: string): string {
-  return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(mainImage)}?width=960`
+  return `https://fr.wikipedia.org/wiki/Special:FilePath/${encodeURIComponent(mainImage)}?width=960`
 }

@@ -49,6 +49,16 @@ describe('parseWikiSearch', () => {
   })
 })
 
+describe('parseWikiSearch homonymie', () => {
+  it('ignore les pages d homonymie', () => {
+    const r = parseWikiSearch(wikiJson([
+      page('Martin', 1, 'Q1', { pageprops: { wikibase_item: 'Q1', disambiguation: '' } }),
+      page('Martin Fourcade', 2, 'Q2'),
+    ]))
+    expect(r.pages.map((p) => p.title)).toEqual(['Martin Fourcade'])
+  })
+})
+
 describe('mergeResults', () => {
   const p = (title: string) => ({ title, description: '', thumbUrl: null, image: null, qid: null, index: 1 })
   it('suggestion en premier, sans doublon, 8 max', () => {

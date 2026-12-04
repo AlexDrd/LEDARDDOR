@@ -30,6 +30,6 @@ describe('matchPhoto', () => {
 describe('mainImageUrl', () => {
   it('encode le nom de fichier', () => {
     expect(mainImageUrl('Zinédine Zidane (2006).jpg')).toBe(
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Zin%C3%A9dine%20Zidane%20(2006).jpg?width=960')
+      'https://fr.wikipedia.org/wiki/Special:FilePath/Zin%C3%A9dine%20Zidane%20(2006).jpg?width=960')
   })
 })

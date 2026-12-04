@@ -133,7 +133,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
         placeholder="Ex. Mimie Mathy"
       />
       {showPanel ? (
-        <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-2xl bg-slate-900 p-1 shadow-xl ring-1 ring-white/20">
+        <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-[50vh] overflow-y-auto rounded-2xl bg-slate-900 p-1 shadow-xl ring-1 ring-white/20">
           {loading ? <p className="px-3 py-2 text-sm">Recherche…</p> : null}
           {!loading && searched && items.length === 0 ? <p className="px-3 py-2 text-sm text-white/70">Aucune personne trouvée</p> : null}
           <ul id={listId} role="listbox" aria-label={`Personnes proposées pour ${label}`} className={items.length > 0 ? 'flex flex-col' : 'hidden'}>
@@ -162,7 +162,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
           </ul>
         </div>
       ) : null}
-      <p aria-live="polite" className="sr-only">{showPanel ? (loading ? 'Recherche…' : items.length > 0 ? `${items.length} personnes proposées` : searched ? 'Aucune personne trouvée' : '') : ''}</p>
+      <p aria-live="polite" className="sr-only">{showPanel ? (loading ? 'Recherche…' : items.length > 0 ? `${items.length} personne${items.length > 1 ? 's' : ''} proposée${items.length > 1 ? 's' : ''}` : searched ? 'Aucune personne trouvée' : '') : ''}</p>
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
     </div>
   )

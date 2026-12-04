@@ -23,7 +23,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   onPhoto: (path: string) => void
 }) {
   const [fullName, setFullName] = useState(join(person))
-  const [source, setSource] = useState<{ blob: Blob; key: number; name: string } | null>(null)
+  const [source, setSource] = useState<{ blob: Blob; key: number; name: string; auto: boolean } | null>(null)
   // Identifiant de la dernière sélection : les résultats d'une sélection périmée sont ignorés.
   const latest = useRef(0)
   // Compteur d'envois distinct de `latest` : `uploading` retombe toujours à false.
@@ -39,11 +39,11 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   const name = join(person)
   const showPhoto = photo !== '' && !changing
 
-  function pick(blob: Blob) {
+  function pick(blob: Blob, opts?: { auto?: boolean }) {
     setError(null)
     latest.current += 1
     // Le nom est figé au moment du choix : le fichier correspond à la personne de cet instant.
-    setSource({ blob, key: latest.current, name })
+    setSource({ blob, key: latest.current, name, auto: opts?.auto === true })
   }
 
   async function cropped(blob: Blob, id: number, fileOwner: string) {
@@ -68,15 +68,19 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   function typed(text: string) {
     setFullName(text)
     onPerson(splitFullName(text))
+    // Un cadrage ouvert automatiquement (pas encore validé) est abandonné ; un cadrage manuel reste.
+    if (source?.auto) setSource(null)
     // Retaper après un choix annule le flux photo automatique de la personne précédente.
     setAuto((prev) => (prev.q === '' ? prev : { q: '', key: prev.key + 1, mainImage: null }))
   }
 
   function chosen(c: PersonCandidate) {
     setFullName(c.title)
+    // Un cadrage automatique non validé est remplacé : le nouveau choix gagne.
+    if (source?.auto) setSource(null)
     onPerson({ first: c.firstName, last: c.lastName })
     // La photo principale ne s'ouvre que s'il n'y a pas encore de photo ; le jeton `key` relance la recherche.
-    setAuto((prev) => ({ q: c.title, key: prev.key + 1, mainImage: photo === '' && !source && !uploading && !linkBusy ? c.image : null }))
+    setAuto((prev) => ({ q: c.title, key: prev.key + 1, mainImage: photo === '' && (!source || source.auto) && !uploading && !linkBusy ? c.image : null }))
   }
 
   // Modifier Prénom ou Nom reconstruit le champ en « prénom nom ».
@@ -120,7 +124,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
       ) : null}
       {/* Toujours monté, masqué pendant le cadrage : la recherche (requête, résultats, pagination) survit à « Annuler ». */}
       <div className={source || uploading || showPhoto ? 'hidden' : 'flex flex-col gap-3'}>
-        <PhotoSearch initialQuery={name} autoQuery={auto} onPick={pick} disabled={linkBusy || uploading} onBusy={setSearchBusy} />
+        <PhotoSearch initialQuery={name} autoQuery={auto} onPick={pick} disabled={linkBusy || uploading || (source !== null && !source.auto)} onBusy={setSearchBusy} />
         <ImageSourcePicker label={`Photo de ${name || label}`} onPick={pick} busy={uploading || searchBusy} onBusy={setLinkBusy} />
         {changing ? <button type="button" className={btn} onClick={() => setChanging(false)}>Garder la photo actuelle</button> : null}
       </div>

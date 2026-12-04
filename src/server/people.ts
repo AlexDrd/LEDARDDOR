@@ -22,6 +22,8 @@ export type WikiPage = {
 const WIKI_FR = 'https://fr.wikipedia.org/w/api.php'
 const WIKIDATA = 'https://www.wikidata.org/w/api.php'
 const MAX_RESULTS = 8
+// Les noms Wikidata sont un bonus (repli sur le titre) : délai court.
+const NAMES_TIMEOUT = 3000
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -38,6 +40,8 @@ export function parseWikiSearch(json: unknown): { pages: WikiPage[]; suggestion:
     if (!isObj(p)) continue
     const title = str(p.title)
     if (!title) continue
+    // Les pages d'homonymie ne sont pas des personnes.
+    if (isObj(p.pageprops) && 'disambiguation' in p.pageprops) continue
     pages.push({
       title,
       description: str(p.description) ?? '',
@@ -125,7 +129,7 @@ async function wikidataNames(
   const out = new Map<string, { given: string | null; family: string | null }>()
   const qids = [...new Set(pages.map((p) => p.qid).filter((q): q is string => !!q))]
   if (!qids.length) return out
-  const claimsJson = await getJson(WIKIDATA, { action: 'wbgetentities', ids: qids.join('|'), props: 'claims' }, fetchFn)
+  const claimsJson = await getJson(WIKIDATA, { action: 'wbgetentities', ids: qids.join('|'), props: 'claims' }, fetchFn, NAMES_TIMEOUT)
   const entities = entitiesOf(claimsJson)
   const ids = new Map<string, { given: string | null; family: string | null }>()
   for (const q of qids) ids.set(q, pickNameIds(entities[q]))
@@ -137,6 +141,7 @@ async function wikidataNames(
         WIKIDATA,
         { action: 'wbgetentities', ids: nameIds.join('|'), props: 'labels', languages: 'fr|en' },
         fetchFn,
+        NAMES_TIMEOUT,
       )
       const ents = entitiesOf(labelsJson)
       for (const id of nameIds) labels.set(id, labelOf(ents[id]))
@@ -161,7 +166,7 @@ const wikiSearch = async (q: string, fetchFn: typeof fetch) =>
         gsrlimit: String(MAX_RESULTS),
         gsrinfo: 'suggestion',
         prop: 'pageimages|description|pageprops',
-        ppprop: 'wikibase_item',
+        ppprop: 'wikibase_item|disambiguation',
         piprop: 'thumbnail|name',
         pithumbsize: '200',
       },
