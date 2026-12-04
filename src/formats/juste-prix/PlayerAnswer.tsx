@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { PlayerAnswerProps } from '../types'
 import { Countdown, useRemaining } from '@/components/Countdown'
+import { useTick } from '@/client/useTick'
 import { parseGuess } from './definition'
-import { euro, lastGuesses, verdictArrow, verdictLabel } from './view-logic'
+import { cleanGuessInput, euro, lastGuesses, verdictArrow, verdictLabel } from './view-logic'
 
-export function PlayerAnswer({ round, myTeamId, teams, onAnswer }: PlayerAnswerProps) {
+export function PlayerAnswer({ code, round, myTeamId, teams, onAnswer }: PlayerAnswerProps) {
   const turn = round?.turn
   const left = useRemaining(turn?.deadline ?? null)
   const [text, setText] = useState('')
@@ -14,14 +15,23 @@ export function PlayerAnswer({ round, myTeamId, teams, onAnswer }: PlayerAnswerP
 
   const mine = !!turn && turn.teamId === myTeamId
   const expired = left === 0
-  // Plus la main : la confirmation en attente n'a plus de sens.
+  // Les phones de l'équipe qui a la main relancent aussi `tick` (indépendant de la télé et de la télécommande).
+  useTick(code, mine && round?.status === 'open' ? (turn?.deadline ?? null) : null)
+  // Nouveau tour (échéance changée) : plus de confirmation en attente ; si c'est mon tour, plus d'ancienne erreur.
+  const dl = turn?.deadline ?? null
+  const [seen, setSeen] = useState({ dl, mine })
+  if (seen.dl !== dl || seen.mine !== mine) {
+    setSeen({ dl, mine })
+    if (confirm !== null) setConfirm(null)
+    if (seen.dl !== dl && mine) setError(null)
+  }
   if (!mine && confirm !== null) setConfirm(null)
 
   const current = teams.find((t) => t.id === turn?.teamId)
   const recent = lastGuesses(turn?.history ?? [], 5)
 
   function propose() {
-    const value = parseGuess(text)
+    const value = parseGuess(cleanGuessInput(text))
     if (value === null) {
       setError('Prix invalide : entre un nombre entier.')
       return

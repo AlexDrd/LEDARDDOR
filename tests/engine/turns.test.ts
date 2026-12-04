@@ -32,13 +32,19 @@ describe('reducer tour par tour', () => {
     expect(s.round).toEqual({ key: 'aaaaaa', status: 'closed', turn: { n: 0, deadline: null } })
   })
   it('skipTurn passe au tour suivant', () => {
-    const s = reduceHost(playing(1000), { type: 'skipTurn' }, items, none, 5000)
+    const s = reduceHost(playing(1000), { type: 'skipTurn', deadline: 61000 }, items, none, 5000)
     expect(s.round?.turn).toEqual({ n: 1, deadline: 65000 })
     expect(s.step).toBe(1)
   })
+  it('skipTurn : échéance périmée : ne change rien', () => {
+    const s = playing(1000)
+    expect(reduceHost(s, { type: 'skipTurn', deadline: 999 }, items, none, 5000)).toBe(s)
+    const once = reduceHost(s, { type: 'skipTurn', deadline: 61000 }, items, none, 5000)
+    expect(reduceHost(once, { type: 'skipTurn', deadline: 61000 }, items, none, 5000)).toBe(once)
+  })
   it('skipTurn sans manche ouverte ne change rien', () => {
     const s = reduceHost({ phase: 'lobby', index: -1, step: 0, overlay: null, round: null }, { type: 'start' }, items, none, 1000)
-    expect(reduceHost(s, { type: 'skipTurn' }, items, none, 2000)).toBe(s)
+    expect(reduceHost(s, { type: 'skipTurn', deadline: 61000 }, items, none, 2000)).toBe(s)
   })
   it('clé fermée : manche fermée', () => {
     const s = reduceHost(playing(), { type: 'prev' }, items, none)
@@ -47,7 +53,7 @@ describe('reducer tour par tour', () => {
     expect(back.round?.turn?.deadline).toBeNull()
   })
   it('une fois la révélation atteinte, la manche reste fermée au retour (sans gagnant), n conservé', () => {
-    const s = reduceHost(playing(1000), { type: 'skipTurn' }, items, none, 5000)
+    const s = reduceHost(playing(1000), { type: 'skipTurn', deadline: 61000 }, items, none, 5000)
     const rev = reduceHost(s, { type: 'next' }, items, none, 9000)
     expect(rev.scored).toContain('aaaaaa')
     const back = reduceHost(rev, { type: 'prev' }, items, none, 9500)

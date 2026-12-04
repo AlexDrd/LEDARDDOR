@@ -10,7 +10,7 @@ const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('prev') }),
   z.object({ type: z.literal('toggleScores') }),
   z.object({ type: z.literal('end') }),
-  z.object({ type: z.literal('skipTurn') }),
+  z.object({ type: z.literal('skipTurn'), deadline: z.number().int() }),
   z.object({ type: z.literal('acceptAttempt'), attemptId: z.uuid() }),
   z.object({
     type: z.literal('adjustScore'),

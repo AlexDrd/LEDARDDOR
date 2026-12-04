@@ -2,7 +2,7 @@ import type { TeamView } from '@/engine/snapshot'
 import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
-import { euro, lastGuesses, verdictArrow, verdictLabel } from './view-logic'
+import { effectiveWinnerId, euro, lastGuesses, verdictArrow, verdictLabel } from './view-logic'
 
 interface Item { id: string; name: string; description?: string; image: string }
 
@@ -52,7 +52,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const prices = data.prices ?? []
   const byId = (id: string | null | undefined) => teams.find((t) => t.id === id)
   const turn = round?.turn
-  const winner = byId(round?.winner?.teamId)
+  const winner = byId(effectiveWinnerId(round))
   const history = turn?.history ?? []
   const cols = items.length === 1 ? 1 : items.length <= 4 && items.length !== 3 ? 2 : 3
   const grid = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${Math.ceil(items.length / cols) || 1}, minmax(0, 1fr))` }

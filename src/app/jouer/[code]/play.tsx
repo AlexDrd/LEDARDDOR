@@ -9,6 +9,7 @@ import { useGameChannel } from '@/client/useGameChannel'
 import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
 import { PLAYER_ANSWER } from '@/formats/player-ui'
+import { effectiveWinnerId } from '@/formats/juste-prix/view-logic'
 
 const storageKey = (code: string) => `ledarddor:player:${code}`
 
@@ -270,7 +271,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
   const cur = snapshot.current
   const round = cur?.kind === 'question' ? cur.round : null
   const TeamAnswer = (round?.team || round?.turn) && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
-  const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === round.winner?.teamId) : undefined
+  const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === effectiveWinnerId(round)) : undefined
 
   return (
     <main className={shell}>
@@ -296,6 +297,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             view={cur.view}
             round={round}
             myTeamAnswer={(snapshot as PlayerSnapshot).myTeamAnswer ?? null}
+            code={code}
             myTeamId={me.teamId}
             teams={snapshot.teams}
             onAnswer={(text) => sendTeamAnswer(code, token, text)}

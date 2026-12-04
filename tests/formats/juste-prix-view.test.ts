@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSkipTurn, euro, lastGuesses, nextTickDelay, TICK_RETRY_MS, verdictLabel } from '@/formats/juste-prix/view-logic'
+import { canSkipTurn, cleanGuessInput, effectiveWinnerId, euro, lastGuesses, nextTickDelay, TICK_RETRY_MS, verdictLabel } from '@/formats/juste-prix/view-logic'
 
 describe('verdictLabel', () => {
   it('libellés français', () => {
@@ -50,5 +50,26 @@ describe('canSkipTurn', () => {
     expect(canSkipTurn({ status: 'closed', turn: { teamId: null } })).toBe(false)
     expect(canSkipTurn({ status: 'open' })).toBe(false)
     expect(canSkipTurn(null)).toBe(false)
+  })
+})
+
+describe('effectiveWinnerId', () => {
+  const exact = { teamId: 'b', value: 5, verdict: 'exact' as const }
+  const plus = { teamId: 'a', value: 1, verdict: 'plus' as const }
+  it('gagnant serveur prioritaire', () => {
+    expect(effectiveWinnerId({ winner: { teamId: 'a' }, turn: { history: [exact] } })).toBe('a')
+  })
+  it('repli sur la dernière proposition exacte', () => {
+    expect(effectiveWinnerId({ winner: null, turn: { history: [plus, exact] } })).toBe('b')
+  })
+  it('aucun gagnant', () => {
+    expect(effectiveWinnerId({ winner: null, turn: { history: [plus] } })).toBeUndefined()
+    expect(effectiveWinnerId(null)).toBeUndefined()
+  })
+})
+
+describe('cleanGuessInput', () => {
+  it('retire € et espaces', () => {
+    expect(cleanGuessInput('1 234  €')).toBe('1234')
   })
 })

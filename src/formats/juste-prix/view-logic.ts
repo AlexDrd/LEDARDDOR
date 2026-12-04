@@ -38,3 +38,16 @@ export function nextTickDelay(deadline: number | null, serverNow: number, lastAt
 export function canSkipTurn(round: { status: 'open' | 'closed'; turn?: { teamId: string | null } } | null | undefined): boolean {
   return !!round && round.status === 'open' && !!round.turn
 }
+
+/** Gagnant : celui du serveur, sinon l'auteur d'une dernière proposition exacte (écart entre validation et claimWin). */
+export function effectiveWinnerId(round: { winner: { teamId: string } | null; turn?: { history: Guess[] } } | null | undefined): string | undefined {
+  if (!round) return undefined
+  if (round.winner) return round.winner.teamId
+  const last = round.turn?.history[round.turn.history.length - 1]
+  return last?.verdict === 'exact' ? last.teamId : undefined
+}
+
+/** Saisie : retire « € » et les espaces (y compris insécables) pour accepter « 1 234 € » collé. */
+export function cleanGuessInput(text: string): string {
+  return text.replace(/[€\s]/g, '')
+}

@@ -48,6 +48,7 @@ export interface ScreenViewProps {
   teams: TeamView[]
 }
 export interface PlayerAnswerProps {
+  code: string
   view: PublicItemView
   round: NonNullable<PublicSnapshot['current']>['round']
   myTeamAnswer: string | null

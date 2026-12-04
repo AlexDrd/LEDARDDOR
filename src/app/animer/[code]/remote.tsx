@@ -17,7 +17,8 @@ const bigBtn =
   'min-h-16 flex-1 rounded-2xl text-xl font-bold disabled:opacity-40 active:brightness-90'
 
 type Command =
-  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' | 'skipTurn' }
+  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
+  | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
@@ -33,6 +34,8 @@ export function Remote({ code }: { code: string }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Échéance déjà « passée » : le bouton reste bloqué tant que l'instantané ne montre pas une autre échéance.
+  const [skippedDeadline, setSkippedDeadline] = useState<number | null>(null)
 
   const fetchSnapshot = useCallback(async () => {
     try {
@@ -139,8 +142,13 @@ export function Remote({ code }: { code: string }) {
             </div>
             <button
               type="button"
-              disabled={busy === 'skipTurn'}
-              onClick={() => void run('skipTurn', { type: 'skipTurn' })}
+              disabled={busy === 'skipTurn' || round.turn.deadline === null || skippedDeadline === round.turn.deadline}
+              onClick={() => {
+                const dl = round.turn?.deadline
+                if (dl === null || dl === undefined) return
+                setSkippedDeadline(dl)
+                void run('skipTurn', { type: 'skipTurn', deadline: dl })
+              }}
               className="min-h-16 rounded-2xl bg-[#B8864B] text-xl font-bold text-[#1F2F3A] disabled:opacity-40 active:brightness-90"
             >
               Passer le tour

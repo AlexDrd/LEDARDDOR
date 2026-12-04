@@ -204,7 +204,9 @@ async function submitTurnGuess(
 /** Fait passer le tour si l'échéance est dépassée (horloge serveur) ; `false` si rien ne change. */
 export async function tickGame(d: Deps, code: string): Promise<boolean> {
   const g = await load(d, code)
-  if (!g.state.round?.turn) return false
+  const r = g.state.round
+  // Appel bon marché : rien à faire sans tour ouvert à l'échéance dépassée.
+  if (g.state.phase !== 'playing' || r?.status !== 'open' || !r.turn || r.turn.deadline === null || Date.now() <= r.turn.deadline) return false
   const metas = buildMetas(await d.store.getQuizItems(g.quizId))
   return commitIfChanged(d, code, async (cur) => {
     const seconds = metas[cur.state.index]?.turns?.seconds

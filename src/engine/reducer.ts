@@ -107,6 +107,8 @@ export function reduceHost(
     case 'skipTurn': {
       const item = items[s.index]
       if (s.phase !== 'playing' || !item?.turns || !s.round?.turn || s.round.status !== 'open' || s.round.key !== item.id) return s
+      // Échéance périmée (le tour a déjà changé) : ne rien faire, pour ne jamais sauter deux équipes.
+      if (s.round.turn.deadline !== a.deadline) return s
       return { ...s, round: { ...s.round, turn: { n: s.round.turn.n + 1, deadline: now + item.turns.seconds * 1000 } } }
     }
     case 'end':

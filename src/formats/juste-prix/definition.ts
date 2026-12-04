@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { FormatDef } from '../types'
-import { formatDisplayNumber } from '../comparaison/parse-number'
+import { euro } from './view-logic'
 
 export interface JustePrixItem { id: string; name: string; description?: string; image: string; price: number }
 export interface JustePrixContent { items: JustePrixItem[]; seconds: number; source?: string; note?: string }
@@ -62,9 +62,9 @@ export const justePrix: FormatDef<JustePrixContent> = {
     return view
   },
   hostView(c) {
-    const lines = c.items.map((i) => `${i.name} — ${formatDisplayNumber(i.price)} €`)
+    const lines = c.items.map((i) => `${i.name} — ${euro(i.price)}`)
     return {
-      answer: [...lines, `Total : ${formatDisplayNumber(totalPrice(c))} €`].join('\n'),
+      answer: [...lines, `Total : ${euro(totalPrice(c))}`].join('\n'),
       notes: [c.note, c.source]
         .filter((x): x is string => !!x && x.trim() !== '')
         .map((x) => x.trim())

@@ -29,4 +29,4 @@ export type HostAction =
   | { type: 'prev' }
   | { type: 'toggleScores' }
   | { type: 'end' }
-  | { type: 'skipTurn' }
+  | { type: 'skipTurn'; deadline: number }
