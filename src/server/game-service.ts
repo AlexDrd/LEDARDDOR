@@ -103,7 +103,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const rows = await d.store.getQuizItems(g.quizId)
   const snap = await buildPublic(d.store, g, rows)
   const row = g.state.phase === 'playing' ? rows[g.state.index] : undefined
-  const host = row?.question ? getFormat(row.question.format).hostView(row.question.content) : null
+  const host = row?.question ? getFormat(row.question.format).hostView(row.question.content, g.state.step) : null
   const rawAttempts = g.state.round ? await d.store.listAttempts(g.id, g.state.round.key, 50) : []
   const nicknames = new Map((await d.store.listPlayers(g.id)).map((p) => [p.id, p.nickname]))
   const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))

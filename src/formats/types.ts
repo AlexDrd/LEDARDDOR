@@ -26,7 +26,8 @@ export interface FormatDef<C> {
   speed?: SpeedConfig<C>
   team?: TeamConfig<C>
   publicView(content: C, step: number): Record<string, unknown>
-  hostView(content: C): HostItemView
+  /** `step` : étape courante (facultative), pour les formats qui n'en montrent qu'une partie à l'animateur. */
+  hostView(content: C, step?: number): HostItemView
   /** libellé court de la question pour les listes */
   summary(content: C): string
 }

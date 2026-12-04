@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HostAttempt, HostSnapshot } from '@/engine/snapshot'
-import { canAccept, controlsFor, headerLabel, newestFirst } from '@/app/animer/[code]/remote-logic'
+import { canAccept, controlsFor, headerLabel, newestFirst, voteProgress } from '@/app/animer/[code]/remote-logic'
 
 function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
   return {
@@ -65,5 +65,24 @@ describe('canAccept', () => {
   it('jamais pendant une manche équipe (votes)', () => {
     const team = snap({ current: { ...snap().current!, round: { status: 'open', winner: null, team: { deadline: 1, answered: [], results: null } } } })
     expect(canAccept(att('a', 'x'), team)).toBe(false)
+  })
+})
+
+describe('voteProgress', () => {
+  const teams = ['t1', 't2', 't3'].map((id) => ({ id, name: id, color: '#000', score: 0, players: 1, nicknames: [] }))
+  const team = (answered: string[], results: null | [] = null) => ({ deadline: 1, answered, results })
+  const withTeam = (t: ReturnType<typeof team> | undefined) =>
+    snap({ teams, current: { itemId: 'i', kind: 'question', label: null, step: 1, steps: 3, view: null, round: { status: 'open', winner: null, team: t } } })
+  it('vote d’équipe en cours : x/n équipes ont voté', () => {
+    expect(voteProgress(withTeam(team([])))).toBe('0/3 équipes ont voté')
+    expect(voteProgress(withTeam(team(['t1', 't3'])))).toBe('2/3 équipes ont voté')
+  })
+  it('ignore les équipes inconnues', () => {
+    expect(voteProgress(withTeam(team(['t1', 'zz'])))).toBe('1/3 équipes ont voté')
+  })
+  it('rien hors vote ou après la révélation', () => {
+    expect(voteProgress(snap())).toBeNull()
+    expect(voteProgress(withTeam(undefined))).toBeNull()
+    expect(voteProgress(withTeam(team(['t1'], [])))).toBeNull()
   })
 })

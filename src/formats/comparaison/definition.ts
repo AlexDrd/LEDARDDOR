@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { FormatDef } from '../types'
+import { formatDisplayNumber } from './parse-number'
 
 export interface ComparaisonItem { name: string; image: string; value: number; source: string }
 export interface ComparaisonContent {
@@ -35,7 +36,11 @@ export function pairWinner(c: ComparaisonContent, i: number): 'A' | 'B' | 'both'
   return aWins ? 'A' : 'B'
 }
 
-const fmt = (it: ComparaisonItem, unit: string) => `${it.name} ${it.value}${unit ? ` ${unit}` : ''}`
+const fmt = (it: ComparaisonItem, unit: string) => `${it.name} ${formatDisplayNumber(it.value)}${unit ? ` ${unit}` : ''}`
+
+/** Paire affichée à l'étape `step` (0 = consigne : la première paire). */
+const pairAt = (c: ComparaisonContent, step = 0) =>
+  Math.min(step <= 0 ? 0 : Math.floor((step - 1) / 2), c.pairs.length - 1)
 
 export const comparaison: FormatDef<ComparaisonContent> = {
   id: 'comparaison',
@@ -54,7 +59,7 @@ export const comparaison: FormatDef<ComparaisonContent> = {
   // Allow-list explicite par étape : ne jamais étaler `content` (ni source, ni note, ni valeurs avant la révélation).
   publicView(c, step) {
     if (step <= 0) return { prompt: c.prompt }
-    const i = Math.min(Math.floor((step - 1) / 2), c.pairs.length - 1)
+    const i = pairAt(c, step)
     const { a, b } = c.pairs[i]
     const view: Record<string, unknown> = {
       prompt: c.prompt, pairIndex: i, pairCount: c.pairs.length,
@@ -68,16 +73,18 @@ export const comparaison: FormatDef<ComparaisonContent> = {
     }
     return view
   },
-  hostView: (c) => ({
-    answer: c.pairs
-      .map((p, i) => {
-        const w = pairWinner(c, i)
-        return `${i + 1}. ${w === 'both' ? 'A ou B' : w} — ${fmt(p.a, c.unit)} / ${fmt(p.b, c.unit)}`
-      })
-      .join('\n'),
-    notes: [c.note, ...c.pairs.flatMap((p) => [p.a.source, p.b.source])]
-      .filter((x): x is string => !!x && x.trim() !== '')
-      .join('\n'),
-  }),
+  // Télécommande : seulement la paire en cours (réponse avec les valeurs), puis la note et ses deux sources.
+  hostView(c, step) {
+    const i = pairAt(c, step)
+    const p = c.pairs[i]
+    const w = pairWinner(c, i)
+    return {
+      answer: `Paire ${i + 1}/${c.pairs.length} : ${w === 'both' ? 'Égalité' : w} — ${fmt(p.a, c.unit)} / ${fmt(p.b, c.unit)}`,
+      notes: [c.note, p.a.source, p.b.source]
+        .filter((x): x is string => !!x && x.trim() !== '')
+        .map((x) => x.trim())
+        .join('\n'),
+    }
+  },
   summary: (c) => `${c.prompt} (${c.pairs.length} paire${c.pairs.length > 1 ? 's' : ''})`,
 }

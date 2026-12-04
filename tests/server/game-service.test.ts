@@ -312,6 +312,21 @@ describe('réponses par équipe (comparaison)', () => {
     expect(await attemptsOf(`${cmpIds.q}#0`)).toHaveLength(2)
   })
 
+  it('télécommande : réponse et sources de la paire en cours uniquement', async () => {
+    let h = (await getHostSnapshot(c.d, c.code)).host!
+    expect(h.answer).toBe('Paire 1/2 : A — x 10 m / y 5 m')
+    await act({ type: 'next' }); await act({ type: 'next' }) // paire 1 ouverte (étape 3)
+    h = (await getHostSnapshot(c.d, c.code)).host!
+    expect(h.answer).toBe('Paire 2/2 : B — z 1 m / w 2 m')
+    expect(h.notes).toBe('https://example.com/x\nhttps://example.com/x')
+  })
+
+  it('instantané public : heure du serveur', async () => {
+    expect((await getPublicSnapshot(c.d, c.code)).serverNow).toBe(T0)
+    expect((await getPlayerSnapshot(c.d, c.code, c.a1)).serverNow).toBe(T0)
+    expect((await getHostSnapshot(c.d, c.code)).serverNow).toBe(T0)
+  })
+
   it('too_late après la deadline', async () => {
     vi.setSystemTime(T0 + 30_000 + 1)
     expect(await submitAnswer(c.d, c.code, c.b1, 'A')).toBe('too_late')

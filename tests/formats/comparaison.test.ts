@@ -58,11 +58,34 @@ describe('format Comparaison', () => {
     expect(v.winner).toBe('A')
     expect(JSON.stringify(v)).not.toContain('example.org')
   })
-  it('hostView et summary', () => {
-    const h = comparaison.hostView(c)
-    expect(h.answer.split('\n')[0]).toBe('1. A — Tour Eiffel 330 m / Big Ben 96 m')
-    expect(h.notes).toContain('secret')
-    expect(h.notes).toContain('https://example.org/x')
+  it('hostView par étape : paire en cours seulement, puis ses sources', () => {
+    const h0 = comparaison.hostView(c, 0)
+    expect(h0.answer).toBe('Paire 1/2 : A — Tour Eiffel 330 m / Big Ben 96 m')
+    expect(comparaison.hostView(c).answer).toBe(h0.answer)
+    expect(comparaison.hostView(c, 1).answer).toBe(h0.answer)
+    expect(comparaison.hostView(c, 2).answer).toBe(h0.answer)
+    expect(comparaison.hostView(c, 3).answer).toBe('Paire 2/2 : Égalité — X 5 m / Y 5 m')
+    expect(comparaison.hostView(c, 4).answer).toBe('Paire 2/2 : Égalité — X 5 m / Y 5 m')
+    expect(comparaison.hostView(c, 99).answer).toBe('Paire 2/2 : Égalité — X 5 m / Y 5 m')
+    expect(h0.answer).not.toContain('\n')
+  })
+  it('hostView : note puis les deux sources de la paire en cours', () => {
+    const src = (n: string) => `https://example.org/${n}`
+    const d: ComparaisonContent = {
+      ...c, direction: 'min', unit: '',
+      pairs: [
+        { a: { ...item('P', 1411750000), source: src('p') }, b: { ...item('Q', 1234.5), source: src('q') } },
+        { a: { ...item('R', 1), source: src('r') }, b: { ...item('S', 2), source: src('s') } },
+      ],
+    }
+    const h = comparaison.hostView(d, 2)
+    // fr-FR : espace fine insécable U+202F (U+00A0 selon la version d'ICU) entre les milliers.
+    expect(h.answer).toMatch(/^Paire 1\/2 : B — P 1[  ]411[  ]750[  ]000 \/ Q 1[  ]234,5$/)
+    expect(h.notes).toBe(`secret\n${src('p')}\n${src('q')}`)
+    expect(comparaison.hostView({ ...d, note: '  ' }, 3).notes).toBe(`${src('r')}\n${src('s')}`)
+    expect(comparaison.hostView({ ...d, note: undefined }, 3).notes).toBe(`${src('r')}\n${src('s')}`)
+  })
+  it('summary', () => {
     expect(comparaison.summary(c)).toBe('Lequel est le plus grand ? (2 paires)')
   })
   it('enregistré ; buildMetas', () => {
