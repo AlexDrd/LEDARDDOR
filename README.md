@@ -2,6 +2,8 @@
 
 Quiz de soirée en ligne (Next.js + Supabase).
 
+Formats disponibles : Swap Face, Drapeaux.
+
 ## Prérequis
 
 - Node.js 20 ou plus récent (testé avec Node 24) et npm

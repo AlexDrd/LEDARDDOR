@@ -5,7 +5,8 @@ import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { getQuestion, getTheme } from '@/server/atelier'
 import { AtelierShell } from '@/components/AtelierShell'
-import { EditorForm } from '@/formats/swap-face/EditorForm'
+import { isFormatId } from '@/formats/registry'
+import { FormatEditor } from '@/formats/ui'
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
   await connection()
@@ -13,11 +14,11 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const db = getSupabaseAdmin()
   const q = await getQuestion(db, id)
-  if (!q) notFound()
+  if (!q || !isFormatId(q.format)) notFound()
   const theme = await getTheme(db, q.themeId)
   return (
     <AtelierShell title="Modifier la question" back={{ href: `/atelier/themes/${q.themeId}`, label: theme?.name ?? 'Thème' }}>
-      <EditorForm themeId={q.themeId} questionId={q.id} initial={q.content} initialPoints={q.points} />
+      <FormatEditor format={q.format} themeId={q.themeId} questionId={q.id} initial={q.content} initialPoints={q.points} />
     </AtelierShell>
   )
 }

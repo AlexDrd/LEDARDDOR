@@ -7,7 +7,7 @@ export const IdInput = z.uuid()
 export const SaveQuestionInput = z.object({
   id: IdInput.optional(),
   themeId: IdInput,
-  format: z.literal('swap-face'),
+  format: z.enum(['swap-face', 'drapeaux']),
   content: z.unknown(),
   points: z.number().int().min(0).max(1000),
 })

@@ -1,13 +1,34 @@
 import type { FormatDef, FormatId } from './types'
 import { swapFace } from './swap-face/definition'
+import { drapeaux } from './drapeaux/definition'
 
 // Cast : FormatDef<C> est invariant en C ; le type reste sûr à la définition.
-export const FORMATS: FormatDef<unknown>[] = [swapFace as unknown as FormatDef<unknown>]
+export const FORMATS: FormatDef<unknown>[] = [
+  swapFace as unknown as FormatDef<unknown>,
+  drapeaux as unknown as FormatDef<unknown>,
+]
+
+export const FORMAT_IDS: readonly FormatId[] = FORMATS.map((f) => f.id)
+
+export function isFormatId(v: unknown): v is FormatId {
+  return typeof v === 'string' && (FORMAT_IDS as readonly string[]).includes(v)
+}
 
 export function getFormat(id: FormatId): FormatDef<unknown> {
   const f = FORMATS.find((x) => x.id === id)
   if (!f) throw new Error(`Format inconnu : ${id}`)
   return f
+}
+
+/** Libellé court d'une question pour les listes (« Format : résumé ») ; « Question » si illisible. */
+export function questionLabel(q: { format: string; content: unknown }): string {
+  if (!isFormatId(q.format)) return 'Question'
+  try {
+    const f = getFormat(q.format)
+    return `${f.label} : ${f.summary(q.content)}`
+  } catch {
+    return 'Question'
+  }
 }
 
 export type ContentValidation = { ok: true } | { ok: false; errors: string[] }

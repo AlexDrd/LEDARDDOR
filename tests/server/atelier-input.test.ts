@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FORMAT_IDS } from '@/formats/registry'
 import { IdInput, InputError, NameInput, QuizItemsInput, SaveQuestionInput, parseInput } from '@/server/atelier-input'
 
 const id = '11111111-1111-4111-8111-111111111111'
@@ -15,4 +16,8 @@ describe('atelier-input', () => {
   it('refuse des points négatifs ou non entiers', () => {
     for (const points of [-1, 1.5]) expect(() => parseInput(SaveQuestionInput, { themeId: id, format: 'swap-face', content: {}, points }, 'q')).toThrow(InputError)
   })
+  it('accepte le format drapeaux', () =>
+    expect(parseInput(SaveQuestionInput, { themeId: id, format: 'drapeaux', content: {}, points: 1 }, 'q').format).toBe('drapeaux'))
+  it("l'énumération des formats correspond à FORMAT_IDS", () =>
+    expect([...SaveQuestionInput.shape.format.options]).toEqual([...FORMAT_IDS]))
 })

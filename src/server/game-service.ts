@@ -138,7 +138,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   const q = rows[s.index]?.question
   const speed = q ? getFormat(q.format).speed : undefined
   if (!q || !speed || rows[s.index].id !== s.round.key) return 'closed'
-  const accepted = matchesAnswer(text, speed.acceptedAnswers(q.content))
+  const accepted = !speed.rejects?.(q.content, text) && matchesAnswer(text, speed.acceptedAnswers(q.content))
   const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: s.round.key, playerId: p.id, teamId: p.teamId, text, accepted })
   if (!accepted) {
     await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)

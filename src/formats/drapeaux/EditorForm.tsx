@@ -1,0 +1,198 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
+import { saveQuestion } from '@/app/atelier/actions'
+import { fetchViaServer, uploadImage, userMessage } from '@/client/image-tools'
+import { mediaUrl } from '@/client/media'
+import { btn, field } from '@/components/AtelierShell'
+import { COUNTRIES, findCountry, flagSourceUrl, suggestCountries } from '@/lib/countries'
+import { ImageSourcePicker } from '../swap-face/ImageSourcePicker'
+import { validateQuestionContent } from '../registry'
+import type { EditorProps } from '../types'
+import {
+  contentAliases, initialCountryState, officialCountry, resolveCountry, type CountryInputState,
+} from './country-input'
+import type { DrapeauxContent } from './definition'
+import { Preview } from './Preview'
+
+const FIELD_LABELS: [string, string][] = [
+  ['country', 'Pays'], ['flagImage', 'Drapeau'], ['aliases', 'Variantes acceptées'],
+]
+/** Messages zod (chemin : message) -> phrases françaises, dédoublonnées. */
+const frenchErrors = (errs: string[]) => [...new Set(errs.map((e) => {
+  const label = FIELD_LABELS.find(([k]) => e.startsWith(k))?.[1]
+  return label ? `${label} : à renseigner.` : 'Contenu invalide.'
+}))]
+
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<DrapeauxContent>) {
+  const router = useRouter()
+  const [query, setQuery] = useState(initial?.country ?? '')
+  const [cs, setCs] = useState(() => initialCountryState(initial))
+  const [anecdote, setAnecdote] = useState(initial?.anecdote ?? '')
+  const [note, setNote] = useState(initial?.note ?? '')
+  const [pointsText, setPointsText] = useState(String(initialPoints))
+  const [errors, setErrors] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState<{ message: string; retry: string | null } | null>(null)
+  const [pickerBusy, setPickerBusy] = useState(false)
+  // Copie synchrone de `cs` : lue par les minuteries et les imports asynchrones (jamais d'état périmé).
+  const csRef = useRef(cs)
+  // Jeton anti-périmé partagé par l'import automatique et la zone d'image : le dernier lancé gagne.
+  const importToken = useRef(0)
+  const pendingKind = useRef<'auto' | 'pick' | null>(null)
+  const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(pause.current), [])
+
+  const recognized = findCountry(query)
+  const country = officialCountry(query)
+  const content: DrapeauxContent = {
+    countryCode: cs.countryCode, country, aliases: contentAliases(cs.aliasText, country), flagImage: cs.flagImage,
+    ...(anecdote.trim() ? { anecdote: anecdote.trim() } : {}),
+    ...(note.trim() ? { note: note.trim() } : {}),
+  }
+
+  function update(next: CountryInputState) {
+    csRef.current = next
+    setCs(next)
+  }
+
+  function runFlagTask(kind: 'auto' | 'pick', task: () => Promise<string>, failure: string, retry: string | null) {
+    const token = ++importToken.current
+    pendingKind.current = kind
+    setImporting(true)
+    setImportError(null)
+    void (async () => {
+      try {
+        const path = await task()
+        if (token !== importToken.current) return
+        update({ ...csRef.current, flagImage: path, flagAuto: kind === 'auto' })
+      } catch (e) {
+        if (token !== importToken.current) return
+        setImportError({ message: userMessage(e, failure), retry })
+      } finally {
+        if (token === importToken.current) {
+          pendingKind.current = null
+          setImporting(false)
+        }
+      }
+    })()
+  }
+
+  function importFlag(code: string) {
+    runFlagTask('auto', async () => uploadImage(await fetchViaServer(flagSourceUrl(code)), `${code}.png`), 'Import du drapeau impossible.', code)
+  }
+
+  /** Reconnaissance du pays : après une pause de frappe, ou à la validation (`commit` : nom officiel). */
+  function applyCountry(text: string, commit: boolean) {
+    clearTimeout(pause.current)
+    const r = resolveCountry(csRef.current, text, { commit })
+    if (r.state !== csRef.current) update(r.state)
+    if (r.text !== text) setQuery(r.text)
+    if (r.cancelImport) {
+      // Un drapeau personnalisé en cours d'envoi n'est pas abandonné.
+      if (pendingKind.current === 'auto') {
+        importToken.current++
+        pendingKind.current = null
+        setImporting(false)
+      }
+      setImportError((e) => (e?.retry ? null : e))
+    }
+    if (r.importCode) importFlag(r.importCode)
+  }
+
+  function onCountryChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const value = e.target.value
+    setQuery(value)
+    clearTimeout(pause.current)
+    // Choix dans la liste (pas une frappe) : appliqué tout de suite.
+    const inputType = (e.nativeEvent as InputEvent).inputType
+    const picked = (!inputType || inputType === 'insertReplacementText') && COUNTRIES.some((c) => c.name === value)
+    if (picked) return applyCountry(value, true)
+    pause.current = setTimeout(() => applyCountry(value, false), 500)
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const points = Number(pointsText.trim())
+    if (pointsText.trim() === '' || !Number.isInteger(points) || points < 0) return setErrors(['Points : entier positif ou nul attendu.'])
+    // Reconnaissance pas encore appliquée (pause en cours) : l'appliquer d'abord.
+    if (resolveCountry(csRef.current, query, { commit: true }).state !== csRef.current) return applyCountry(query, true)
+    const v = validateQuestionContent('drapeaux', content)
+    if (!v.ok) return setErrors(frenchErrors(v.errors))
+    setBusy(true)
+    setErrors([])
+    try {
+      await saveQuestion({ id: questionId, themeId, format: 'drapeaux', content, points })
+      router.push(`/atelier/themes/${themeId}`)
+    } catch {
+      setErrors(['Enregistrement impossible, réessayez.'])
+      setBusy(false)
+    }
+  }
+
+  const h2 = 'text-xl font-bold'
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-8">
+      <section className="flex flex-col gap-4">
+        <h2 className={h2}>1. Le pays</h2>
+        <label className="flex flex-col gap-1">Pays
+          <input list="drapeaux-pays" value={query} onChange={onCountryChange} className={field} autoComplete="off"
+            onBlur={(e) => applyCountry(e.currentTarget.value, true)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              applyCountry(e.currentTarget.value, true)
+            }} />
+          <datalist id="drapeaux-pays">
+            {suggestCountries(query).map((c) => <option key={c.code} value={c.name} />)}
+          </datalist>
+        </label>
+        <p aria-live="polite" className="-mt-3 min-h-6 text-sm text-white/70">{recognized ? `Reconnu : ${recognized.name}` : ''}</p>
+        <label className="flex flex-col gap-1">Variantes acceptées
+          <textarea value={cs.aliasText} onChange={(e) => update({ ...csRef.current, aliasText: e.target.value })} className={field} rows={3} placeholder="Une par ligne" />
+        </label>
+      </section>
+      <section className="flex flex-col gap-4">
+        <h2 className={h2}>2. Le drapeau</h2>
+        {importing ? <p role="status">Import du drapeau…</p> : null}
+        {importError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl bg-red-500/20 p-4 text-red-200">
+            <p>{importError.message}</p>
+            {importError.retry ? (
+              <button type="button" className={btn} onClick={() => importFlag(importError.retry!)}>Réessayer</button>
+            ) : null}
+          </div>
+        ) : null}
+        {cs.flagImage ? (
+          <div className="w-fit rounded-2xl bg-white p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={mediaUrl(cs.flagImage)} alt="Drapeau" className="h-32 w-auto object-contain" />
+          </div>
+        ) : null}
+        <ImageSourcePicker label="Ou colle ton propre drapeau" busy={importing || pickerBusy} onBusy={setPickerBusy}
+          onPick={(blob) => runFlagTask('pick', () => uploadImage(blob, 'drapeau.png'), 'Envoi impossible.', null)} />
+      </section>
+      <section className="flex flex-col gap-4">
+        <h2 className={h2}>3. Vérifier et enregistrer</h2>
+        <label className="flex flex-col gap-1">Anecdote (affichée à la fin)
+          <textarea value={anecdote} onChange={(e) => setAnecdote(e.target.value)} className={field} rows={2} />
+        </label>
+        <label className="flex flex-col gap-1">Note pour l&apos;animateur
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
+        </label>
+        <label className="flex flex-col gap-1">Points
+          <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
+        </label>
+        <Preview content={content} />
+        {errors.length > 0 ? (
+          <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">
+            {errors.map((m) => <li key={m}>{m}</li>)}
+          </ul>
+        ) : null}
+        <button type="submit" disabled={busy || importing} className={btn}>Enregistrer la question</button>
+      </section>
+    </form>
+  )
+}

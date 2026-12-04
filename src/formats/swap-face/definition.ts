@@ -48,4 +48,5 @@ export const swapFace: FormatDef<SwapFaceContent> = {
     return view
   },
   hostView: (c) => ({ answer: c.swappedNames.join(' / '), notes: c.note }),
+  summary: (c) => c.swappedNames.join(' / '),
 }

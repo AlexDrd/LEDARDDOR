@@ -6,6 +6,7 @@ import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { getTheme, listQuestions } from '@/server/atelier'
 import { AtelierShell, btn } from '@/components/AtelierShell'
+import { FORMATS, questionLabel } from '@/formats/registry'
 import { DeleteQuestionButton } from '@/components/DeleteQuestionButton'
 
 async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
@@ -22,16 +23,20 @@ async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
         {questions.map((q) => (
           <li key={q.id} className="flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-3">
             <Link href={`/atelier/questions/${q.id}`} className="flex-1">
-              {q.content?.swappedNames?.join(' / ') ?? 'Question'} <span className="text-white/60">({q.points} pt)</span>
+              {questionLabel(q)} <span className="text-white/60">({q.points} pt)</span>
             </Link>
             <DeleteQuestionButton id={q.id} />
           </li>
         ))}
         {questions.length === 0 ? <li className="text-white/70">Aucune question dans ce thème.</li> : null}
       </ul>
-      <Link href={`/atelier/questions/new?theme=${id}`} className={`${btn} inline-flex items-center self-start`}>
-        Nouvelle question Swap Face
-      </Link>
+      <div className="flex flex-wrap gap-3">
+        {FORMATS.map((f) => (
+          <Link key={f.id} href={`/atelier/questions/new?theme=${id}&format=${f.id}`} className={`${btn} inline-flex items-center`}>
+            Nouvelle question {f.label}
+          </Link>
+        ))}
+      </div>
     </AtelierShell>
   )
 }
