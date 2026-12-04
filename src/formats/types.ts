@@ -36,6 +36,13 @@ export interface ScreenViewProps {
   round: NonNullable<PublicSnapshot['current']>['round']
   teams: TeamView[]
 }
+export interface PlayerAnswerProps {
+  view: PublicItemView
+  round: NonNullable<PublicSnapshot['current']>['round']
+  myTeamAnswer: string | null
+  /** Rejette avec un message français lisible si la réponse n'est pas enregistrée. */
+  onAnswer: (text: string) => Promise<void>
+}
 export interface EditorProps<C = unknown> {
   themeId: string
   questionId?: string

@@ -8,6 +8,7 @@ import { gameTopic } from '@/lib/topics'
 import { useGameChannel } from '@/client/useGameChannel'
 import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
+import { PLAYER_ANSWER } from '@/formats/player-ui'
 
 const storageKey = (code: string) => `ledarddor:player:${code}`
 
@@ -24,6 +25,26 @@ async function fetchMe(code: string, token: string): Promise<PlayerSnapshot> {
 }
 
 const shell = 'flex min-h-dvh flex-col items-center gap-6 bg-[#1F2F3A] p-5 text-white'
+
+const TEAM_ANSWER_ERRORS: Record<string, string> = { too_late: 'Temps écoulé !', closed: 'Temps écoulé !' }
+
+/** Envoie la réponse d'équipe ; rejette avec un message français si elle n'est pas enregistrée ('recorded' = succès). */
+async function sendTeamAnswer(code: string, token: string, text: string): Promise<void> {
+  let result: string
+  try {
+    const res = await fetch(`/api/games/${code}/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, text }),
+    })
+    if (!res.ok) throw new Error('answer')
+    result = ((await res.json()) as { result: string }).result
+  } catch {
+    throw new Error('Envoi impossible, réessaie.')
+  }
+  const message = TEAM_ANSWER_ERRORS[result]
+  if (message) throw new Error(message)
+}
 
 function Title() {
   return <h1 className="text-2xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
@@ -244,6 +265,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
   const team = snapshot.teams.find((t) => t.id === me.teamId)
   const cur = snapshot.current
   const round = cur?.kind === 'question' ? cur.round : null
+  const TeamAnswer = round?.team && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
   const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === round.winner?.teamId) : undefined
 
   return (
@@ -262,6 +284,16 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             onDone={() => setChanging(false)}
           />
           <button type="button" onClick={() => setChanging(false)} className="py-3 text-white/70 underline">Annuler</button>
+        </div>
+      ) : TeamAnswer && cur?.view && round && round.status === 'open' ? (
+        <div className="w-full max-w-sm">
+          <TeamAnswer
+            key={cur.itemId + ':' + cur.step}
+            view={cur.view}
+            round={round}
+            myTeamAnswer={'myTeamAnswer' in snapshot ? (snapshot as PlayerSnapshot).myTeamAnswer : null}
+            onAnswer={(text) => sendTeamAnswer(code, token, text)}
+          />
         </div>
       ) : round?.status === 'open' ? (
         <div className="w-full max-w-sm">
