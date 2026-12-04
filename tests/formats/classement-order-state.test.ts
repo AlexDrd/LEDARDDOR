@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayedOrder, moveItem, orderSettled, type PendingOrder } from '@/formats/classement/order-state'
+import { displayedOrder, moveItem, nextSend, orderSettled, type PendingOrder } from '@/formats/classement/order-state'
 
 const ids = ['a', 'b', 'c', 'd']
 
@@ -9,6 +9,10 @@ describe('moveItem', () => {
   it('ne bouge pas aux bornes', () => {
     expect(moveItem(ids, 0, -1)).toEqual(ids)
     expect(moveItem(ids, 3, 1)).toEqual(ids)
+  })
+  it('indice hors bornes : ordre inchangé', () => {
+    expect(moveItem(ids, -1, 1)).toEqual(ids)
+    expect(moveItem(ids, 9, -1)).toEqual(ids)
   })
   it('ne modifie pas l’entrée', () => {
     moveItem(ids, 0, 1)
@@ -36,4 +40,12 @@ describe('orderSettled', () => {
   it('envoi résolu et instantané qui confirme : vrai', () => expect(orderSettled(p(), 'b,a,c,d')).toBe(true))
   it('envoi résolu et un coéquipier a changé l’ordre : vrai', () => expect(orderSettled(p(), 'd,c,b,a')).toBe(true))
   it('base nulle (première réponse), toujours sans réponse : faux', () => expect(orderSettled(p({ base: null }), null)).toBe(false))
+})
+
+describe('nextSend (un seul envoi en vol)', () => {
+  it('rien pendant un envoi en vol', () => expect(nextSend(true, 'b,a', 'a,b')).toBeNull())
+  it('rien sans ordre en attente', () => expect(nextSend(false, null, 'a,b')).toBeNull())
+  it('rien si l’ordre en attente est celui qui vient d’être envoyé', () => expect(nextSend(false, 'a,b', 'a,b')).toBeNull())
+  it('envoie l’ordre en attente différent', () => expect(nextSend(false, 'b,a', 'a,b')).toBe('b,a'))
+  it('premier envoi', () => expect(nextSend(false, 'b,a', null)).toBe('b,a'))
 })

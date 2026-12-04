@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { PlayerAnswerProps } from '../types'
 import { Countdown, useRemaining } from '@/components/Countdown'
 import { mediaUrl } from '@/client/media'
-import { displayedOrder, moveItem, orderSettled, type PendingOrder } from './order-state'
+import { displayedOrder, moveItem, nextSend, orderSettled, type PendingOrder } from './order-state'
 
 const GOLD = '#B8864B'
 /** Envoi après ce délai sans nouveau déplacement. */
 const DEBOUNCE_MS = 400
 /** Délai de secours : sans nouvel instantané, l'état « envoi en cours » retombe quand même. */
 const PENDING_FALLBACK_MS = 2000
+/** En fin de manche (secondes restantes <= ce seuil), on envoie sans attendre. */
+const BUZZER_SECONDS = 2
 
 interface Item { id: string; name: string; image: string }
 type Pending = PendingOrder & { id: number }
@@ -36,9 +38,18 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
   const seq = useRef(0)
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fallback = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (debounce.current) clearTimeout(debounce.current)
-    if (fallback.current) clearTimeout(fallback.current)
+  // File d'envoi : un seul envoi en vol, le plus récent ordre est gardé en attente.
+  const inFlight = useRef(false)
+  const queued = useRef<string | null>(null)
+  const lastSent = useRef<string | null>(null)
+  const unmounted = useRef(false)
+  useEffect(() => {
+    unmounted.current = false
+    return () => {
+      unmounted.current = true
+      if (debounce.current) clearTimeout(debounce.current)
+      if (fallback.current) clearTimeout(fallback.current)
+    }
   }, [])
 
   // Ajustements pendant le rendu (pas d'effet).
@@ -47,11 +58,18 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
 
   const order = displayedOrder(ids, myTeamAnswer, local)
 
-  async function send(next: string[]) {
+  async function pump() {
+    const text = nextSend(inFlight.current, queued.current, lastSent.current)
+    if (text === null || unmounted.current) {
+      if (!inFlight.current && debounce.current === null) setDirty(false)
+      return
+    }
     const id = ++seq.current
-    const text = next.join(',')
+    queued.current = null
+    inFlight.current = true
+    lastSent.current = text
     if (fallback.current) clearTimeout(fallback.current)
-    setDirty(false)
+    setDirty(debounce.current !== null)
     setError(null)
     setPending({ id, text, resolved: false, base: null })
     try {
@@ -59,9 +77,19 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
       setPending((p) => (p?.id === id ? { ...p, resolved: true, base: latestAnswer.current } : p))
       fallback.current = setTimeout(() => setPending((p) => (p?.id === id ? null : p)), PENDING_FALLBACK_MS)
     } catch (e) {
+      lastSent.current = null
       setPending((p) => (p?.id === id ? null : p))
       setError(e instanceof Error && e.message ? e.message : 'Envoi impossible, réessaie.')
+    } finally {
+      inFlight.current = false
     }
+    void pump()
+  }
+
+  function enqueue(text: string) {
+    debounce.current = null
+    queued.current = text
+    void pump()
   }
 
   function move(index: number, delta: -1 | 1) {
@@ -69,7 +97,9 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
     setLocal(next)
     setDirty(true)
     if (debounce.current) clearTimeout(debounce.current)
-    debounce.current = setTimeout(() => void send(next), DEBOUNCE_MS)
+    // Dernier instant : pas de délai, pour ne pas perdre le déplacement.
+    if (left !== null && left <= BUZZER_SECONDS) enqueue(next.join(','))
+    else debounce.current = setTimeout(() => enqueue(next.join(',')), DEBOUNCE_MS)
   }
 
   const btn = 'h-14 w-14 shrink-0 rounded-xl bg-[#2a3d4a] text-2xl font-bold text-white disabled:opacity-30'

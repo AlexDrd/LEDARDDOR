@@ -33,3 +33,12 @@ export function displayedOrder(ids: string[], myTeamAnswer: string | null, local
 export function orderSettled(p: PendingOrder, myTeamAnswer: string | null): boolean {
   return p.resolved && (myTeamAnswer === p.text || myTeamAnswer !== p.base)
 }
+
+/**
+ * Prochain envoi : un seul envoi à la fois. Rien tant qu'un envoi est en vol ; ensuite l'ordre en attente
+ * (le plus récent), sauf s'il est identique à ce qui vient d'être envoyé.
+ */
+export function nextSend(inFlight: boolean, queued: string | null, lastSent: string | null): string | null {
+  if (inFlight || queued === null || queued === lastSent) return null
+  return queued
+}
