@@ -1,8 +1,18 @@
 import type { FormatDef, FormatId } from './types'
 import { swapFace } from './swap-face/definition'
+import { drapeaux } from './drapeaux/definition'
 
 // Cast : FormatDef<C> est invariant en C ; le type reste sûr à la définition.
-export const FORMATS: FormatDef<unknown>[] = [swapFace as unknown as FormatDef<unknown>]
+export const FORMATS: FormatDef<unknown>[] = [
+  swapFace as unknown as FormatDef<unknown>,
+  drapeaux as unknown as FormatDef<unknown>,
+]
+
+export const FORMAT_IDS: readonly FormatId[] = FORMATS.map((f) => f.id)
+
+export function isFormatId(v: unknown): v is FormatId {
+  return typeof v === 'string' && (FORMAT_IDS as readonly string[]).includes(v)
+}
 
 export function getFormat(id: FormatId): FormatDef<unknown> {
   const f = FORMATS.find((x) => x.id === id)

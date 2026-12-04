@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 
-export type FormatId = 'swap-face'
+export type FormatId = 'swap-face' | 'drapeaux'
 export interface PublicItemView { format: FormatId; step: number; data: Record<string, unknown> }
 export interface HostItemView { answer: string; notes?: string }
 export interface SpeedConfig<C> { openStep: number; revealStep: number; acceptedAnswers(content: C): string[] }
@@ -13,4 +13,6 @@ export interface FormatDef<C> {
   speed?: SpeedConfig<C>
   publicView(content: C, step: number): Record<string, unknown>
   hostView(content: C): HostItemView
+  /** libellé court de la question pour les listes */
+  summary(content: C): string
 }
