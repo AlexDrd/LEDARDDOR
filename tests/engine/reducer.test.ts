@@ -77,3 +77,38 @@ describe('reduceHost', () => {
     expect(run(s0, 'prev')).toEqual(s0)
   })
 })
+
+describe('reduceHost, manches équipe', () => {
+  const teamItems: ItemMeta[] = [
+    {
+      id: 'c',
+      kind: 'question',
+      steps: 5,
+      team: { rounds: [{ openStep: 1, revealStep: 2 }, { openStep: 3, revealStep: 4 }], seconds: 20 },
+    },
+  ]
+  const go = (s: GameState, t: 'start' | 'next' | 'prev' | 'toggleScores', now: number) =>
+    reduceHost(s, { type: t }, teamItems, none, now)
+
+  it('cycle complet ouverture, révélation, retour, manche suivante', () => {
+    let s = go(initialState(), 'start', 0)
+    expect(s.round).toBeNull()
+    s = go(s, 'next', 1000)
+    expect(s.round).toEqual({ key: 'c#0', status: 'open', team: { index: 0, deadline: 21000, revealed: false } })
+    s = go(s, 'toggleScores', 5000)
+    expect(s.round?.team?.deadline).toBe(21000)
+    s = go(go(s, 'toggleScores', 5000), 'next', 6000)
+    expect(s.round).toEqual({ key: 'c#0', status: 'closed', team: { index: 0, deadline: null, revealed: true } })
+    expect(s.scored).toEqual(['c#0'])
+    s = go(s, 'prev', 7000)
+    expect(s.round).toEqual({ key: 'c#0', status: 'closed', team: { index: 0, deadline: null, revealed: false } })
+    expect(s.scored).toEqual(['c#0'])
+    s = go(go(s, 'next', 8000), 'next', 9000)
+    expect(s.round).toMatchObject({ key: 'c#1', status: 'open' })
+  })
+
+  it('un état ancien sans scored reste accepté', () => {
+    const old: GameState = { phase: 'playing', index: 0, step: 0, overlay: null, round: null }
+    expect(go(old, 'next', 0).round?.key).toBe('c#0')
+  })
+})

@@ -173,7 +173,13 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   }
   await commit(d, code, async (cur) => {
     const wins = await d.store.listWins(cur.id)
-    return reduceHost(cur.state, cmd, metas, new Set(wins.map((w) => w.roundKey)))
+    return reduceHost(
+      cur.state,
+      cmd,
+      metas,
+      new Set([...wins.map((w) => w.roundKey), ...(cur.state.scored ?? [])]),
+      Date.now(),
+    )
   })
 }
 
