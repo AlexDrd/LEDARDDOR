@@ -128,6 +128,7 @@ export function Remote({ code }: { code: string }) {
         <Attempts
           attempts={snapshot.attempts}
           teams={snapshot.teams}
+          vote={!!snapshot.current?.round?.team}
           canAccept={(a) => canAccept(a, snapshot)}
           busy={busy}
           onAccept={(id) => void run(`accept:${id}`, { type: 'acceptAttempt', attemptId: id })}

@@ -16,7 +16,9 @@ export interface PublicSnapshot {
     step: number
     steps: number
     view: PublicItemView | null
-    round: null | { status: 'open' | 'closed'; winner: null | { teamId: string }
+    round: null | {
+      status: 'open' | 'closed'
+      winner: null | { teamId: string }
       team?: {
         deadline: number | null
         answered: string[]

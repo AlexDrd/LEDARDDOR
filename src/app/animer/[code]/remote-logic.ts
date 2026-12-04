@@ -43,5 +43,5 @@ export function controlsFor(s: HostSnapshot): Controls {
 
 /** « Valider » : tentative refusée, tant que la manche est ouverte. */
 export function canAccept(attempt: HostAttempt, s: HostSnapshot): boolean {
-  return !attempt.accepted && s.current?.round?.status === 'open'
+  return !attempt.accepted && s.current?.round?.status === 'open' && !s.current.round.team
 }

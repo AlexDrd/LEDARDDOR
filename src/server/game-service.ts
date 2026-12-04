@@ -168,7 +168,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   const g = await load(d, code)
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
-    if (!a || a.gameId !== g.id || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
+    if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
     await winRound(d, code, g, await d.store.getQuizItems(g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
     return
   }
@@ -197,6 +197,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   const fresh = (after.scored ?? []).filter((k) => !done.has(k))
   if (fresh.length === 0) return
   const teams = await d.store.listTeams(g.id)
+  // Points écrits après le commit : si une écriture échoue en cours de boucle, l'animateur corrige à la main.
   for (const key of fresh) {
     const [itemId, idx] = key.split('#')
     const q = rows.find((r) => r.id === itemId)?.question

@@ -315,6 +315,7 @@ describe('réponses par équipe (comparaison)', () => {
   it('too_late après la deadline', async () => {
     vi.setSystemTime(T0 + 30_000 + 1)
     expect(await submitAnswer(c.d, c.code, c.b1, 'A')).toBe('too_late')
+    expect(await attemptsOf(`${cmpIds.q}#0`)).toHaveLength(0)
   })
 
   it('instantanés pendant la manche', async () => {
@@ -336,9 +337,19 @@ describe('réponses par équipe (comparaison)', () => {
     expect(r).toContainEqual({ teamId: c.teamB, answer: null, correct: false })
     await act({ type: 'prev' }); await act({ type: 'next' })
     expect(await score(c.teamA)).toBe(3)
+    expect(await score(c.teamB)).toBe(0)
     await act({ type: 'prev' })
     expect(await submitAnswer(c.d, c.code, c.a1, 'A')).toBe('closed')
     expect(await score(c.teamA)).toBe(3)
+  })
+
+  it('acceptAttempt sur un vote d’équipe est refusé sans changer les scores', async () => {
+    await submitAnswer(c.d, c.code, c.a1, 'A')
+    const [v] = await attemptsOf(`${cmpIds.q}#0`)
+    await act({ type: 'acceptAttempt', attemptId: v.id })
+    expect(await score(c.teamA)).toBe(0)
+    expect(await score(c.teamB)).toBe(0)
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.winner).toBeNull()
   })
 
   it('changement d’équipe : voit la réponse de l’équipe actuelle', async () => {
