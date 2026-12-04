@@ -6,8 +6,9 @@ import { saveQuestion } from '@/app/atelier/actions'
 import { validateQuestionContent } from '../registry'
 import { btn, field } from '@/components/AtelierShell'
 import { deriveSwappedNames, type Person, type SwapFaceContent } from './definition'
-import { ImageDrop } from './ImageDrop'
+import { PersonStep } from './PersonStep'
 import { Preview } from './Preview'
+import { RemakerStep } from './RemakerStep'
 
 type Names = [string, string]
 
@@ -67,31 +68,30 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     }
   }
 
-  const person = (label: string, p: Person, set: (p: Person) => void) => (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-bold">{label}</legend>
-      <input aria-label={`Prénom de ${label}`} placeholder="Prénom" value={p.first} onChange={(e) => set({ ...p, first: e.target.value })} className={field} />
-      <input aria-label={`Nom de ${label}`} placeholder="Nom" value={p.last} onChange={(e) => set({ ...p, last: e.target.value })} className={field} />
-    </fieldset>
-  )
-
+  const h2 = 'text-xl font-bold'
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6">
-      <div className="grid gap-4 sm:grid-cols-2">{person('Personne A', a, setA)}{person('Personne B', b, setB)}</div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[0, 1].map((i) => (
-          <label key={i} className="flex flex-col gap-1">
-            Nom inversé {i === 0 ? 'A' : 'B'}{edited[i] === null ? ' (calculé)' : ''}
-            <input value={swappedNames[i]} onChange={(e) => setEdited(i === 0 ? [e.target.value, edited[1]] : [edited[0], e.target.value])} className={field} />
-          </label>
-        ))}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ImageDrop label="Image échangée 1" path={swap1} onChange={setSwap1} />
-        <ImageDrop label="Image échangée 2 (facultative)" path={swap2} onChange={setSwap2} />
-        <ImageDrop label="Photo originale de A" path={orig1} onChange={setOrig1} />
-        <ImageDrop label="Photo originale de B" path={orig2} onChange={setOrig2} />
-      </div>
+    <form onSubmit={submit} className="flex flex-col gap-8">
+      <section className="flex flex-col gap-4">
+        <h2 className={h2}>1. Les deux personnes</h2>
+        <div className="grid gap-6 sm:grid-cols-2">
+          <PersonStep label="Personne A" person={a} onPerson={setA} photo={orig1} onPhoto={setOrig1} />
+          <PersonStep label="Personne B" person={b} onPerson={setB} photo={orig2} onPhoto={setOrig2} />
+        </div>
+      </section>
+      <section className="flex flex-col gap-4">
+        <h2 className={h2}>4. Le Swap Face dans Remaker</h2>
+        <RemakerStep a={a} b={b} origA={orig1} origB={orig2} swap1={swap1} swap2={swap2} onSwap1={setSwap1} onSwap2={setSwap2} />
+      </section>
+      <section className="flex flex-col gap-4">
+        <h2 className={h2}>5. Vérifier et enregistrer</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[0, 1].map((i) => (
+            <label key={i} className="flex flex-col gap-1">
+              Nom inversé {i === 0 ? 'A' : 'B'}{edited[i] === null ? ' (calculé)' : ''}
+              <input value={swappedNames[i]} onChange={(e) => setEdited(i === 0 ? [e.target.value, edited[1]] : [edited[0], e.target.value])} className={field} />
+            </label>
+          ))}
+        </div>
       <label className="flex flex-col gap-1">Note pour l&apos;animateur
         <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
       </label>
@@ -105,6 +105,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         </ul>
       ) : null}
       <button type="submit" disabled={busy} className={btn}>Enregistrer la question</button>
+      </section>
     </form>
   )
 }
