@@ -5,6 +5,7 @@ import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { unlockAudio } from '@/client/audio'
 import { useGameChannel } from '@/client/useGameChannel'
+import { useTick } from '@/client/useTick'
 import { QrJoin } from '@/components/QrJoin'
 import { Scoreboard, rankTeams } from '@/components/Scoreboard'
 import { FORMAT_UI } from '@/formats/ui'
@@ -53,6 +54,8 @@ function Game({ code }: { code: string }) {
     }
   }, [code])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
+  const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
+  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
 
   if (!snapshot && failed === 'gone') {
     return (

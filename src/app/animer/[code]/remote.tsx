@@ -3,6 +3,8 @@
 import { useCallback, useState } from 'react'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import { useGameChannel } from '@/client/useGameChannel'
+import { useTick } from '@/client/useTick'
+import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
 import { Countdown } from '@/components/Countdown'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
@@ -15,7 +17,7 @@ const bigBtn =
   'min-h-16 flex-1 rounded-2xl text-xl font-bold disabled:opacity-40 active:brightness-90'
 
 type Command =
-  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
+  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' | 'skipTurn' }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
@@ -53,6 +55,9 @@ export function Remote({ code }: { code: string }) {
     refreshKey,
     shouldRetry: (e) => classifyError(e) !== 'gone',
   })
+
+  const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
+  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
 
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
   async function run(key: string, cmd: Command) {
@@ -121,6 +126,33 @@ export function Remote({ code }: { code: string }) {
           <section className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 p-4" aria-label="Vote des équipes">
             <Countdown deadline={snapshot.current?.round?.team?.deadline ?? null} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
             <p className="text-xl font-bold">{vote}</p>
+          </section>
+        ) : null}
+
+        {round?.turn && canSkipTurn(round) ? (
+          <section className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4" aria-label="Tour par tour">
+            <div className="flex items-center justify-between gap-3">
+              <Countdown deadline={round.turn.deadline} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+              <p className="min-w-0 truncate text-xl font-bold">
+                Au tour de {snapshot.teams.find((t) => t.id === round.turn?.teamId)?.name ?? '?'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busy === 'skipTurn'}
+              onClick={() => void run('skipTurn', { type: 'skipTurn' })}
+              className="min-h-16 rounded-2xl bg-[#B8864B] text-xl font-bold text-[#1F2F3A] disabled:opacity-40 active:brightness-90"
+            >
+              Passer le tour
+            </button>
+            <ul className="flex flex-col gap-1">
+              {lastGuesses(round.turn.history, 8).map((g, i) => (
+                <li key={`${round.turn?.history.length}-${i}`} className="flex justify-between gap-2 text-base">
+                  <span className="min-w-0 truncate font-bold">{snapshot.teams.find((t) => t.id === g.teamId)?.name ?? '?'}</span>
+                  <span className="shrink-0 tabular-nums">{euro(g.value)} {verdictArrow(g.verdict)} {verdictLabel(g.verdict)}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 

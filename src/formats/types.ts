@@ -51,6 +51,9 @@ export interface PlayerAnswerProps {
   view: PublicItemView
   round: NonNullable<PublicSnapshot['current']>['round']
   myTeamAnswer: string | null
+  /** Équipe actuelle du joueur (suit les changements d'équipe). */
+  myTeamId: string
+  teams: TeamView[]
   /** Rejette avec un message français lisible si la réponse n'est pas enregistrée. */
   onAnswer: (text: string) => Promise<void>
 }
