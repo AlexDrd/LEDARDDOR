@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
 import { mediaUrl } from '@/client/media'
 import { slugFileName, uploadImage } from '@/client/image-tools'
@@ -21,8 +21,9 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
   onPhoto: (path: string) => void
 }) {
   const [fullName, setFullName] = useState(join(person))
-  const [source, setSource] = useState<{ blob: Blob; key: number } | null>(null)
-  const [counter, setCounter] = useState(0)
+  const [source, setSource] = useState<{ blob: Blob; key: number; name: string } | null>(null)
+  // Identifiant de la dernière sélection : les résultats d'une sélection périmée sont ignorés.
+  const latest = useRef(0)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
@@ -32,24 +33,30 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
 
   function pick(blob: Blob) {
     setError(null)
-    setCounter((c) => c + 1)
-    setSource({ blob, key: counter + 1 })
+    latest.current += 1
+    // Le nom est figé au moment du choix : le fichier correspond à la personne de cet instant.
+    setSource({ blob, key: latest.current, name })
   }
 
-  async function cropped(blob: Blob) {
+  async function cropped(blob: Blob, id: number, fileOwner: string) {
     setSource(null)
     setUploading(true)
     setError(null)
     try {
-      onPhoto(await uploadImage(blob, slugFileName(name)))
+      const path = await uploadImage(blob, slugFileName(fileOwner))
+      if (latest.current !== id) return
+      onPhoto(path)
       setChanging(false)
     } catch (e) {
+      if (latest.current !== id) return
       setError(e instanceof Error ? e.message : 'Envoi impossible, réessayez.')
     } finally {
-      setUploading(false)
+      if (latest.current === id) setUploading(false)
     }
   }
 
+  // Règle : « Nom complet » reste tel que l'utilisateur l'a tapé (espaces compris) et est
+  // redécoupé à chaque frappe ; modifier Prénom ou Nom le reconstruit en « prénom nom » (trim).
   function setPart(p: Person) {
     onPerson(p)
     setFullName(join(p))
@@ -66,7 +73,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
         <input aria-label={`Nom de ${label}`} placeholder="Nom" value={person.last} onChange={(e) => setPart({ ...person, last: e.target.value })} className={field} />
       </div>
       {source ? (
-        <CropBox key={source.key} source={source.blob} onDone={cropped} onCancel={() => setSource(null)} />
+        <CropBox key={source.key} source={source.blob} onDone={(c) => cropped(c, source.key, source.name)} onCancel={() => setSource(null)} />
       ) : showPhoto ? (
         <div className="flex flex-col items-start gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -75,12 +82,12 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <PhotoSearch initialQuery={name} onPick={pick} />
+          {uploading ? null : <PhotoSearch initialQuery={name} onPick={pick} />}
           <ImageSourcePicker label={`Photo de ${name || label}`} onPick={pick} busy={uploading} />
           {changing ? <button type="button" className={btn} onClick={() => setChanging(false)}>Garder la photo actuelle</button> : null}
         </div>
       )}
-      {uploading ? <p>Envoi de la photo…</p> : null}
+      {uploading ? <p role="status">Envoi de la photo…</p> : null}
       {error ? <p role="alert" className="rounded-2xl bg-red-500/20 p-3 text-red-200">{error}</p> : null}
     </fieldset>
   )

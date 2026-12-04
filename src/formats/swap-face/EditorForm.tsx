@@ -92,19 +92,19 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             </label>
           ))}
         </div>
-      <label className="flex flex-col gap-1">Note pour l&apos;animateur
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
-      </label>
-      <label className="flex flex-col gap-1">Points
-        <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
-      </label>
-      <Preview content={content} />
-      {errors.length > 0 ? (
-        <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">
-          {errors.map((m) => <li key={m}>{m}</li>)}
-        </ul>
-      ) : null}
-      <button type="submit" disabled={busy} className={btn}>Enregistrer la question</button>
+        <label className="flex flex-col gap-1">Note pour l&apos;animateur
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
+        </label>
+        <label className="flex flex-col gap-1">Points
+          <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
+        </label>
+        <Preview content={content} />
+        {errors.length > 0 ? (
+          <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">
+            {errors.map((m) => <li key={m}>{m}</li>)}
+          </ul>
+        ) : null}
+        <button type="submit" disabled={busy} className={btn}>Enregistrer la question</button>
       </section>
     </form>
   )
