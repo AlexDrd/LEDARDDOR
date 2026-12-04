@@ -4,17 +4,47 @@ export function initialState(): GameState {
   return { phase: 'lobby', index: -1, step: 0, overlay: null, round: null }
 }
 
+function computeTeamRound(
+  item: ItemMeta & { team: NonNullable<ItemMeta['team']> },
+  step: number,
+  current: RoundState | null,
+  closedKeys: ReadonlySet<string>,
+  now: number,
+): RoundState | null {
+  const { rounds, seconds } = item.team
+  for (let i = 0; i < rounds.length; i++) {
+    const { openStep, revealStep } = rounds[i]
+    const key = `${item.id}#${i}`
+    if (step >= openStep && step < revealStep) {
+      if (closedKeys.has(key)) {
+        return { key, status: 'closed', team: { index: i, deadline: null, revealed: false } }
+      }
+      const deadline =
+        current?.key === key && current.team ? current.team.deadline : now + seconds * 1000
+      return { key, status: 'open', team: { index: i, deadline, revealed: false } }
+    }
+    const nextOpen = i + 1 < rounds.length ? rounds[i + 1].openStep : Infinity
+    if (step >= revealStep && step < nextOpen) {
+      return { key, status: 'closed', team: { index: i, deadline: null, revealed: true } }
+    }
+  }
+  return null
+}
+
 function computeRound(
   index: number,
   step: number,
   items: ItemMeta[],
-  wonKeys: ReadonlySet<string>,
+  current: RoundState | null,
+  closedKeys: ReadonlySet<string>,
+  now: number,
 ): RoundState | null {
   const item = items[index]
+  if (item?.team) return computeTeamRound({ ...item, team: item.team }, step, current, closedKeys, now)
   if (!item?.speed) return null
   const key = item.id
   const { openStep, revealStep } = item.speed
-  if (wonKeys.has(key) || step >= revealStep) return { key, status: 'closed' }
+  if (closedKeys.has(key) || step >= revealStep) return { key, status: 'closed' }
   return { key, status: step >= openStep ? 'open' : 'closed' }
 }
 
@@ -23,9 +53,16 @@ function moveTo(
   index: number,
   step: number,
   items: ItemMeta[],
-  wonKeys: ReadonlySet<string>,
+  closedKeys: ReadonlySet<string>,
+  now: number,
 ): GameState {
-  return { ...s, index, step, round: computeRound(index, step, items, wonKeys) }
+  const closed = new Set([...closedKeys, ...(s.scored ?? [])])
+  const round = computeRound(index, step, items, s.round, closed, now)
+  const next: GameState = { ...s, index, step, round }
+  if (round?.team?.revealed && !(s.scored ?? []).includes(round.key)) {
+    next.scored = [...(s.scored ?? []), round.key]
+  }
+  return next
 }
 
 function ended(s: GameState): GameState {
@@ -36,7 +73,8 @@ export function reduceHost(
   s: GameState,
   a: HostAction,
   items: ItemMeta[],
-  wonKeys: ReadonlySet<string>,
+  closedKeys: ReadonlySet<string>,
+  now: number = Date.now(),
 ): GameState {
   switch (a.type) {
     case 'toggleScores':
@@ -44,22 +82,22 @@ export function reduceHost(
     case 'start':
       if (s.phase !== 'lobby') return s
       if (items.length === 0) return ended(s)
-      return moveTo({ ...s, phase: 'playing' }, 0, 0, items, wonKeys)
+      return moveTo({ ...s, phase: 'playing' }, 0, 0, items, closedKeys, now)
     case 'end':
       return s.phase === 'playing' ? ended(s) : s
     case 'next': {
       if (s.phase !== 'playing') return s
       const steps = items[s.index]?.steps ?? 1
-      if (s.step < steps - 1) return moveTo(s, s.index, s.step + 1, items, wonKeys)
+      if (s.step < steps - 1) return moveTo(s, s.index, s.step + 1, items, closedKeys, now)
       if (s.index + 1 >= items.length) return ended(s)
-      return moveTo(s, s.index + 1, 0, items, wonKeys)
+      return moveTo(s, s.index + 1, 0, items, closedKeys, now)
     }
     case 'prev': {
       if (s.phase !== 'playing') return s
-      if (s.step > 0) return moveTo(s, s.index, s.step - 1, items, wonKeys)
+      if (s.step > 0) return moveTo(s, s.index, s.step - 1, items, closedKeys, now)
       if (s.index === 0) return s
       const prev = items[s.index - 1]
-      return moveTo(s, s.index - 1, Math.max(0, prev.steps - 1), items, wonKeys)
+      return moveTo(s, s.index - 1, Math.max(0, prev.steps - 1), items, closedKeys, now)
     }
   }
 }

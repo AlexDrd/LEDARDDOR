@@ -3,10 +3,11 @@
 import { useCallback, useState } from 'react'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import { useGameChannel } from '@/client/useGameChannel'
+import { Countdown } from '@/components/Countdown'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
-import { canAccept, controlsFor, headerLabel } from './remote-logic'
+import { canAccept, controlsFor, headerLabel, voteProgress } from './remote-logic'
 import { TeamControls } from './team-controls'
 
 const shell = 'flex min-h-dvh flex-col bg-[#1F2F3A] text-white'
@@ -85,6 +86,7 @@ export function Remote({ code }: { code: string }) {
   }
 
   const c = controlsFor(snapshot)
+  const vote = voteProgress(snapshot)
   const end = () => {
     if (window.confirm('Terminer la partie ? Cette action est définitive.')) void run('end', { type: 'end' })
   }
@@ -110,8 +112,15 @@ export function Remote({ code }: { code: string }) {
         {snapshot.host ? (
           <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
             <p className="text-sm text-white/70">Réponse (privé)</p>
-            <p className="text-3xl font-bold">{snapshot.host.answer}</p>
-            {snapshot.host.notes ? <p className="mt-2 text-base text-white/80">{snapshot.host.notes}</p> : null}
+            <p className="whitespace-pre-line break-words text-3xl font-bold">{snapshot.host.answer}</p>
+            {snapshot.host.notes ? <p className="mt-2 whitespace-pre-line break-words text-base text-white/80">{snapshot.host.notes}</p> : null}
+          </section>
+        ) : null}
+
+        {vote ? (
+          <section className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 p-4" aria-label="Vote des équipes">
+            <Countdown deadline={snapshot.current?.round?.team?.deadline ?? null} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+            <p className="text-xl font-bold">{vote}</p>
           </section>
         ) : null}
 
@@ -128,6 +137,7 @@ export function Remote({ code }: { code: string }) {
         <Attempts
           attempts={snapshot.attempts}
           teams={snapshot.teams}
+          vote={!!snapshot.current?.round?.team}
           canAccept={(a) => canAccept(a, snapshot)}
           busy={busy}
           onAccept={(id) => void run(`accept:${id}`, { type: 'acceptAttempt', attemptId: id })}

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { createRefetcher } from '@/client/refetcher'
 import type { PublicSnapshot } from '@/engine/snapshot'
 
-const snap = (version: number): PublicSnapshot => ({ code: 'A', version, phase: 'lobby', overlay: null, teams: [], current: null })
+const snap = (version: number): PublicSnapshot => ({ code: 'A', version, serverNow: 0, phase: 'lobby', overlay: null, teams: [], current: null })
 const deferred = () => {
   let resolve!: (s: PublicSnapshot) => void
   const promise = new Promise<PublicSnapshot>((r) => (resolve = r))

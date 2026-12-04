@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { PublicSnapshot } from '@/engine/snapshot'
+import { syncServerClock } from './clock'
 import { createRefetcher } from './refetcher'
 import { getSupabaseBrowser } from './supabase-browser'
 
@@ -34,7 +35,11 @@ export function useGameChannel<T extends PublicSnapshot>(opts: {
     let alive = true
     const supabase = getSupabaseBrowser()
     const refetcher = createRefetcher<T>(
-      () => optsRef.current.fetchSnapshot(),
+      // Décalage d'horloge mesuré à chaque réception (même si la version est déjà connue).
+      () => optsRef.current.fetchSnapshot().then((s) => {
+        syncServerClock(s.serverNow)
+        return s
+      }),
       (merge) => {
         if (alive) setSnapshot(merge)
       },

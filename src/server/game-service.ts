@@ -5,13 +5,13 @@ import { getFormat } from '@/formats/registry'
 import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
-import { buildMetas, buildPublic, nextLabelOf } from './projection'
+import { buildMetas, buildPublic, latestTeamAnswers, nextLabelOf } from './projection'
 import { CodeTakenError, type GameRow, type GameStore, type QuizItemRow } from './store'
 
 export interface Deps { store: GameStore; broadcaster: Broadcaster }
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}
-export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late'
+export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late' | 'recorded'
 export type HostCommand = HostAction
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
@@ -37,12 +37,13 @@ async function touch(d: Deps, code: string): Promise<void> {
 }
 
 /** Changement d'état : mise à jour optimiste (jusqu'à 20 essais), puis diffusion. */
-async function commit(d: Deps, code: string, fn: (g: GameRow) => Promise<GameState>): Promise<void> {
+async function commit(d: Deps, code: string, fn: (g: GameRow) => Promise<GameState>): Promise<{ before: GameState; after: GameState }> {
   for (let i = 0; i < 20; i++) {
     const g = await load(d, code)
-    if (await d.store.updateGameState(g.id, g.version, await fn(g))) {
+    const after = await fn(g)
+    if (await d.store.updateGameState(g.id, g.version, after)) {
       await broadcastChange(d, code, g.hostChannel)
-      return
+      return { before: g.state, after }
     }
   }
   throw new Error('Conflit de version persistant')
@@ -92,7 +93,9 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
   const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
   if (!p) throw new NotFoundError('Joueur introuvable')
   const snap = await buildPublic(d.store, g, await d.store.getQuizItems(g.quizId))
-  return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId } }
+  const key = g.state.round?.team ? g.state.round.key : null
+  const myTeamAnswer = key ? ((await latestTeamAnswers(d.store, g.id, key)).get(p.teamId) ?? null) : null
+  return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer }
 }
 
 export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapshot> {
@@ -100,7 +103,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const rows = await d.store.getQuizItems(g.quizId)
   const snap = await buildPublic(d.store, g, rows)
   const row = g.state.phase === 'playing' ? rows[g.state.index] : undefined
-  const host = row?.question ? getFormat(row.question.format).hostView(row.question.content) : null
+  const host = row?.question ? getFormat(row.question.format).hostView(row.question.content, g.state.step) : null
   const rawAttempts = g.state.round ? await d.store.listAttempts(g.id, g.state.round.key, 50) : []
   const nicknames = new Map((await d.store.listPlayers(g.id)).map((p) => [p.id, p.nickname]))
   const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))
@@ -136,6 +139,15 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   if (s.phase !== 'playing' || s.round?.status !== 'open') return 'closed'
   const rows = await d.store.getQuizItems(g.quizId)
   const q = rows[s.index]?.question
+  if (s.round.team) {
+    const tf = q ? getFormat(q.format).team : undefined
+    if (!q || !tf || rows[s.index].id !== s.round.key.split('#')[0]) return 'closed'
+    if (s.round.team.deadline !== null && Date.now() > s.round.team.deadline) return 'too_late'
+    if (!tf.isValid(q.content, s.round.team.index, text)) throw new ValidationError('Réponse invalide')
+    await d.store.insertAttempt({ gameId: g.id, roundKey: s.round.key, playerId: p.id, teamId: p.teamId, text, accepted: false })
+    await touch(d, code)
+    return 'recorded'
+  }
   const speed = q ? getFormat(q.format).speed : undefined
   if (!q || !speed || rows[s.index].id !== s.round.key) return 'closed'
   const accepted = !speed.rejects?.(q.content, text) && matchesAnswer(text, speed.acceptedAnswers(q.content))
@@ -156,7 +168,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   const g = await load(d, code)
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
-    if (!a || a.gameId !== g.id || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
+    if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
     await winRound(d, code, g, await d.store.getQuizItems(g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
     return
   }
@@ -171,9 +183,32 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     const ids = rows.slice(0, g.state.index + 1).flatMap((r) => (r.question ? [r.question.id] : []))
     await d.store.recordPlayed(g.id, ids)
   }
-  await commit(d, code, async (cur) => {
+  const { before, after } = await commit(d, code, async (cur) => {
     const wins = await d.store.listWins(cur.id)
-    return reduceHost(cur.state, cmd, metas, new Set(wins.map((w) => w.roundKey)))
+    return reduceHost(
+      cur.state,
+      cmd,
+      metas,
+      new Set([...wins.map((w) => w.roundKey), ...(cur.state.scored ?? [])]),
+      Date.now(),
+    )
   })
+  const done = new Set(before.scored ?? [])
+  const fresh = (after.scored ?? []).filter((k) => !done.has(k))
+  if (fresh.length === 0) return
+  const teams = await d.store.listTeams(g.id)
+  // Points écrits après le commit : si une écriture échoue en cours de boucle, l'animateur corrige à la main.
+  for (const key of fresh) {
+    const [itemId, idx] = key.split('#')
+    const q = rows.find((r) => r.id === itemId)?.question
+    const tf = q ? getFormat(q.format).team : undefined
+    if (!q || !tf) continue
+    const answers = await latestTeamAnswers(d.store, g.id, key)
+    for (const t of teams) {
+      const text = answers.get(t.id)
+      const points = text === undefined ? 0 : tf.score(q.content, Number(idx), text) * q.points
+      if (points > 0) await d.store.addScoreEvent({ gameId: g.id, teamId: t.id, points, reason: 'round', roundKey: key })
+    }
+  }
+  await touch(d, code)
 }
-

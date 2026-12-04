@@ -2,10 +2,12 @@ import type { HostAttempt, TeamView } from '@/engine/snapshot'
 import { newestFirst } from './remote-logic'
 
 export function Attempts({
-  attempts, teams, canAccept, busy, onAccept,
+  attempts, teams, vote = false, canAccept, busy, onAccept,
 }: {
   attempts: HostAttempt[]
   teams: TeamView[]
+  /** manche équipe : les tentatives sont des votes, pas des réponses fausses */
+  vote?: boolean
   canAccept: (a: HostAttempt) => boolean
   busy: string | null
   onAccept: (attemptId: string) => void
@@ -21,9 +23,11 @@ export function Attempts({
             <li key={a.id} className="flex items-center gap-3 rounded-xl bg-white/10 p-3" style={{ borderLeft: `8px solid ${team?.color ?? '#888'}` }}>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-white/70">{a.nickname} · {team?.name ?? '?'}</p>
-                <p className="break-words text-lg font-bold">{a.text}</p>
+                <p className="break-words text-lg font-bold">{vote ? `Vote : ${a.text}` : a.text}</p>
               </div>
-              <span aria-label={a.accepted ? 'Bonne réponse' : 'Mauvaise réponse'} className="text-2xl">{a.accepted ? '✅' : '❌'}</span>
+              {vote ? null : (
+                <span aria-label={a.accepted ? 'Bonne réponse' : 'Mauvaise réponse'} className="text-2xl">{a.accepted ? '✅' : '❌'}</span>
+              )}
               {canAccept(a) ? (
                 <button
                   type="button"

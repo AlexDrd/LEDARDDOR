@@ -41,7 +41,15 @@ export function controlsFor(s: HostSnapshot): Controls {
   }
 }
 
+/** « x/n équipes ont voté » pendant un vote d'équipe non révélé ; null sinon. */
+export function voteProgress(s: HostSnapshot): string | null {
+  const team = s.current?.round?.team
+  if (!team || team.results !== null) return null
+  const voted = s.teams.filter((t) => team.answered.includes(t.id)).length
+  return `${voted}/${s.teams.length} équipes ont voté`
+}
+
 /** « Valider » : tentative refusée, tant que la manche est ouverte. */
 export function canAccept(attempt: HostAttempt, s: HostSnapshot): boolean {
-  return !attempt.accepted && s.current?.round?.status === 'open'
+  return !attempt.accepted && s.current?.round?.status === 'open' && !s.current.round.team
 }

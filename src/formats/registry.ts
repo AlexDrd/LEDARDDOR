@@ -1,11 +1,13 @@
 import type { FormatDef, FormatId } from './types'
 import { swapFace } from './swap-face/definition'
 import { drapeaux } from './drapeaux/definition'
+import { comparaison } from './comparaison/definition'
 
 // Cast : FormatDef<C> est invariant en C ; le type reste sûr à la définition.
 export const FORMATS: FormatDef<unknown>[] = [
   swapFace as unknown as FormatDef<unknown>,
   drapeaux as unknown as FormatDef<unknown>,
+  comparaison as unknown as FormatDef<unknown>,
 ]
 
 export const FORMAT_IDS: readonly FormatId[] = FORMATS.map((f) => f.id)
@@ -18,6 +20,11 @@ export function getFormat(id: FormatId): FormatDef<unknown> {
   const f = FORMATS.find((x) => x.id === id)
   if (!f) throw new Error(`Format inconnu : ${id}`)
   return f
+}
+
+/** Nombre d'étapes d'une question (fixe ou dépendant du contenu). */
+export function resolveSteps(f: FormatDef<unknown>, content: unknown): number {
+  return typeof f.steps === 'function' ? f.steps(content) : f.steps
 }
 
 /** Libellé court d'une question pour les listes (« Format : résumé ») ; « Question » si illisible. */
