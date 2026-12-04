@@ -114,6 +114,16 @@ export class MemoryGameStore implements GameStore {
       .map((a) => structuredClone(a.row))
   }
 
+  async latestAttemptPerTeam(gameId: string, roundKey: string, teamIds: string[]): Promise<AttemptRow[]> {
+    const best = new Map<string, { row: AttemptRow; seq: number }>()
+    for (const a of this.attempts.values()) {
+      if (a.row.gameId !== gameId || a.row.roundKey !== roundKey || !teamIds.includes(a.row.teamId)) continue
+      const cur = best.get(a.row.teamId)
+      if (!cur || a.seq > cur.seq) best.set(a.row.teamId, a)
+    }
+    return [...best.values()].sort((a, b) => b.seq - a.seq).map((a) => structuredClone(a.row))
+  }
+
   // Décision synchrone avant tout await : atomique en JS mono-thread.
   async claimWin(win: WinRow): Promise<boolean> {
     const key = `${win.gameId}\u0000${win.roundKey}`

@@ -133,6 +133,19 @@ export class SupabaseGameStore implements GameStore {
     return (rows as Row[]).map(toAttempt)
   }
 
+  /** Une petite requête par équipe (2 à 4), en parallèle : même tri que listAttempts, sans limite globale ni migration. */
+  async latestAttemptPerTeam(gameId: string, roundKey: string, teamIds: string[]): Promise<AttemptRow[]> {
+    const rows = await Promise.all(teamIds.map(async (teamId) => {
+      const r = check(
+        await this.db.from('answer_attempts').select().eq('game_id', gameId).eq('round_key', roundKey).eq('team_id', teamId)
+          .order('seq', { ascending: false }).limit(1).maybeSingle(),
+        'latestAttemptPerTeam',
+      )
+      return r ? toAttempt(r) : null
+    }))
+    return rows.filter((r): r is AttemptRow => r !== null).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  }
+
   async claimWin(win: WinRow): Promise<boolean> {
     const rows = check(
       await this.db.from('round_wins').upsert({

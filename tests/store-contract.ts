@@ -115,6 +115,23 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       expect(await store.getAttempt(crypto.randomUUID())).toBeNull()
     })
 
+    it('latestAttemptPerTeam: la plus récente de chaque équipe, quel que soit le volume', async () => {
+      const g = await newGame()
+      const [t1, t2] = await store.listTeams(g.id)
+      const p1 = await store.createPlayer({ gameId: g.id, teamId: t1.id, nickname: 'a', tokenHash: 'h1' })
+      const p2 = await store.createPlayer({ gameId: g.id, teamId: t2.id, nickname: 'b', tokenHash: 'h2' })
+      const ins = (p: typeof p1, roundKey: string, text: string) =>
+        store.insertAttempt({ gameId: g.id, roundKey, playerId: p.id, teamId: p.teamId, text, accepted: false })
+      await ins(p1, 'r1', 'a0')
+      await ins(p1, 'r1', 'a1')
+      for (let i = 0; i < 5; i++) await ins(p2, 'r1', 'b' + i)
+      await ins(p1, 'r2', 'other')
+      const list = await store.latestAttemptPerTeam(g.id, 'r1', [t1.id, t2.id])
+      expect(list.map((a) => [a.teamId, a.text]).sort()).toEqual([[t1.id, 'a1'], [t2.id, 'b4']].sort())
+      expect(await store.latestAttemptPerTeam(g.id, 'r3', [t1.id, t2.id])).toEqual([])
+      expect(await store.latestAttemptPerTeam(g.id, 'r1', [])).toEqual([])
+    })
+
     it('findPlayerByTokenHash retrouve le joueur; updatePlayerTeam le déplace', async () => {
       const g = await newGame()
       const [t1, t2] = await store.listTeams(g.id)

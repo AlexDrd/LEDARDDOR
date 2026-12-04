@@ -4,11 +4,9 @@ import type { PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
 import type { GameRow, GameStore, QuizItemRow } from './store'
 
-/** Réponse d'une équipe = sa tentative la plus récente (listAttempts renvoie le plus récent d'abord). */
-export async function latestTeamAnswers(store: GameStore, gameId: string, key: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
-  for (const a of await store.listAttempts(gameId, key, 500)) if (!out.has(a.teamId)) out.set(a.teamId, a.text)
-  return out
+/** Réponse d'une équipe = sa tentative la plus récente, quel que soit le nombre de tentatives de la manche. */
+export async function latestTeamAnswers(store: GameStore, gameId: string, key: string, teamIds: string[]): Promise<Map<string, string>> {
+  return new Map((await store.latestAttemptPerTeam(gameId, key, teamIds)).map((a) => [a.teamId, a.text]))
 }
 
 export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
@@ -51,7 +49,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
       round = { status: s.round.status, winner: w ? { teamId: w.teamId } : null }
       const rt = s.round.team
       if (rt) {
-        const answers = await latestTeamAnswers(store, game.id, s.round.key)
+        const answers = await latestTeamAnswers(store, game.id, s.round.key, teams.map((t) => t.id))
         const q = row.question
         const f = q ? getFormat(q.format) : undefined
         round.team = {
