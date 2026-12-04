@@ -6,7 +6,7 @@ import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { getTheme } from '@/server/atelier'
 import { AtelierShell } from '@/components/AtelierShell'
 import { getFormat, isFormatId } from '@/formats/registry'
-import { FORMAT_UI } from '@/formats/ui'
+import { FormatEditor } from '@/formats/ui'
 
 type SP = Promise<{ theme?: string; format?: string | string[] }>
 
@@ -18,10 +18,9 @@ async function Body({ searchParams }: { searchParams: SP }) {
   if (typeof format !== 'string' || !isFormatId(format)) notFound()
   const theme = themeId ? await getTheme(getSupabaseAdmin(), themeId) : null
   if (!theme) notFound()
-  const { EditorForm } = FORMAT_UI[format]
   return (
     <AtelierShell title={`Nouvelle question ${getFormat(format).label}`} back={{ href: `/atelier/themes/${theme.id}`, label: theme.name }}>
-      <EditorForm themeId={theme.id} />
+      <FormatEditor format={format} themeId={theme.id} />
     </AtelierShell>
   )
 }

@@ -144,7 +144,9 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
   }
   if (cur.kind === 'scores') return <Scoreboard teams={snapshot.teams} />
   if (cur.view) {
-    const { ScreenView } = FORMAT_UI[cur.view.format]
+    const ui = FORMAT_UI[cur.view.format]
+    if (!ui) return null // format inconnu de ce client (version plus ancienne)
+    const { ScreenView } = ui
     return <ScreenView view={cur.view} round={cur.round} teams={snapshot.teams} />
   }
   return null

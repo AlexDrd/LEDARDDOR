@@ -7,8 +7,21 @@ import { ScreenView as DrapeauxScreen } from './drapeaux/ScreenView'
 import { EditorForm as SwapFaceEditor } from './swap-face/EditorForm'
 import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
 
-/** Composants d'interface par format (seul point d'import des composants de format). */
+/**
+ * Composants d'interface par format (seul point d'import des composants de format).
+ * Fichier client : côté serveur, FORMAT_UI n'est qu'une référence client, ne jamais l'indexer
+ * dans un composant serveur (utiliser FormatEditor).
+ */
+// Cast : EditorProps<C> est invariant en C (comme FormatDef dans registry.ts) ; le contenu est validé par le schéma.
 export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewProps>; EditorForm: ComponentType<EditorProps> }> = {
   'swap-face': { ScreenView: SwapFaceScreen, EditorForm: SwapFaceEditor as ComponentType<EditorProps> },
   drapeaux: { ScreenView: DrapeauxScreen, EditorForm: DrapeauxEditor as ComponentType<EditorProps> },
+}
+
+/** Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables). */
+export function FormatEditor({ format, ...props }: EditorProps & { format: FormatId }) {
+  const ui = FORMAT_UI[format]
+  if (!ui) return null
+  const { EditorForm } = ui
+  return <EditorForm {...props} />
 }
