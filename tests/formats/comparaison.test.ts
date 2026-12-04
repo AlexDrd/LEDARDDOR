@@ -80,7 +80,7 @@ describe('format Comparaison', () => {
     }
     const h = comparaison.hostView(d, 2)
     // fr-FR : espace fine insécable U+202F (U+00A0 selon la version d'ICU) entre les milliers.
-    expect(h.answer).toMatch(/^Paire 1\/2 : B — P 1[  ]411[  ]750[  ]000 \/ Q 1[  ]234,5$/)
+    expect(h.answer).toMatch(/^Paire 1\/2 : B — P 1[  ]411[  ]750[  ]000 \/ Q 1234,5$/)
     expect(h.notes).toBe(`secret\n${src('p')}\n${src('q')}`)
     expect(comparaison.hostView({ ...d, note: '  ' }, 3).notes).toBe(`${src('r')}\n${src('s')}`)
     expect(comparaison.hostView({ ...d, note: undefined }, 3).notes).toBe(`${src('r')}\n${src('s')}`)

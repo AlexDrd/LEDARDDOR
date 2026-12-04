@@ -94,7 +94,7 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
   if (!p) throw new NotFoundError('Joueur introuvable')
   const snap = await buildPublic(d.store, g, await d.store.getQuizItems(g.quizId))
   const key = g.state.round?.team ? g.state.round.key : null
-  const myTeamAnswer = key ? ((await latestTeamAnswers(d.store, g.id, key)).get(p.teamId) ?? null) : null
+  const myTeamAnswer = key ? ((await latestTeamAnswers(d.store, g.id, key, [p.teamId])).get(p.teamId) ?? null) : null
   return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer }
 }
 
@@ -104,7 +104,11 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const snap = await buildPublic(d.store, g, rows)
   const row = g.state.phase === 'playing' ? rows[g.state.index] : undefined
   const host = row?.question ? getFormat(row.question.format).hostView(row.question.content, g.state.step) : null
-  const rawAttempts = g.state.round ? await d.store.listAttempts(g.id, g.state.round.key, 50) : []
+  // Manche équipe : seul compte le dernier vote de chaque équipe (une ligne par équipe, quel que soit le volume).
+  const round = g.state.round
+  const rawAttempts = !round ? []
+    : round.team ? await d.store.latestAttemptPerTeam(g.id, round.key, snap.teams.map((t) => t.id))
+    : await d.store.listAttempts(g.id, round.key, 50)
   const nicknames = new Map((await d.store.listPlayers(g.id)).map((p) => [p.id, p.nickname]))
   const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))
   const position = row ? g.state.index + 1 : 0
@@ -203,7 +207,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     const q = rows.find((r) => r.id === itemId)?.question
     const tf = q ? getFormat(q.format).team : undefined
     if (!q || !tf) continue
-    const answers = await latestTeamAnswers(d.store, g.id, key)
+    const answers = await latestTeamAnswers(d.store, g.id, key, teams.map((t) => t.id))
     for (const t of teams) {
       const text = answers.get(t.id)
       const points = text === undefined ? 0 : tf.score(q.content, Number(idx), text) * q.points

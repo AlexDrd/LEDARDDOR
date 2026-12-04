@@ -373,3 +373,58 @@ describe('réponses par équipe (comparaison)', () => {
     expect((await getPlayerSnapshot(c.d, c.code, c.b1)).myTeamAnswer).toBe('A')
   })
 })
+
+describe('réponses par équipe (classement)', () => {
+  const clsIds = { title: crypto.randomUUID(), q: crypto.randomUUID() }
+  const mk = (id: string, value: number) => ({ id, name: `N-${id}`, image: `${id}.jpg`, value, source: 'https://example.com/s' })
+  const clsItems: QuizItemRow[] = [
+    { id: clsIds.title, position: 0, kind: 'title', label: 'T', question: null },
+    {
+      id: clsIds.q, position: 1, kind: 'question', label: null,
+      question: {
+        id: crypto.randomUUID(), format: 'classement', points: 2,
+        content: { prompt: 'Du plus petit au plus grand', direction: 'asc', unit: '', seconds: 60, items: [mk('aaa111', 1), mk('bbb222', 2), mk('ccc333', 3), mk('ddd444', 4)] },
+      },
+    },
+  ]
+  const key = `${clsIds.q}#0`
+  const RIGHT = 'aaa111,bbb222,ccc333,ddd444'
+  const WRONG = 'ddd444,ccc333,bbb222,aaa111'
+  const score = async (team: string) => (await getPublicSnapshot(c.d, c.code)).teams.find((t) => t.id === team)!.score
+
+  beforeEach(async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-01-01T12:00:00Z'))
+    c = await setup(clsItems)
+    await act({ type: 'start' }); await act({ type: 'next' }) // consigne (étape 0)
+    await act({ type: 'next' }) // vote ouvert (étape 1)
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('au-delà de 500 tentatives : chaque équipe garde sa réponse et marque ses points', async () => {
+    expect(await submitAnswer(c.d, c.code, c.a1, RIGHT)).toBe('recorded')
+    const g = (await c.store.getGameByCode(c.code))!
+    const b = (await c.store.listPlayers(g.id)).find((p) => p.teamId === c.teamB)!
+    for (let i = 0; i < 600; i++) {
+      await c.store.insertAttempt({ gameId: g.id, roundKey: key, playerId: b.id, teamId: c.teamB, text: i % 2 ? RIGHT : WRONG, accepted: false })
+    }
+    expect((await getPlayerSnapshot(c.d, c.code, c.a1)).myTeamAnswer).toBe(RIGHT)
+    expect((await getPlayerSnapshot(c.d, c.code, c.b1)).myTeamAnswer).toBe(RIGHT)
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.answered).toEqual([c.teamA, c.teamB])
+    const host = await getHostSnapshot(c.d, c.code)
+    expect(host.attempts.map((a) => a.teamId).sort()).toEqual([c.teamA, c.teamB].sort())
+    await act({ type: 'next' }) // révélation
+    expect(await score(c.teamA)).toBe(8)
+    expect(await score(c.teamB)).toBe(8)
+    const r = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!.results!
+    expect(r).toContainEqual({ teamId: c.teamA, answer: RIGHT, correct: true })
+  })
+
+  it('télécommande : une seule tentative (la plus récente) par équipe', async () => {
+    await submitAnswer(c.d, c.code, c.a1, WRONG)
+    await submitAnswer(c.d, c.code, c.a2, RIGHT)
+    await submitAnswer(c.d, c.code, c.b1, WRONG)
+    const host = await getHostSnapshot(c.d, c.code)
+    expect(host.attempts).toHaveLength(2)
+    expect(host.attempts.find((a) => a.teamId === c.teamA)).toMatchObject({ text: RIGHT, nickname: 'a2' })
+  })
+})

@@ -31,6 +31,8 @@ export interface GameStore {
   insertAttempt(input: Omit<AttemptRow, 'id' | 'createdAt'>): Promise<AttemptRow>
   getAttempt(attemptId: string): Promise<AttemptRow | null>
   listAttempts(gameId: string, roundKey: string, limit: number): Promise<AttemptRow[]> // plus récentes d'abord
+  /** Tentative la plus récente de chaque équipe de `teamIds` (absente si l'équipe n'a rien envoyé), quel que soit le volume. */
+  latestAttemptPerTeam(gameId: string, roundKey: string, teamIds: string[]): Promise<AttemptRow[]>
   claimWin(win: WinRow): Promise<boolean> // atomique : false si (gameId, roundKey) déjà gagné
   listWins(gameId: string): Promise<WinRow[]>
   addScoreEvent(input: Omit<ScoreEventRow, 'id' | 'createdAt'>): Promise<void>

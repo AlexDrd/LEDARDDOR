@@ -11,7 +11,10 @@ export function formatNumber(n: number): string {
   return n.toLocaleString('fr-FR', { useGrouping: false, maximumFractionDigits: 20 })
 }
 
-/** Affichage (télé, télécommande) : 1 411 750 000 ; 1 234,5 (séparateur U+202F selon fr-FR). */
+/**
+ * Affichage (télé, télécommande) : 1 411 750 000 ; 12 345,5 (séparateur U+202F selon fr-FR).
+ * Sous 10 000 en valeur absolue, pas de séparateur : les années restent « 1950 » (norme typographique française).
+ */
 export function formatDisplayNumber(n: number): string {
-  return n.toLocaleString('fr-FR')
+  return n.toLocaleString('fr-FR', { useGrouping: Math.abs(n) >= 10000 })
 }
