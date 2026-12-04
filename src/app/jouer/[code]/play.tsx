@@ -9,6 +9,7 @@ import { useGameChannel } from '@/client/useGameChannel'
 import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
 import { PLAYER_ANSWER } from '@/formats/player-ui'
+import { effectiveWinnerId } from '@/formats/juste-prix/view-logic'
 
 const storageKey = (code: string) => `ledarddor:player:${code}`
 
@@ -26,9 +27,13 @@ async function fetchMe(code: string, token: string): Promise<PlayerSnapshot> {
 
 const shell = 'flex min-h-dvh flex-col items-center gap-6 bg-[#1F2F3A] p-5 text-white'
 
-const TEAM_ANSWER_ERRORS: Record<string, string> = { too_late: 'Temps écoulé !', closed: 'Temps écoulé !' }
+const TEAM_ANSWER_ERRORS: Record<string, string> = {
+  too_late: 'Temps écoulé !',
+  closed: 'Manche terminée.',
+  not_your_turn: 'Ce n\u2019est pas le tour de ton équipe.',
+}
 
-/** Envoie la réponse d'équipe ; rejette avec un message français si elle n'est pas enregistrée ('recorded' = succès). */
+/** Envoie la réponse d'équipe ; rejette avec un message français si elle n'est pas enregistrée ('recorded' et 'won' = succès). */
 async function sendTeamAnswer(code: string, token: string, text: string): Promise<void> {
   let result: string
   try {
@@ -265,8 +270,8 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
   const team = snapshot.teams.find((t) => t.id === me.teamId)
   const cur = snapshot.current
   const round = cur?.kind === 'question' ? cur.round : null
-  const TeamAnswer = round?.team && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
-  const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === round.winner?.teamId) : undefined
+  const TeamAnswer = (round?.team || round?.turn) && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
+  const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === effectiveWinnerId(round)) : undefined
 
   return (
     <main className={shell}>
@@ -292,10 +297,13 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             view={cur.view}
             round={round}
             myTeamAnswer={(snapshot as PlayerSnapshot).myTeamAnswer ?? null}
+            code={code}
+            myTeamId={me.teamId}
+            teams={snapshot.teams}
             onAnswer={(text) => sendTeamAnswer(code, token, text)}
           />
         </div>
-      ) : round?.status === 'open' && !round.team ? (
+      ) : round?.status === 'open' && !round.team && !round.turn ? (
         // Le champ de rapidité seulement pour une manche de rapidité ; une manche d'équipe sans PLAYER_ANSWER -> « Regardez l'écran ».
         <div className="w-full max-w-sm">
           <SpeedAnswerInput code={code} token={token} />

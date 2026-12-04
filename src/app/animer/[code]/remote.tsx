@@ -3,6 +3,8 @@
 import { useCallback, useState } from 'react'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import { useGameChannel } from '@/client/useGameChannel'
+import { useTick } from '@/client/useTick'
+import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
 import { Countdown } from '@/components/Countdown'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
@@ -16,6 +18,7 @@ const bigBtn =
 
 type Command =
   | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
+  | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
@@ -31,6 +34,8 @@ export function Remote({ code }: { code: string }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Échéance déjà « passée » : le bouton reste bloqué tant que l'instantané ne montre pas une autre échéance.
+  const [skippedDeadline, setSkippedDeadline] = useState<number | null>(null)
 
   const fetchSnapshot = useCallback(async () => {
     try {
@@ -54,9 +59,12 @@ export function Remote({ code }: { code: string }) {
     shouldRetry: (e) => classifyError(e) !== 'gone',
   })
 
+  const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
+  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
+
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
-  async function run(key: string, cmd: Command) {
-    if (busy === key) return
+  async function run(key: string, cmd: Command): Promise<boolean> {
+    if (busy === key) return false
     setBusy(key)
     setError(null)
     try {
@@ -66,8 +74,10 @@ export function Remote({ code }: { code: string }) {
         body: JSON.stringify(cmd),
       })
       if (!res.ok) throw new HttpError(res.status)
+      return true
     } catch {
       setError('Action impossible, réessayez.')
+      return false
     } finally {
       setBusy(null)
       refetch()
@@ -121,6 +131,39 @@ export function Remote({ code }: { code: string }) {
           <section className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 p-4" aria-label="Vote des équipes">
             <Countdown deadline={snapshot.current?.round?.team?.deadline ?? null} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
             <p className="text-xl font-bold">{vote}</p>
+          </section>
+        ) : null}
+
+        {round?.turn && canSkipTurn(round) ? (
+          <section className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4" aria-label="Tour par tour">
+            <div className="flex items-center justify-between gap-3">
+              <Countdown deadline={round.turn.deadline} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+              <p className="min-w-0 truncate text-xl font-bold">
+                Au tour de {snapshot.teams.find((t) => t.id === round.turn?.teamId)?.name ?? '?'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busy === 'skipTurn' || round.turn.deadline === null || skippedDeadline === round.turn.deadline}
+              onClick={() => {
+                const dl = round.turn?.deadline
+                if (dl === null || dl === undefined) return
+                setSkippedDeadline(dl)
+                // En cas d'échec, réactiver le bouton pour permettre de réessayer.
+                void run('skipTurn', { type: 'skipTurn', deadline: dl }).then((ok) => { if (!ok) setSkippedDeadline(null) })
+              }}
+              className="min-h-16 rounded-2xl bg-[#B8864B] text-xl font-bold text-[#1F2F3A] disabled:opacity-40 active:brightness-90"
+            >
+              Passer le tour
+            </button>
+            <ul className="flex flex-col gap-1">
+              {lastGuesses(round.turn.history, 8).map((g, i) => (
+                <li key={`${round.turn?.history.length}-${i}`} className="flex justify-between gap-2 text-base">
+                  <span className="min-w-0 truncate font-bold">{snapshot.teams.find((t) => t.id === g.teamId)?.name ?? '?'}</span>
+                  <span className="shrink-0 tabular-nums">{euro(g.value)} {verdictArrow(g.verdict)} {verdictLabel(g.verdict)}</span>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 
