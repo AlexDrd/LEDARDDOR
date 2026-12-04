@@ -6,17 +6,8 @@ import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { getTheme, listQuestions } from '@/server/atelier'
 import { AtelierShell, btn } from '@/components/AtelierShell'
-import { FORMATS, getFormat } from '@/formats/registry'
+import { FORMATS, questionLabel } from '@/formats/registry'
 import { DeleteQuestionButton } from '@/components/DeleteQuestionButton'
-
-function questionLabel(q: { format: string; content: unknown }): string {
-  try {
-    const f = getFormat(q.format as never)
-    return `${f.label} : ${f.summary(q.content as never)}`
-  } catch {
-    return 'Question'
-  }
-}
 
 async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
   await connection()
@@ -41,7 +32,7 @@ async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
       </ul>
       <div className="flex flex-wrap gap-3">
         {FORMATS.map((f) => (
-          <Link key={f.id} href={`/atelier/questions/new?theme=${id}&format=${f.id}`} className={`${btn} inline-flex items-center self-start`}>
+          <Link key={f.id} href={`/atelier/questions/new?theme=${id}&format=${f.id}`} className={`${btn} inline-flex items-center`}>
             Nouvelle question {f.label}
           </Link>
         ))}

@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { getQuiz, getQuizItemInputs, listQuestions, listThemes } from '@/server/atelier'
 import { AtelierShell } from '@/components/AtelierShell'
 import { QuizEditor, type QuestionChoice } from '@/components/QuizEditor'
+import { questionLabel } from '@/formats/registry'
 
 async function Body({ params }: { params: Promise<{ id: string }> }) {
   await connection()
@@ -19,7 +20,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const choices: QuestionChoice[] = questions.map((q) => ({
     id: q.id,
     theme: themeName.get(q.themeId) ?? '—',
-    label: (q.content?.swappedNames as string[] | undefined)?.join(' / ') ?? 'Question',
+    label: questionLabel(q),
   }))
   return (
     <AtelierShell title={quiz.title} back={{ href: '/atelier', label: 'Atelier' }}>

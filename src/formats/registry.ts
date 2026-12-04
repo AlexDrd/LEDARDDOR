@@ -20,6 +20,17 @@ export function getFormat(id: FormatId): FormatDef<unknown> {
   return f
 }
 
+/** Libellé court d'une question pour les listes (« Format : résumé ») ; « Question » si illisible. */
+export function questionLabel(q: { format: string; content: unknown }): string {
+  if (!isFormatId(q.format)) return 'Question'
+  try {
+    const f = getFormat(q.format)
+    return `${f.label} : ${f.summary(q.content)}`
+  } catch {
+    return 'Question'
+  }
+}
+
 export type ContentValidation = { ok: true } | { ok: false; errors: string[] }
 
 /** Valide le contenu d'une question avec le schéma de son format ; messages lisibles (chemin : message). */
