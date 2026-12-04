@@ -6,7 +6,7 @@ import { EditorForm as DrapeauxEditor } from './drapeaux/EditorForm'
 import { ScreenView as DrapeauxScreen } from './drapeaux/ScreenView'
 import { EditorForm as ComparaisonEditor } from './comparaison/EditorForm'
 import { ScreenView as ComparaisonScreen } from './comparaison/ScreenView'
-import { EditorForm as ClassementEditor } from './classement/Placeholder'
+import { EditorForm as ClassementEditor } from './classement/EditorForm'
 import { ScreenView as ClassementScreen } from './classement/ScreenView'
 import { EditorForm as SwapFaceEditor } from './swap-face/EditorForm'
 import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
@@ -21,7 +21,7 @@ export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewP
   'swap-face': { ScreenView: SwapFaceScreen, EditorForm: SwapFaceEditor as ComponentType<EditorProps> },
   drapeaux: { ScreenView: DrapeauxScreen, EditorForm: DrapeauxEditor as ComponentType<EditorProps> },
   comparaison: { ScreenView: ComparaisonScreen, EditorForm: ComparaisonEditor as ComponentType<EditorProps> },
-  classement: { ScreenView: ClassementScreen, EditorForm: ClassementEditor },
+  classement: { ScreenView: ClassementScreen, EditorForm: ClassementEditor as ComponentType<EditorProps> },
 }
 
 /** Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables). */
