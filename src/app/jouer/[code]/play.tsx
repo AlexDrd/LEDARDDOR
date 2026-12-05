@@ -145,18 +145,13 @@ export function Play({ code }: { code: string }) {
   )
 }
 
-function TeamPicker({ snapshot, code, token, nickname, current, onDone }: {
-  snapshot: PublicSnapshot
-  code: string
-  token: string | null
-  nickname: string
-  current?: string
-  onDone: (token: string) => void
-}) {
+function JoinForm({ code, onDone }: { code: string; onDone: (token: string) => void }) {
+  const [nickname, setNickname] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function pick(teamId: string) {
+  async function join(e: React.FormEvent) {
+    e.preventDefault()
     if (!nickname.trim()) {
       setError('Choisis un pseudo')
       return
@@ -167,8 +162,12 @@ function TeamPicker({ snapshot, code, token, nickname, current, onDone }: {
       const res = await fetch(`/api/games/${code}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: nickname.trim(), teamId, ...(token ? { token } : {}) }),
+        body: JSON.stringify({ nickname: nickname.trim() }),
       })
+      if (res.status === 409) {
+        setError('La partie a déjà commencé : impossible de la rejoindre.')
+        return
+      }
       if (!res.ok) throw new Error('join')
       const data = (await res.json()) as { token: string }
       try {
@@ -183,24 +182,21 @@ function TeamPicker({ snapshot, code, token, nickname, current, onDone }: {
   }
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-3">
-      {snapshot.teams.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          disabled={busy || t.id === current}
-          onClick={() => pick(t.id)}
-          className="rounded-2xl px-5 py-5 text-left text-xl font-bold text-white disabled:opacity-50"
-          style={{ backgroundColor: t.color }}
-        >
-          {t.name}
-          <span className="block text-sm font-medium opacity-90">
-            {t.players} joueur{t.players > 1 ? 's' : ''}
-          </span>
-        </button>
-      ))}
+    <form onSubmit={join} className="flex w-full max-w-sm flex-col gap-4">
+      <label htmlFor="nickname" className="text-lg">Ton pseudo</label>
+      <input
+        id="nickname"
+        value={nickname}
+        onChange={(e) => setNickname(e.target.value)}
+        maxLength={20}
+        autoComplete="off"
+        className="-mt-2 w-full rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-5 py-4 text-xl focus:outline-none"
+      />
+      <button type="submit" disabled={busy} className="rounded-2xl bg-[#B8864B] px-5 py-4 text-xl font-bold text-[#1F2F3A] disabled:opacity-50">
+        Rejoindre
+      </button>
       {error ? <p role="alert" className="text-center text-red-300">{error}</p> : null}
-    </div>
+    </form>
   )
 }
 
@@ -223,8 +219,6 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
     }
   }, [code, token, onGone])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
-  const [nickname, setNickname] = useState('')
-  const [changing, setChanging] = useState(false)
 
   if (!snapshot) {
     if (failed) {
@@ -252,20 +246,23 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
       <main className={shell}>
         <Title />
         <p className="text-lg">Partie {code}</p>
-        <label htmlFor="nickname" className="w-full max-w-sm text-lg">Ton pseudo</label>
-        <input
-          id="nickname"
-          value={nickname}
-          onChange={(e) => setNickname(e.target.value)}
-          maxLength={20}
-          autoComplete="off"
-          className="-mt-4 w-full max-w-sm rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-5 py-4 text-xl focus:outline-none"
-        />
-        <p className="w-full max-w-sm text-lg">Choisis ton équipe</p>
-        <TeamPicker snapshot={snapshot} code={code} token={null} nickname={nickname} onDone={onJoined} />
+        {snapshot.phase === 'lobby'
+          ? <JoinForm code={code} onDone={onJoined} />
+          : <p className="text-center text-xl">La partie a déjà commencé : impossible de la rejoindre.</p>}
       </main>
     )
   }
+
+  if (!me.teamId) {
+    return (
+      <main className={shell}>
+        <Title />
+        <p className="text-3xl font-bold">{me.nickname}</p>
+        <p className="text-center text-xl text-white/80">L&apos;animateur va te placer dans une équipe…</p>
+      </main>
+    )
+  }
+  const myTeamId = me.teamId
 
   const team = snapshot.teams.find((t) => t.id === me.teamId)
   const cur = snapshot.current
@@ -278,20 +275,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
     <main className={shell}>
       <Title />
       {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} /> : null}
-      {changing ? (
-        <div className="flex w-full max-w-sm flex-col items-center gap-3">
-          <p className="text-lg">Choisis ta nouvelle équipe</p>
-          <TeamPicker
-            snapshot={snapshot}
-            code={code}
-            token={token}
-            nickname={me.nickname}
-            current={me.teamId}
-            onDone={() => setChanging(false)}
-          />
-          <button type="button" onClick={() => setChanging(false)} className="py-3 text-white/70 underline">Annuler</button>
-        </div>
-      ) : TeamAnswer && cur?.view && round && round.status === 'open' ? (
+      {TeamAnswer && cur?.view && round && round.status === 'open' ? (
         <div className="w-full max-w-sm">
           <TeamAnswer
             key={cur.itemId + ':' + cur.step}
@@ -299,7 +283,7 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             round={round}
             myTeamAnswer={(snapshot as PlayerSnapshot).myTeamAnswer ?? null}
             code={code}
-            myTeamId={me.teamId}
+            myTeamId={myTeamId}
             teams={snapshot.teams}
             onAnswer={(text) => sendTeamAnswer(code, token, text)}
           />
@@ -319,15 +303,6 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
           {team ? <p className="text-xl text-white/80">Score de {team.name} : {team.score}</p> : null}
         </div>
       )}
-      {!changing ? (
-        <button
-          type="button"
-          onClick={() => setChanging(true)}
-          className="mt-auto w-full max-w-sm rounded-2xl border-2 border-white/30 px-5 py-4 text-lg font-semibold"
-        >
-          Changer d&apos;équipe
-        </button>
-      ) : null}
     </main>
   )
 }

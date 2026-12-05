@@ -121,7 +121,7 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       const p1 = await store.createPlayer({ gameId: g.id, teamId: t1.id, nickname: 'a', tokenHash: 'h1' })
       const p2 = await store.createPlayer({ gameId: g.id, teamId: t2.id, nickname: 'b', tokenHash: 'h2' })
       const ins = (p: typeof p1, roundKey: string, text: string) =>
-        store.insertAttempt({ gameId: g.id, roundKey, playerId: p.id, teamId: p.teamId, text, accepted: false })
+        store.insertAttempt({ gameId: g.id, roundKey, playerId: p.id, teamId: p.teamId!, text, accepted: false })
       await ins(p1, 'r1', 'a0')
       await ins(p1, 'r1', 'a1')
       for (let i = 0; i < 5; i++) await ins(p2, 'r1', 'b' + i)
@@ -140,6 +140,17 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       expect(await store.findPlayerByTokenHash(g.id, 'other')).toBeNull()
       await store.updatePlayerTeam(p.id, t2.id)
       expect((await store.findPlayerByTokenHash(g.id, 'hash1'))?.teamId).toBe(t2.id)
+    })
+
+    it('un joueur peut être sans équipe, puis placé, puis retiré', async () => {
+      const g = await newGame()
+      const [t1] = await store.listTeams(g.id)
+      const p = await store.createPlayer({ gameId: g.id, teamId: null, nickname: 'léa', tokenHash: 'hash-null' })
+      expect(p.teamId).toBeNull()
+      await store.updatePlayerTeam(p.id, t1.id)
+      expect((await store.findPlayerByTokenHash(g.id, 'hash-null'))?.teamId).toBe(t1.id)
+      await store.updatePlayerTeam(p.id, null)
+      expect((await store.listPlayers(g.id)).find((x) => x.id === p.id)?.teamId).toBeNull()
     })
 
     it('listPlayers renvoie les joueurs dans l\'ordre d\'arrivée', async () => {

@@ -70,7 +70,7 @@ export class MemoryGameStore implements GameStore {
       .map((t) => structuredClone(t))
   }
 
-  async createPlayer(input: { gameId: string; teamId: string; nickname: string; tokenHash: string }): Promise<PlayerRow> {
+  async createPlayer(input: Parameters<GameStore['createPlayer']>[0]): Promise<PlayerRow> {
     const row: PlayerRow = { id: crypto.randomUUID(), ...input }
     this.players.set(row.id, { row, seq: this.seq++ })
     return structuredClone(row)
@@ -83,7 +83,7 @@ export class MemoryGameStore implements GameStore {
     return null
   }
 
-  async updatePlayerTeam(playerId: string, teamId: string): Promise<void> {
+  async updatePlayerTeam(playerId: string, teamId: string | null): Promise<void> {
     const p = this.players.get(playerId)
     if (p) p.row = { ...p.row, teamId }
   }

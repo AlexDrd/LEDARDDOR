@@ -26,6 +26,14 @@ const items: QuizItemRow[] = [{
 interface Ctx { d: Deps; store: MemoryGameStore; code: string; teamA: string; teamB: string; a1: string; a2: string; b1: string }
 let c: Ctx
 
+
+/** Rejoint puis est placé par l'animateur (les joueurs arrivent sans équipe). */
+async function joinTo(d: Deps, code: string, nickname: string, teamId: string) {
+  const r = await joinGame(d, code, { nickname })
+  await hostAction(d, code, { type: 'assignPlayer', playerId: r.playerId, teamId })
+  return r
+}
+
 beforeEach(async () => {
   const store = new MemoryGameStore()
   store.seedQuiz(quizId, items)
@@ -33,9 +41,9 @@ beforeEach(async () => {
   const { code } = await createGame(d, { quizId, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] })
   const g = (await store.getGameByCode(code))!
   const [ta, tb] = await store.listTeams(g.id)
-  const a1 = await joinGame(d, code, { nickname: 'a1', teamId: ta.id })
-  const a2 = await joinGame(d, code, { nickname: 'a2', teamId: ta.id })
-  const b1 = await joinGame(d, code, { nickname: 'b1', teamId: tb.id })
+  const a1 = await joinTo(d, code, 'a1', ta.id)
+  const a2 = await joinTo(d, code, 'a2', ta.id)
+  const b1 = await joinTo(d, code, 'b1', tb.id)
   c = { d, store, code, teamA: ta.id, teamB: tb.id, a1: a1.token, a2: a2.token, b1: b1.token }
   await hostAction(d, code, { type: 'start' })
   await hostAction(d, code, { type: 'next' }) // étape 1 : manche ouverte, équipe A a la main

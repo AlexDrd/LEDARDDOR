@@ -1,6 +1,6 @@
 import { ZodError } from 'zod'
 import { HostOnlyError } from './auth'
-import { NotFoundError, ValidationError } from './game-service'
+import { GameStartedError, NotFoundError, ValidationError } from './game-service'
 
 export type Ctx = { params: Promise<{ code: string }> }
 
@@ -12,6 +12,7 @@ export function handleError(e: unknown): Response {
   if (e instanceof HostOnlyError) return json({ error: e.message }, 401)
   if (e instanceof ZodError) return json({ error: 'Requête invalide', issues: e.issues }, 400)
   if (e instanceof ValidationError) return json({ error: e.message }, 400)
+  if (e instanceof GameStartedError) return json({ error: e.message }, 409)
   console.error(e)
   return json({ error: 'Erreur interne' }, 500)
 }

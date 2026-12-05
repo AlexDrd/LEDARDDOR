@@ -1,5 +1,6 @@
 import { applyWin, initialState, reduceHost } from '@/engine/reducer'
 import { canJudge } from '@/engine/duel'
+import { balanceTeams } from '@/engine/team-assign'
 import { applyGuess, expireTurn, turnTeamId } from '@/engine/turns'
 import type { GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
@@ -14,7 +15,12 @@ export interface Deps { store: GameStore; broadcaster: Broadcaster }
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}
 export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late' | 'recorded' | 'not_your_turn'
-export type HostCommand = HostAction
+export type HostCommand =
+  | HostAction
+  /** Place (ou retire, `teamId: null`) un joueur. Au salon : libre. En jeu : seulement un joueur encore sans équipe. */
+  | { type: 'assignPlayer'; playerId: string; teamId: string | null }
+  /** Répartit au hasard, en équilibrant, les joueurs encore sans équipe. */
+  | { type: 'autoAssign' }
   | { type: 'duelJudge'; ok: boolean; face?: number; expected: number }
   | { type: 'duelUndo'; expected: number }
   | { type: 'acceptAttempt'; attemptId: string }
@@ -81,24 +87,44 @@ export async function createGame(d: Deps, input: { quizId: string; teams: { name
   throw new Error('Impossible de générer un code de partie')
 }
 
-export async function joinGame(d: Deps, code: string, input: { nickname: string; teamId: string; token?: string }) {
+export class GameStartedError extends Error {}
+
+/**
+ * Rejoindre : le joueur arrive sans équipe, c'est l'animateur qui le place.
+ * Seulement au salon ; un joueur déjà inscrit (même jeton) retrouve sa place à tout moment.
+ */
+export async function joinGame(d: Deps, code: string, input: { nickname: string; token?: string }) {
   const g = await load(d, code)
+  const existing = input.token ? await d.store.findPlayerByTokenHash(g.id, hashToken(input.token)) : null
+  if (existing && input.token) return { playerId: existing.id, teamId: existing.teamId, token: input.token }
   const nickname = input.nickname.trim()
   if (nickname.length < 1 || nickname.length > 20) throw new ValidationError('Le pseudo doit faire de 1 à 20 caractères')
-  const teams = await d.store.listTeams(g.id)
-  if (!teams.some((t) => t.id === input.teamId)) throw new ValidationError('Équipe inconnue')
-  let result: { playerId: string; teamId: string; token: string }
-  const existing = input.token ? await d.store.findPlayerByTokenHash(g.id, hashToken(input.token)) : null
-  if (existing && input.token) {
-    if (existing.teamId !== input.teamId) await d.store.updatePlayerTeam(existing.id, input.teamId)
-    result = { playerId: existing.id, teamId: input.teamId, token: input.token }
-  } else {
-    const token = generatePlayerToken()
-    const p = await d.store.createPlayer({ gameId: g.id, teamId: input.teamId, nickname, tokenHash: hashToken(token) })
-    result = { playerId: p.id, teamId: p.teamId, token }
-  }
+  if (g.state.phase !== 'lobby') throw new GameStartedError('La partie a déjà commencé')
+  const token = generatePlayerToken()
+  const p = await d.store.createPlayer({ gameId: g.id, teamId: null, nickname, tokenHash: hashToken(token) })
   await touch(d, code)
-  return result
+  return { playerId: p.id, teamId: p.teamId, token }
+}
+
+/** Place au hasard (en équilibrant) les joueurs sans équipe ; true si au moins un a été placé. */
+async function placeUnassigned(d: Deps, gameId: string): Promise<boolean> {
+  const [teams, players] = await Promise.all([d.store.listTeams(gameId), d.store.listPlayers(gameId)])
+  const counts = teams.map((t) => ({ id: t.id, count: players.filter((p) => p.teamId === t.id).length }))
+  const placed = balanceTeams(counts, players.filter((p) => p.teamId === null).map((p) => p.id))
+  for (const { playerId, teamId } of placed) await d.store.updatePlayerTeam(playerId, teamId)
+  return placed.length > 0
+}
+
+async function assignPlayer(d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'assignPlayer' }>): Promise<void> {
+  const player = (await d.store.listPlayers(g.id)).find((p) => p.id === cmd.playerId)
+  if (!player) throw new ValidationError('Joueur inconnu')
+  if (cmd.teamId !== null && !(await d.store.listTeams(g.id)).some((t) => t.id === cmd.teamId)) throw new ValidationError('Équipe inconnue')
+  if (g.state.phase === 'ended') return
+  // En jeu, on ne déplace personne (les réponses d'équipe en cours resteraient à l'ancienne) : on ne fait que placer un retardataire.
+  if (g.state.phase === 'playing' && (player.teamId !== null || cmd.teamId === null)) return
+  if (player.teamId === cmd.teamId) return
+  await d.store.updatePlayerTeam(player.id, cmd.teamId)
+  await touch(d, code)
 }
 
 export async function getPublicSnapshot(d: Deps, code: string): Promise<PublicSnapshot> {
@@ -112,7 +138,7 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
   if (!p) throw new NotFoundError('Joueur introuvable')
   const snap = await buildPublic(d.store, g, await d.store.getQuizItems(g.quizId))
   const key = g.state.round?.team ? g.state.round.key : null
-  const myTeamAnswer = key ? ((await latestTeamAnswers(d.store, g.id, key, [p.teamId])).get(p.teamId) ?? null) : null
+  const myTeamAnswer = key && p.teamId ? ((await latestTeamAnswers(d.store, g.id, key, [p.teamId])).get(p.teamId) ?? null) : null
   return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer }
 }
 
@@ -127,7 +153,8 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const rawAttempts = !round ? []
     : round.team ? await d.store.latestAttemptPerTeam(g.id, round.key, snap.teams.map((t) => t.id))
     : await d.store.listAttempts(g.id, round.key, 50)
-  const nicknames = new Map((await d.store.listPlayers(g.id)).map((p) => [p.id, p.nickname]))
+  const allPlayers = await d.store.listPlayers(g.id)
+  const nicknames = new Map(allPlayers.map((p) => [p.id, p.nickname]))
   const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))
   const position = row ? g.state.index + 1 : 0
   let duel: HostSnapshot['duel'] = null
@@ -143,7 +170,8 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
         : {}),
     }
   }
-  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), duel }
+  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), duel,
+    players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId })) }
 }
 
 /** claimWin → points → applyWin, pour la manche ouverte courante. */
@@ -167,7 +195,7 @@ async function winRound(
 }
 
 async function submitTurnGuess(
-  d: Deps, code: string, g: GameRow, p: PlayerRow, rows: QuizItemRow[], text: string,
+  d: Deps, code: string, g: GameRow, p: PlayerRow & { teamId: string }, rows: QuizItemRow[], text: string,
 ): Promise<AnswerResult> {
   const idx = g.state.index
   const row = rows[idx]
@@ -234,8 +262,10 @@ export async function tickGame(d: Deps, code: string): Promise<boolean> {
 
 export async function submitAnswer(d: Deps, code: string, token: string, text: string): Promise<AnswerResult> {
   const g = await load(d, code)
-  const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
-  if (!p) throw new NotFoundError('Joueur introuvable')
+  const found = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
+  if (!found) throw new NotFoundError('Joueur introuvable')
+  if (found.teamId === null) throw new ValidationError('Pas encore d’équipe : l’animateur doit te placer')
+  const p = { ...found, teamId: found.teamId }
   const s = g.state
   if (s.phase !== 'playing' || s.round?.status !== 'open') return 'closed'
   const rows = await d.store.getQuizItems(g.quizId)
@@ -318,6 +348,18 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   if (cmd.type === 'duelJudge' || cmd.type === 'duelUndo') {
     await duelCommand(d, code, g, cmd)
     return
+  }
+  if (cmd.type === 'assignPlayer') {
+    await assignPlayer(d, code, g, cmd)
+    return
+  }
+  if (cmd.type === 'autoAssign') {
+    if (g.state.phase === 'lobby' && (await placeUnassigned(d, g.id))) await touch(d, code)
+    return
+  }
+  if (cmd.type === 'start' && g.state.phase === 'lobby') {
+    // Personne ne joue sans équipe : les joueurs restants sont répartis au lancement.
+    await placeUnassigned(d, g.id)
   }
   if (cmd.type === 'adjustScore') {
     await d.store.addScoreEvent({ gameId: g.id, teamId: cmd.teamId, points: cmd.points, reason: cmd.reason, roundKey: null })

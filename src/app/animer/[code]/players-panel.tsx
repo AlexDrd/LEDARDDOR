@@ -1,0 +1,97 @@
+'use client'
+
+import type { HostSnapshot } from '@/engine/snapshot'
+
+type Player = HostSnapshot['players'][number]
+type Team = HostSnapshot['teams'][number]
+
+/**
+ * Placement des joueurs : sous chaque pseudo, un bouton par équipe (couleur de l'équipe).
+ * Au salon : placer, déplacer, retirer. En jeu (`lobby` faux) : seulement placer les joueurs encore sans équipe.
+ */
+export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: {
+  players: Player[]
+  teams: Team[]
+  lobby: boolean
+  busy: string | null
+  onAssign: (playerId: string, teamId: string | null) => void
+  onAuto: () => void
+}) {
+  const unassigned = players.filter((p) => p.teamId === null)
+  if (!lobby && unassigned.length === 0) return null
+
+  const row = (p: Player) => (
+    <li key={p.id} className="flex flex-col gap-2 rounded-2xl bg-white/5 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-xl font-bold">{p.nickname}</span>
+        {lobby && p.teamId !== null ? (
+          <button
+            type="button"
+            disabled={busy === `assign:${p.id}`}
+            onClick={() => onAssign(p.id, null)}
+            className="shrink-0 rounded-xl px-3 py-1 text-sm text-white/70 underline disabled:opacity-40"
+          >
+            Retirer
+          </button>
+        ) : null}
+      </div>
+      <div className="flex gap-2">
+        {teams.map((t) => {
+          const current = p.teamId === t.id
+          return (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={current}
+              disabled={current || busy === `assign:${p.id}`}
+              onClick={() => onAssign(p.id, t.id)}
+              className="min-h-12 min-w-0 flex-1 truncate rounded-xl px-2 text-base font-bold text-white disabled:cursor-default active:brightness-90"
+              style={{
+                backgroundColor: current ? t.color : 'transparent',
+                border: `3px solid ${t.color}`,
+                opacity: !current && p.teamId !== null ? 0.6 : 1,
+              }}
+            >
+              {t.name}
+            </button>
+          )
+        })}
+      </div>
+    </li>
+  )
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4" aria-label="Équipes des joueurs">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold">
+          {players.length} joueur{players.length > 1 ? 's' : ''}
+          {unassigned.length ? <span className="font-normal text-white/70"> · {unassigned.length} sans équipe</span> : null}
+        </h2>
+        {lobby && unassigned.length ? (
+          <button
+            type="button"
+            disabled={busy === 'autoAssign'}
+            onClick={onAuto}
+            className="shrink-0 rounded-xl border-2 border-[#B8864B] px-3 py-2 text-sm font-bold disabled:opacity-40"
+          >
+            Répartir au hasard
+          </button>
+        ) : null}
+      </div>
+      {players.length === 0 ? <p className="text-white/70">En attente des joueurs (QR code à l&apos;écran).</p> : null}
+      {unassigned.length ? <ul className="flex flex-col gap-2">{unassigned.map(row)}</ul> : null}
+      {lobby
+        ? teams.map((t) => {
+            const members = players.filter((p) => p.teamId === t.id)
+            if (members.length === 0) return null
+            return (
+              <div key={t.id} className="flex flex-col gap-2">
+                <h3 className="text-base font-bold" style={{ color: t.color }}>{t.name} ({members.length})</h3>
+                <ul className="flex flex-col gap-2">{members.map(row)}</ul>
+              </div>
+            )
+          })
+        : null}
+    </section>
+  )
+}

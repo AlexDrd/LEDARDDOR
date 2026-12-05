@@ -11,6 +11,8 @@ export interface PublicSnapshot {
   phase: GameState['phase']
   overlay: GameState['overlay']
   teams: TeamView[]
+  /** Pseudos des joueurs pas encore placés dans une équipe (ordre d'arrivée). */
+  unassigned: string[]
   current: null | {
     itemId: string
     kind: ItemKind
@@ -46,7 +48,7 @@ export interface PublicSnapshot {
   }
 }
 export interface PlayerSnapshot extends PublicSnapshot {
-  me: { playerId: string; nickname: string; teamId: string }
+  me: { playerId: string; nickname: string; teamId: string | null }
   /** dernière réponse de l'équipe actuelle du joueur pour la manche équipe en cours */
   myTeamAnswer: string | null
 }
@@ -59,6 +61,8 @@ export interface HostSnapshot extends PublicSnapshot {
   total: number
   attempts: HostAttempt[]
   nextLabel: string | null
+  /** Tous les joueurs (ordre d'arrivée), pour les placer dans les équipes. */
+  players: { id: string; nickname: string; teamId: string | null }[]
   /** Manche duel (ouverte ou fermée) ; `expected` = longueur de l'historique vue par l'animateur. */
   duel: null | {
     prompt: string | null

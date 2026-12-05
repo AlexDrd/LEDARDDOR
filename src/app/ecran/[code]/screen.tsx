@@ -100,13 +100,47 @@ function useNameRows(): number {
   return Math.max(3, Math.floor((h - 576) / 52))
 }
 
+/** Liste de pseudos à 48 px ; au-delà de la capacité, « +N ». */
+function NameList({ names, capacity, cols, muted }: { names: string[]; capacity: number; cols: 1 | 2; muted?: boolean }) {
+  const extra = names.length > capacity ? names.length - (capacity - 1) : 0
+  const shown = extra ? names.slice(0, capacity - 1) : names
+  return (
+    <ul className={`grid gap-x-6 gap-y-1 ${cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+      {shown.map((n, i) => (
+        <li key={`${n}-${i}`} className={`tv-fade-in truncate text-5xl leading-none ${muted ? 'text-white/60' : 'text-white/90'}`}>{n}</li>
+      ))}
+      {extra ? <li className="text-5xl leading-none text-[#B8864B]">+{extra}</li> : null}
+    </ul>
+  )
+}
+
+function TeamColumn({ teams, rows }: { teams: TeamView[]; rows: number }) {
+  // Deux équipes empilées se partagent la hauteur (une ligne de titre en plus par carte).
+  const perCard = teams.length > 1 ? Math.max(2, Math.floor((rows - 1) / 2)) : rows
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
+      {teams.map((t) => (
+        <div key={t.id} className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-3xl bg-white/10 p-6" style={{ borderTop: `12px solid ${t.color}` }}>
+          <p className="flex items-baseline justify-between gap-4 text-5xl font-bold leading-none">
+            <span className="truncate">{t.name}</span>
+            <span className="shrink-0 text-4xl text-white/70">{t.players}</span>
+          </p>
+          <NameList names={t.nicknames} capacity={perCard} cols={1} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
   // Rendu uniquement après le clic de lancement (donc côté navigateur).
   const origin = window.location.origin
   const url = `${origin}/jouer/${snapshot.code}`
   const rows = useNameRows()
-  const cols = snapshot.teams.length <= 2 ? 2 : 1
-  const capacity = rows * cols
+  const half = Math.ceil(snapshot.teams.length / 2)
+  const left = snapshot.teams.slice(0, half)
+  const right = snapshot.teams.slice(half)
+  const connected = snapshot.unassigned.length + snapshot.teams.reduce((n, t) => n + t.players, 0)
   return (
     <div className="flex min-h-0 w-full flex-col items-center gap-6">
       <h1 className="text-6xl font-bold leading-none text-[#B8864B]">Le Dard d&apos;Or</h1>
@@ -123,22 +157,17 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
           <p className="text-2xl text-white/70">Animateur</p>
         </div>
       </div>
-      <div className="flex w-full min-h-0 justify-center gap-6">
-        {snapshot.teams.map((t) => {
-          const extra = t.nicknames.length > capacity ? t.nicknames.length - (capacity - 1) : 0
-          const shown = extra ? t.nicknames.slice(0, capacity - 1) : t.nicknames
-          return (
-            <div key={t.id} className="flex min-w-64 flex-1 flex-col gap-3 overflow-hidden rounded-3xl bg-white/10 p-6" style={{ borderTop: `12px solid ${t.color}`, maxWidth: cols === 2 ? '48%' : undefined }}>
-              <p className="truncate text-5xl font-bold leading-none">{t.name}</p>
-              <ul className={`grid gap-x-6 gap-y-1 ${cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                {shown.map((n, i) => (
-                  <li key={i} className="tv-fade-in truncate text-5xl leading-none text-white/90">{n}</li>
-                ))}
-                {extra ? <li className="text-5xl leading-none text-[#B8864B]">+{extra}</li> : null}
-              </ul>
-            </div>
-          )
-        })}
+      <div className="flex w-full min-h-0 flex-1 justify-center gap-6">
+        <TeamColumn teams={left} rows={rows} />
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-3xl border-4 border-dashed border-white/25 p-6">
+          <p className="flex items-baseline justify-between gap-4 text-5xl font-bold leading-none text-white/80">
+            <span>Sans équipe</span>
+            <span className="shrink-0 text-4xl">{snapshot.unassigned.length}</span>
+          </p>
+          <p className="text-3xl text-white/60">{connected} connecté{connected > 1 ? 's' : ''}</p>
+          <NameList names={snapshot.unassigned} capacity={Math.max(2, (rows - 1) * 2)} cols={2} muted />
+        </div>
+        <TeamColumn teams={right} rows={rows} />
       </div>
     </div>
   )

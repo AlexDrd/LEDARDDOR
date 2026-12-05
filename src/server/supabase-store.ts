@@ -102,7 +102,7 @@ export class SupabaseGameStore implements GameStore {
     return r ? toPlayer(r) : null
   }
 
-  async updatePlayerTeam(playerId: string, teamId: string): Promise<void> {
+  async updatePlayerTeam(playerId: string, teamId: string | null): Promise<void> {
     check(await this.db.from('players').update({ team_id: teamId }).eq('id', playerId), 'updatePlayerTeam')
   }
 

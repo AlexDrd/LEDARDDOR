@@ -12,6 +12,7 @@ import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
 import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
+import { PlayersPanel } from './players-panel'
 import { TeamControls } from './team-controls'
 
 const shell = 'flex min-h-dvh flex-col bg-[#1F2F3A] text-white'
@@ -22,6 +23,8 @@ type Command =
   | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
   | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
+  | { type: 'assignPlayer'; playerId: string; teamId: string | null }
+  | { type: 'autoAssign' }
   | DuelCommand
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
@@ -106,6 +109,11 @@ export function Remote({ code }: { code: string }) {
   const vote = voteProgress(snapshot)
   const hint = nextHint(snapshot)
   const tvUrl = typeof window === 'undefined' ? `/ecran/${snapshot.code}` : `${window.location.host}/ecran/${snapshot.code}`
+  const start = () => {
+    const left = snapshot.players.filter((p) => p.teamId === null).length
+    if (left && !window.confirm(`${left} joueur${left > 1 ? 's' : ''} sans équipe ser${left > 1 ? 'ont répartis' : 'a placé'} au hasard. Lancer ?`)) return
+    void run('start', { type: 'start' })
+  }
   const navigate = (type: 'prev' | 'next') => {
     if (type === 'next' && hint?.endsGame && !window.confirm('C’était le dernier élément : terminer la partie ?')) return
     navigator.vibrate?.(15)
@@ -137,6 +145,15 @@ export function Remote({ code }: { code: string }) {
             <p className="mt-2 text-sm text-white/70">Les joueurs rejoignent avec le QR code affiché à l&apos;écran.</p>
           </section>
         ) : null}
+        <PlayersPanel
+          players={snapshot.players}
+          teams={snapshot.teams}
+          lobby={snapshot.phase === 'lobby'}
+          busy={busy}
+          onAssign={(playerId, teamId) => void run(`assign:${playerId}`, { type: 'assignPlayer', playerId, teamId })}
+          onAuto={() => void run('autoAssign', { type: 'autoAssign' })}
+        />
+
         {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (
           <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
             {snapshot.host.answer ? (
@@ -232,7 +249,7 @@ export function Remote({ code }: { code: string }) {
         {error ? <p role="alert" className="text-center text-base text-red-300">{error}</p> : null}
         <div className="flex gap-3">
           {c.canStart ? (
-            <button type="button" disabled={busy === 'start'} onClick={() => void run('start', { type: 'start' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
+            <button type="button" disabled={busy === 'start'} onClick={start} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
               Lancer
             </button>
           ) : (

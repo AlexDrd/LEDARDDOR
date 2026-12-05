@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mergeSnapshot, type PublicSnapshot } from '@/engine/snapshot'
 
 const snap = (version: number): PublicSnapshot => ({
-  code: 'ABCD', version, serverNow: 0, phase: 'lobby', overlay: null, teams: [], current: null,
+  code: 'ABCD', version, serverNow: 0, phase: 'lobby', overlay: null, teams: [], unassigned: [], current: null,
 })
 
 describe('mergeSnapshot', () => {

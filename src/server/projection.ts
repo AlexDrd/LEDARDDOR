@@ -137,6 +137,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
       const ps = players.filter((p) => p.teamId === t.id)
       return { id: t.id, name: t.name, color: t.color, score: scores[t.id] ?? 0, players: ps.length, nicknames: ps.map((p) => p.nickname) }
     }),
+    unassigned: players.filter((p) => p.teamId === null).map((p) => p.nickname),
     current,
   }
 }

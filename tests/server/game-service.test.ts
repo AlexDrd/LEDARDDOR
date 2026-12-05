@@ -30,6 +30,14 @@ const ANSWER = 'Lionel PUTIN'
 interface Ctx { d: Deps; b: RecordingBroadcaster; store: MemoryGameStore; code: string; teamA: string; teamB: string; a1: string; a2: string; b1: string }
 let c: Ctx
 
+
+/** Rejoint puis est placé par l'animateur (les joueurs arrivent sans équipe). */
+async function joinTo(d: Deps, code: string, nickname: string, teamId: string) {
+  const r = await joinGame(d, code, { nickname })
+  await hostAction(d, code, { type: 'assignPlayer', playerId: r.playerId, teamId })
+  return r
+}
+
 async function setup(quiz: QuizItemRow[] = items): Promise<Ctx> {
   const store = new MemoryGameStore()
   store.seedQuiz(quizId, quiz)
@@ -38,9 +46,9 @@ async function setup(quiz: QuizItemRow[] = items): Promise<Ctx> {
   const { code } = await createGame(d, { quizId, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] })
   const g = (await store.getGameByCode(code))!
   const [ta, tb] = await store.listTeams(g.id)
-  const a1 = await joinGame(d, code, { nickname: 'a1', teamId: ta.id })
-  const a2 = await joinGame(d, code, { nickname: 'a2', teamId: ta.id })
-  const b1 = await joinGame(d, code, { nickname: 'b1', teamId: tb.id })
+  const a1 = await joinTo(d, code, 'a1', ta.id)
+  const a2 = await joinTo(d, code, 'a2', ta.id)
+  const b1 = await joinTo(d, code, 'b1', tb.id)
   return { d, b, store, code, teamA: ta.id, teamB: tb.id, a1: a1.token, a2: a2.token, b1: b1.token }
 }
 const act = (t: Parameters<typeof hostAction>[2]) => hostAction(c.d, c.code, t)
@@ -59,17 +67,76 @@ describe('game-service', () => {
     await expect(createGame(c.d, { quizId, teams: t(5) })).rejects.toThrow()
   })
 
-  it('rejoindre avec le même jeton garde le joueur et change d’équipe', async () => {
-    const again = await joinGame(c.d, c.code, { nickname: 'a1', teamId: c.teamB, token: c.a1 })
-    expect(again.token).toBe(c.a1)
-    expect(again.teamId).toBe(c.teamB)
-    const snap = await getPlayerSnapshot(c.d, c.code, c.a1)
-    expect(snap.me.teamId).toBe(c.teamB)
+  it('rejoindre avec le même jeton garde le joueur et son équipe', async () => {
+    const again = await joinGame(c.d, c.code, { nickname: 'autre', token: c.a1 })
+    expect(again).toMatchObject({ token: c.a1, teamId: c.teamA })
     const g = (await c.store.getGameByCode(c.code))!
     expect(await c.store.listPlayers(g.id)).toHaveLength(3)
-    expect(snap.teams.find((t) => t.id === c.teamB)!.nicknames).toEqual(['a1', 'b1'])
-    await expect(joinGame(c.d, c.code, { nickname: '  ', teamId: c.teamA })).rejects.toThrow()
-    await expect(joinGame(c.d, c.code, { nickname: 'x', teamId: crypto.randomUUID() })).rejects.toThrow()
+    await expect(joinGame(c.d, c.code, { nickname: '  ' })).rejects.toThrow()
+  })
+
+  it('un nouveau joueur arrive sans équipe et apparaît au milieu', async () => {
+    const r = await joinGame(c.d, c.code, { nickname: 'Sheepeo' })
+    expect(r.teamId).toBeNull()
+    const pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.unassigned).toEqual(['Sheepeo'])
+    expect(pub.teams.flatMap((t) => t.nicknames)).not.toContain('Sheepeo')
+    expect((await getPlayerSnapshot(c.d, c.code, r.token)).me.teamId).toBeNull()
+    const host = await getHostSnapshot(c.d, c.code)
+    expect(host.players.find((p) => p.nickname === 'Sheepeo')).toEqual({ id: r.playerId, nickname: 'Sheepeo', teamId: null })
+  })
+
+  it('l’animateur place, déplace puis retire un joueur au salon', async () => {
+    const r = await joinGame(c.d, c.code, { nickname: 'Sheepeo' })
+    await act({ type: 'assignPlayer', playerId: r.playerId, teamId: c.teamB })
+    let pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.unassigned).toEqual([])
+    expect(pub.teams.find((t) => t.id === c.teamB)!.nicknames).toEqual(['b1', 'Sheepeo'])
+    await act({ type: 'assignPlayer', playerId: r.playerId, teamId: c.teamA })
+    expect((await getPlayerSnapshot(c.d, c.code, r.token)).me.teamId).toBe(c.teamA)
+    await act({ type: 'assignPlayer', playerId: r.playerId, teamId: null })
+    pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.unassigned).toEqual(['Sheepeo'])
+  })
+
+  it('placer : joueur ou équipe inconnus refusés', async () => {
+    const r = await joinGame(c.d, c.code, { nickname: 'x' })
+    await expect(act({ type: 'assignPlayer', playerId: crypto.randomUUID(), teamId: c.teamA })).rejects.toThrow()
+    await expect(act({ type: 'assignPlayer', playerId: r.playerId, teamId: crypto.randomUUID() })).rejects.toThrow()
+  })
+
+  it('répartir au hasard place tout le monde en équilibrant', async () => {
+    for (const n of ['p1', 'p2', 'p3']) await joinGame(c.d, c.code, { nickname: n })
+    await act({ type: 'autoAssign' })
+    const pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.unassigned).toEqual([])
+    expect(pub.teams.map((t) => t.players).sort()).toEqual([3, 3])
+  })
+
+  it('le lancement place les joueurs restants ; ensuite on ne peut plus rejoindre', async () => {
+    const r = await joinGame(c.d, c.code, { nickname: 'tard' })
+    await act({ type: 'start' })
+    expect((await getPlayerSnapshot(c.d, c.code, r.token)).me.teamId).not.toBeNull()
+    await expect(joinGame(c.d, c.code, { nickname: 'trop tard' })).rejects.toThrow('déjà commencé')
+    // un joueur déjà inscrit retrouve sa place
+    expect((await joinGame(c.d, c.code, { nickname: 'b1', token: c.b1 })).teamId).toBe(c.teamB)
+  })
+
+  it('en jeu : on ne déplace pas un joueur placé', async () => {
+    await toQ1()
+    const g = (await c.store.getGameByCode(c.code))!
+    const b1 = (await c.store.listPlayers(g.id)).find((p) => p.nickname === 'b1')!
+    await act({ type: 'assignPlayer', playerId: b1.id, teamId: c.teamA })
+    await act({ type: 'assignPlayer', playerId: b1.id, teamId: null })
+    expect((await getPlayerSnapshot(c.d, c.code, c.b1)).me.teamId).toBe(c.teamB)
+  })
+
+  it('un joueur sans équipe ne peut pas répondre', async () => {
+    const g = (await c.store.getGameByCode(c.code))!
+    await toQ1()
+    const a1 = (await c.store.listPlayers(g.id)).find((p) => p.nickname === 'a1')!
+    await c.store.updatePlayerTeam(a1.id, null) // cas limite : arrivé pendant le lancement
+    await expect(submitAnswer(c.d, c.code, c.a1, ANSWER)).rejects.toThrow('équipe')
   })
 
   it('getPlayerSnapshot après rechargement renvoie équipe et question courante', async () => {
@@ -200,7 +267,7 @@ describe('game-service', () => {
 
   it('10 joueurs qui rejoignent en même temps → 10 succès, 10 joueurs, aucune erreur', async () => {
     const results = await Promise.all(
-      Array.from({ length: 10 }, (_, i) => joinGame(c.d, c.code, { nickname: `p${i}`, teamId: i % 2 ? c.teamA : c.teamB })),
+      Array.from({ length: 10 }, (_, i) => joinGame(c.d, c.code, { nickname: `p${i}` })),
     )
     expect(new Set(results.map((r) => r.token)).size).toBe(10)
     const g = (await c.store.getGameByCode(c.code))!
@@ -209,7 +276,8 @@ describe('game-service', () => {
 
   it('une victoire pendant une rafale d’arrivées est bien appliquée', async () => {
     await toQ1()
-    const joins = Array.from({ length: 10 }, (_, i) => joinGame(c.d, c.code, { nickname: `r${i}`, teamId: c.teamB }))
+    // Retours de joueurs déjà inscrits (rechargements) pendant la victoire : plus d'arrivée en jeu.
+    const joins = Array.from({ length: 10 }, (_, i) => joinGame(c.d, c.code, { nickname: `r${i}`, token: [c.a2, c.b1][i % 2] }))
     const [res] = await Promise.all([submitAnswer(c.d, c.code, c.a1, ANSWER), ...joins])
     expect(res).toBe('won')
     const snap = await getPublicSnapshot(c.d, c.code)
@@ -267,7 +335,7 @@ describe('game-service — Drapeaux', () => {
     const { code } = await createGame(d, { quizId: qz, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] })
     const g = (await store.getGameByCode(code))!
     const [ta] = await store.listTeams(g.id)
-    const { token } = await joinGame(d, code, { nickname: 'a1', teamId: ta.id })
+    const { token } = await joinTo(d, code, 'a1', ta.id)
     await hostAction(d, code, { type: 'start' })
     await hostAction(d, code, { type: 'next' })
     expect(await submitAnswer(d, code, token, 'Islande')).toBe('wrong')
@@ -369,7 +437,9 @@ describe('réponses par équipe (comparaison)', () => {
 
   it('changement d’équipe : voit la réponse de l’équipe actuelle', async () => {
     await submitAnswer(c.d, c.code, c.a1, 'A')
-    await joinGame(c.d, c.code, { nickname: 'b1', teamId: c.teamA, token: c.b1 })
+    const g = (await c.store.getGameByCode(c.code))!
+    const b1 = (await c.store.listPlayers(g.id)).find((p) => p.nickname === 'b1')!
+    await c.store.updatePlayerTeam(b1.id, c.teamA) // déplacé au niveau du stockage : on vérifie la projection
     expect((await getPlayerSnapshot(c.d, c.code, c.b1)).myTeamAnswer).toBe('A')
   })
 })
