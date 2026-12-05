@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HostAttempt, HostSnapshot } from '@/engine/snapshot'
-import { canAccept, controlsFor, formatVote, headerLabel, latestPerTeam, newestFirst, voteProgress } from '@/app/animer/[code]/remote-logic'
+import { canAccept, controlsFor, formatVote, headerLabel, latestPerTeam, newestFirst, nextHint, voteProgress } from '@/app/animer/[code]/remote-logic'
 
 function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
   return {
@@ -123,5 +123,31 @@ describe('formatVote', () => {
   it('autres formats ou vue absente : texte tel quel', () => {
     expect(formatVote({ format: 'comparaison', step: 1, data: { items } }, 'aaa111')).toBe('aaa111')
     expect(formatVote(undefined, 'A')).toBe('A')
+  })
+})
+
+describe('nextHint', () => {
+  const at = (step: number, steps: number, kind: 'question' | 'title' = 'question') =>
+    ({ itemId: 'i', kind, label: null, step, stepStartedAt: null, steps, view: null, round: null })
+  it('étape suivante dans la même question', () => {
+    expect(nextHint(snap({ current: at(0, 3), nextLabel: 'Drapeaux' }))).toEqual({ text: 'Étape 2/3', endsGame: false })
+  })
+  it('dernière étape : annonce l’élément suivant', () => {
+    expect(nextHint(snap({ current: at(2, 3), nextLabel: 'Drapeaux : Zambie' }))).toEqual({ text: 'Drapeaux : Zambie', endsGame: false })
+    expect(nextHint(snap({ current: at(0, 1, 'title'), nextLabel: 'Scores' }))).toEqual({ text: 'Scores', endsGame: false })
+  })
+  it('dernier élément, dernière étape : termine la partie', () => {
+    expect(nextHint(snap({ current: at(2, 3), position: 12, total: 12, nextLabel: null }))).toEqual({ text: 'Fin de la partie', endsGame: true })
+  })
+  it('hors jeu : rien', () => {
+    expect(nextHint(snap({ phase: 'lobby', current: null }))).toBeNull()
+  })
+})
+
+describe('controlsFor : précédent', () => {
+  it('bloqué au tout début (élément 1, étape 1)', () => {
+    const first = { itemId: 'i', kind: 'title' as const, label: null, step: 0, stepStartedAt: null, steps: 1, view: null, round: null }
+    expect(controlsFor(snap({ current: first, position: 1 })).canPrev).toBe(false)
+    expect(controlsFor(snap({ current: { ...first, step: 0 }, position: 2 })).canPrev).toBe(true)
   })
 })

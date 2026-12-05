@@ -23,3 +23,6 @@ supabase/.temp/
 
 # Maquettes de brainstorm (locales)
 .superpowers/
+
+# Scripts locaux (contenu perso : imports de quiz)
+/scripts/local/

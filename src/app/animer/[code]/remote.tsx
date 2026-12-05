@@ -4,18 +4,19 @@ import { useCallback, useState } from 'react'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
+import { useWakeLock } from '@/client/useWakeLock'
 import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
 import { Countdown } from '@/components/Countdown'
 import { RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
-import { canAccept, controlsFor, headerLabel, voteProgress } from './remote-logic'
+import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
 import { TeamControls } from './team-controls'
 
 const shell = 'flex min-h-dvh flex-col bg-[#1F2F3A] text-white'
 const bigBtn =
-  'min-h-16 flex-1 rounded-2xl text-xl font-bold disabled:opacity-40 active:brightness-90'
+  'flex min-h-20 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-2xl font-bold disabled:opacity-40 active:scale-[0.98] active:brightness-90'
 
 type Command =
   | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
@@ -64,6 +65,8 @@ export function Remote({ code }: { code: string }) {
   })
 
   const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
+  // Le téléphone ne doit pas se mettre en veille pendant la soirée.
+  useWakeLock()
   useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
 
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
@@ -101,6 +104,13 @@ export function Remote({ code }: { code: string }) {
 
   const c = controlsFor(snapshot)
   const vote = voteProgress(snapshot)
+  const hint = nextHint(snapshot)
+  const tvUrl = typeof window === 'undefined' ? `/ecran/${snapshot.code}` : `${window.location.host}/ecran/${snapshot.code}`
+  const navigate = (type: 'prev' | 'next') => {
+    if (type === 'next' && hint?.endsGame && !window.confirm('C’était le dernier élément : terminer la partie ?')) return
+    navigator.vibrate?.(15)
+    void run(type, { type })
+  }
   const end = () => {
     if (window.confirm('Terminer la partie ? Cette action est définitive.')) void run('end', { type: 'end' })
   }
@@ -110,9 +120,6 @@ export function Remote({ code }: { code: string }) {
       <header className="sticky top-0 z-10 flex flex-col gap-2 bg-[#1F2F3A] p-4 shadow-lg">
         <p className="text-sm text-white/70">Partie {snapshot.code}</p>
         <h1 className="text-xl font-bold text-[#B8864B]">{headerLabel(snapshot)}</h1>
-        {snapshot.phase === 'playing' ? (
-          <p className="text-sm text-white/80">Suivant : {snapshot.nextLabel ?? 'fin de la partie'}</p>
-        ) : null}
         <ul className="flex flex-wrap gap-2">
           {snapshot.teams.map((t) => (
             <li key={t.id} className="rounded-full px-3 py-1 text-base font-bold" style={{ backgroundColor: t.color }}>
@@ -123,6 +130,13 @@ export function Remote({ code }: { code: string }) {
       </header>
 
       <div className="flex flex-1 flex-col gap-5 p-4">
+        {snapshot.phase === 'lobby' ? (
+          <section className="rounded-2xl bg-white/10 p-4 text-center">
+            <p className="text-base text-white/80">Sur la télé, ouvrez :</p>
+            <p className="break-all text-2xl font-bold text-[#B8864B]">{tvUrl}</p>
+            <p className="mt-2 text-sm text-white/70">Les joueurs rejoignent avec le QR code affiché à l&apos;écran.</p>
+          </section>
+        ) : null}
         {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (
           <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
             {snapshot.host.answer ? (
@@ -205,6 +219,8 @@ export function Remote({ code }: { code: string }) {
           />
         ) : null}
 
+        {snapshot.phase !== 'lobby' ? <p className="text-center text-sm text-white/60">Écran télé : {tvUrl}</p> : null}
+
         {c.canEnd ? (
           <button type="button" onClick={end} disabled={busy === 'end'} className="min-h-12 rounded-2xl bg-red-900/60 text-base font-bold">
             Terminer la partie
@@ -221,11 +237,12 @@ export function Remote({ code }: { code: string }) {
             </button>
           ) : (
             <>
-              <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => void run('prev', { type: 'prev' })} className={`${bigBtn} bg-white/15`}>
-                ◀ Précédent
+              <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => navigate('prev')} className={`${bigBtn} basis-2/5 bg-white/15`}>
+                ◀ Préc.
               </button>
-              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => void run('next', { type: 'next' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
-                Suivant ▶
+              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 bg-[#B8864B] text-[#1F2F3A]`}>
+                <span>Suivant ▶</span>
+                {hint ? <span className="w-full truncate text-sm font-semibold opacity-80">{hint.text}</span> : null}
               </button>
             </>
           )}

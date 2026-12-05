@@ -53,12 +53,21 @@ export function controlsFor(s: HostSnapshot): Controls {
   const playing = s.phase === 'playing'
   return {
     canStart: s.phase === 'lobby',
-    canPrev: playing,
+    canPrev: playing && !(s.position <= 1 && (s.current?.step ?? 0) === 0),
     canNext: playing,
     canToggleScores: playing,
     canEnd: playing,
     canAdjust: s.phase !== 'lobby',
   }
+}
+
+/** Ce que fera « Suivant » : étape suivante, élément suivant, ou fin de la partie. null hors jeu. */
+export function nextHint(s: HostSnapshot): { text: string; endsGame: boolean } | null {
+  const cur = s.current
+  if (s.phase !== 'playing' || !cur) return null
+  if (cur.step < cur.steps - 1) return { text: `Étape ${cur.step + 2}/${cur.steps}`, endsGame: false }
+  if (s.position >= s.total) return { text: 'Fin de la partie', endsGame: true }
+  return { text: s.nextLabel ?? 'Élément suivant', endsGame: false }
 }
 
 /** « x/n équipes ont voté » pendant un vote d'équipe non révélé ; null sinon. */
