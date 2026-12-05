@@ -24,6 +24,8 @@ export type HostCommand =
   | { type: 'autoAssign' }
   /** Renomme une équipe ou change sa couleur (à tout moment). */
   | { type: 'updateTeam'; teamId: string; name?: string; color?: string }
+  /** Ferme une partie abandonnée : elle quitte la liste des parties en cours, sans cérémonie. */
+  | { type: 'close' }
   | { type: 'duelJudge'; ok: boolean; face?: number; expected: number }
   | { type: 'duelUndo'; expected: number }
   | { type: 'acceptAttempt'; attemptId: string }
@@ -365,6 +367,13 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     if (Object.keys(patch).length === 0) return
     await d.store.updateTeam(cmd.teamId, patch)
     await touch(d, code)
+    return
+  }
+  if (cmd.type === 'close') {
+    // Pas de recordPlayed : une partie abandonnée (ou de test) ne marque aucune question comme jouée.
+    await commitIfChanged(d, code, async (cur) =>
+      cur.state.phase === 'ended' ? null : { ...cur.state, phase: 'ended', closed: true, round: null, overlay: null },
+    )
     return
   }
   if (cmd.type === 'autoAssign') {

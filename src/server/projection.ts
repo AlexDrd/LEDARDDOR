@@ -132,7 +132,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     current = { itemId: row.id, kind: row.kind, label: row.label, step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
   }
   return {
-    code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, overlay: s.overlay,
+    code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, closed: !!s.closed, overlay: s.overlay,
     teams: teams.map((t) => {
       const ps = players.filter((p) => p.teamId === t.id)
       return { id: t.id, name: t.name, color: t.color, score: scores[t.id] ?? 0, players: ps.length, nicknames: ps.map((p) => p.nickname) }

@@ -11,7 +11,7 @@ import { Scoreboard, rankTeams } from '@/components/Scoreboard'
 import { FORMAT_UI } from '@/formats/ui'
 import { gameTopic } from '@/lib/topics'
 import { Brand } from '@/components/theme/Brand'
-import { DartTrophy } from '@/components/theme/DartTrophy'
+import { TrophyScene } from '@/components/TrophyScene'
 import { Stage } from '@/components/theme/Stage'
 import { textOn } from '@/lib/team-colors'
 import { Confetti } from './Confetti'
@@ -38,7 +38,7 @@ export function Screen({ code }: { code: string }) {
     return (
       <button type="button" onClick={launch} className="w-full cursor-pointer">
         <Stage as="div" className={shell}>
-          <DartTrophy className="h-[34vh]" />
+          <TrophyScene className="h-[40vh] w-[52vh]" />
           <Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" />
           <p className="mt-4 text-3xl tracking-[0.3em] text-gold-light">CLIQUEZ POUR LANCER LA SOIRÉE</p>
         </Stage>
@@ -85,7 +85,7 @@ function Game({ code }: { code: string }) {
     <Stage className={shell}>
       {snapshot.phase === 'lobby' ? <Lobby snapshot={snapshot} /> : null}
       {snapshot.phase === 'playing' ? <Playing snapshot={snapshot} /> : null}
-      {snapshot.phase === 'ended' ? <Ended teams={snapshot.teams} /> : null}
+      {snapshot.phase === 'ended' ? (snapshot.closed ? <Closed /> : <Ended teams={snapshot.teams} />) : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
         <Stage as="div" className="tv-fade-in fixed inset-0 z-10 flex items-center justify-center px-[6%] py-10">
           <Scoreboard teams={snapshot.teams} />
@@ -215,6 +215,16 @@ function winningTeams(teams: TeamView[]): TeamView[] {
   return teams.filter((t) => t.score === top)
 }
 
+/** Partie fermée par l'animateur : rideau baissé, pas de cérémonie. */
+function Closed() {
+  return (
+    <div className="tv-fade-in flex w-full flex-col items-center justify-center gap-10">
+      <Brand size="tv" />
+      <p className="font-elegant text-5xl italic text-cream/90">La soirée est fermée. Merci d&apos;être venus !</p>
+    </div>
+  )
+}
+
 function Ended({ teams }: { teams: TeamView[] }) {
   const [award, setAward] = useState(false)
   useEffect(() => {
@@ -230,7 +240,7 @@ function Ended({ teams }: { teams: TeamView[] }) {
     <div className="tv-fade-in flex w-full flex-col items-center gap-10">
       <Confetti />
       <div className="flex items-center gap-16">
-        <DartTrophy className="h-[55vh]" />
+        <TrophyScene className="h-[62vh] w-[56vh] shrink-0" />
         <div className="flex flex-col items-center gap-6 text-center">
           <p className="font-elegant text-3xl italic text-gold-light">~ Dardus Aureus · Anno MMXXVI ~</p>
           <p className="text-3xl tracking-[0.35em] text-gold-light">

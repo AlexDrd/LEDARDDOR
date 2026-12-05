@@ -332,6 +332,26 @@ describe('game-service', () => {
     expect(set.has(qids.q1)).toBe(true)
     expect(set.has(qids.q2)).toBe(false)
   })
+
+  it('close ferme la partie sans cérémonie ni question marquée jouée', async () => {
+    await toQ1()
+    await act({ type: 'close' })
+    const snap = await getPublicSnapshot(c.d, c.code)
+    expect(snap.phase).toBe('ended')
+    expect(snap.closed).toBe(true)
+    expect(snap.current).toBeNull()
+    const g = (await c.store.getGameByCode(c.code))!
+    expect((c.store as unknown as { played: Map<string, Set<string>> }).played.get(g.id)?.size ?? 0).toBe(0)
+    expect((await c.store.listActiveGames()).some((x) => x.code === c.code)).toBe(false)
+  })
+
+  it('close au salon : plus personne ne peut rejoindre ; fermer deux fois ne change rien', async () => {
+    await act({ type: 'close' })
+    const v = (await c.store.getGameByCode(c.code))!.version
+    await act({ type: 'close' })
+    expect((await c.store.getGameByCode(c.code))!.version).toBe(v)
+    await expect(joinGame(c.d, c.code, { nickname: 'Tardif' })).rejects.toThrow()
+  })
 })
 
 describe('game-service — Drapeaux', () => {

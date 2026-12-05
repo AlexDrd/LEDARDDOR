@@ -11,7 +11,8 @@ import { TeamBadge } from '@/components/TeamBadge'
 import { PLAYER_ANSWER } from '@/formats/player-ui'
 import { playerMode, roundWinnerId } from '@/client/player-mode'
 import { Brand } from '@/components/theme/Brand'
-import { DartTrophy } from '@/components/theme/DartTrophy'
+import { MonkeyHead } from '@/components/theme/MonkeyHead'
+import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
 
 const storageKey = (code: string) => `ledarddor:player:${code}`
@@ -57,7 +58,7 @@ async function sendTeamAnswer(code: string, token: string, text: string): Promis
 function Title() {
   return (
     <div className="flex items-center gap-3">
-      <DartTrophy className="h-10" glow={false} />
+      <MonkeyHead className="h-10" />
       <p className="gold-text font-display text-2xl font-black tracking-[0.15em]">LE DARD D&apos;OR</p>
     </div>
   )
@@ -249,11 +250,23 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
 
   const me = token && 'me' in snapshot ? (snapshot as PlayerSnapshot).me : null
 
+  if (snapshot.closed) {
+    return (
+      <main className={shell}>
+        <Title />
+        <div className="my-auto flex flex-col items-center gap-5 text-center">
+          <p className="font-elegant text-3xl italic">La soirée est fermée.</p>
+          <p className="text-lg text-cream/80">Merci d&apos;être venu !</p>
+        </div>
+      </main>
+    )
+  }
+
   if (!token || !me) {
     return (
       <main className={shell}>
         <div className="mt-6 flex flex-col items-center gap-4">
-          <DartTrophy className="h-32" />
+          <TrophyScene className="h-44 w-52" />
           <Brand size="md" tagline="Vous êtes convié à la cérémonie" />
         </div>
         <p className="text-sm tracking-[0.3em] text-cream/60">SOIRÉE {code}</p>

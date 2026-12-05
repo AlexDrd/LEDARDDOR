@@ -5,6 +5,7 @@ import { requireHost } from '@/server/auth'
 import { getDeps } from '@/server/deps'
 import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
+import { CloseGameButton } from './close-game-button'
 
 const labels = { lobby: 'Salon', playing: 'En cours', ended: 'Terminée' } as const
 
@@ -23,16 +24,21 @@ async function ActiveGames() {
         <span className="font-display text-5xl font-black tracking-[0.2em]">{latest.code}</span>
         <span className="font-elegant text-lg italic">{labels[latest.state.phase]}</span>
       </Link>
+      <CloseGameButton codes={[latest.code]} label="Fermer cette partie" className="self-center" />
       {others.length ? (
         <>
-          <h2 className="mt-2 text-lg text-cream/70">Autres parties en cours</h2>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <h2 className="text-lg text-cream/70">Autres parties en cours</h2>
+            {others.length > 1 ? <CloseGameButton codes={others.map((g) => g.code)} label="Tout fermer" /> : null}
+          </div>
           <ul className="flex flex-col gap-2">
             {others.map((g) => (
-              <li key={g.code}>
-                <Link href={`/animer/${g.code}`} className="flex min-h-14 items-center justify-between rounded-2xl border border-gold/40 bg-black/20 px-5 py-2 active:bg-black/30">
+              <li key={g.code} className="flex items-center gap-2">
+                <Link href={`/animer/${g.code}`} className="flex min-h-14 flex-1 items-center justify-between rounded-2xl border border-gold/40 bg-black/20 px-5 py-2 active:bg-black/30">
                   <span className="font-display text-2xl font-black tracking-[0.2em] text-gold-light">{g.code}</span>
                   <span className="text-base">{labels[g.state.phase]}</span>
                 </Link>
+                <CloseGameButton codes={[g.code]} />
               </li>
             ))}
           </ul>

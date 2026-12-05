@@ -23,6 +23,9 @@ const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('assignPlayer'), playerId: z.uuid(), teamId: z.uuid().nullable() }),
   z.object({ type: z.literal('autoAssign') }),
   z.object({
+    type: z.literal('close'),
+  }),
+  z.object({
     type: z.literal('updateTeam'),
     teamId: z.uuid(),
     name: z.string().max(30).optional(),

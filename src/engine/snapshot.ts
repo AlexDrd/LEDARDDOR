@@ -9,6 +9,8 @@ export interface PublicSnapshot {
   /** Date.now() du serveur à la construction : les clients en déduisent leur décalage d'horloge. */
   serverNow: number
   phase: GameState['phase']
+  /** Partie fermée par l'animateur (pas de cérémonie). */
+  closed?: boolean
   overlay: GameState['overlay']
   teams: TeamView[]
   /** Pseudos des joueurs pas encore placés dans une équipe (ordre d'arrivée). */

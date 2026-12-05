@@ -5,7 +5,7 @@ import { getFormat } from '@/formats/registry'
 /** « 3/12 · Swap Face · étape 1/3 » (ou libellé de phase hors jeu). */
 export function headerLabel(s: HostSnapshot): string {
   if (s.phase === 'lobby') return 'Salon d\u2019attente'
-  if (s.phase === 'ended') return 'Partie terminée'
+  if (s.phase === 'ended') return s.closed ? 'Partie fermée' : 'Partie terminée'
   const cur = s.current
   if (!cur) return ''
   const name = cur.view

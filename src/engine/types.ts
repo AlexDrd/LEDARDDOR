@@ -16,6 +16,8 @@ export interface RoundState {
 }
 export interface GameState {
   phase: 'lobby' | 'playing' | 'ended'
+  /** Fermée par l'animateur (partie abandonnée) : terminée, sans cérémonie ni questions marquées jouées. */
+  closed?: boolean
   index: number
   step: number
   overlay: 'scores' | null
