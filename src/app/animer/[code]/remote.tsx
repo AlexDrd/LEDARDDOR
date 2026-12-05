@@ -6,6 +6,7 @@ import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
 import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
 import { Countdown } from '@/components/Countdown'
+import { RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
@@ -20,6 +21,7 @@ type Command =
   | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
   | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
+  | DuelCommand
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
 async function fetchHost(code: string): Promise<HostSnapshot> {
@@ -34,6 +36,8 @@ export function Remote({ code }: { code: string }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Commande du duel en vol : la navigation est bloquée (un « Suivant » pourrait fermer la manche avant un jugement décisif).
+  const [duelPending, setDuelPending] = useState(false)
   // Échéance déjà « passée » : le bouton reste bloqué tant que l'instantané ne montre pas une autre échéance.
   const [skippedDeadline, setSkippedDeadline] = useState<number | null>(null)
 
@@ -119,10 +123,14 @@ export function Remote({ code }: { code: string }) {
       </header>
 
       <div className="flex flex-1 flex-col gap-5 p-4">
-        {snapshot.host ? (
+        {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (
           <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
-            <p className="text-sm text-white/70">Réponse (privé)</p>
-            <p className="whitespace-pre-line break-words text-3xl font-bold">{snapshot.host.answer}</p>
+            {snapshot.host.answer ? (
+              <>
+                <p className="text-sm text-white/70">Réponse (privé)</p>
+                <p className="whitespace-pre-line break-words text-3xl font-bold">{snapshot.host.answer}</p>
+              </>
+            ) : null}
             {snapshot.host.notes ? <p className="mt-2 whitespace-pre-line break-words text-base text-white/80">{snapshot.host.notes}</p> : null}
           </section>
         ) : null}
@@ -166,6 +174,8 @@ export function Remote({ code }: { code: string }) {
             </ul>
           </section>
         ) : null}
+
+        <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} onPending={setDuelPending} />
 
         <button
           type="button"
@@ -211,10 +221,10 @@ export function Remote({ code }: { code: string }) {
             </button>
           ) : (
             <>
-              <button type="button" disabled={!c.canPrev || busy === 'prev'} onClick={() => void run('prev', { type: 'prev' })} className={`${bigBtn} bg-white/15`}>
+              <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => void run('prev', { type: 'prev' })} className={`${bigBtn} bg-white/15`}>
                 ◀ Précédent
               </button>
-              <button type="button" disabled={!c.canNext || busy === 'next'} onClick={() => void run('next', { type: 'next' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
+              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => void run('next', { type: 'next' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
                 Suivant ▶
               </button>
             </>

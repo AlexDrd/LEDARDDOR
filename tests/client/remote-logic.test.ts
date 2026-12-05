@@ -5,8 +5,8 @@ import { canAccept, controlsFor, formatVote, headerLabel, latestPerTeam, newestF
 function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
   return {
     code: 'ABCD', version: 1, serverNow: 0, phase: 'playing', overlay: null, teams: [],
-    current: { itemId: 'i', kind: 'question', label: null, step: 0, steps: 3, view: { format: 'swap-face', step: 0, data: {} }, round: { status: 'open', winner: null } },
-    hostChannel: 'h', host: null, position: 3, total: 12, attempts: [], nextLabel: null,
+    current: { itemId: 'i', kind: 'question', label: null, step: 0, stepStartedAt: null, steps: 3, view: { format: 'swap-face', step: 0, data: {} }, round: { status: 'open', winner: null } },
+    hostChannel: 'h', host: null, position: 3, total: 12, attempts: [], nextLabel: null, duel: null,
     ...over,
   }
 }
@@ -19,9 +19,9 @@ describe('headerLabel', () => {
     expect(headerLabel(snap())).toBe('3/12 · Swap Face · étape 1/3')
   })
   it('élément sans question : libellé, sans étape', () => {
-    const s = snap({ current: { itemId: 'i', kind: 'title', label: 'Manche 2', step: 0, steps: 1, view: null, round: null } })
+    const s = snap({ current: { itemId: 'i', kind: 'title', label: 'Manche 2', step: 0, stepStartedAt: null, steps: 1, view: null, round: null } })
     expect(headerLabel(s)).toBe('3/12 · Manche 2')
-    const sc = snap({ current: { itemId: 'i', kind: 'scores', label: null, step: 0, steps: 1, view: null, round: null } })
+    const sc = snap({ current: { itemId: 'i', kind: 'scores', label: null, step: 0, stepStartedAt: null, steps: 1, view: null, round: null } })
     expect(headerLabel(sc)).toBe('3/12 · Scores')
   })
   it('lobby et fin', () => {
@@ -80,7 +80,7 @@ describe('voteProgress', () => {
   const teams = ['t1', 't2', 't3'].map((id) => ({ id, name: id, color: '#000', score: 0, players: 1, nicknames: [] }))
   const team = (answered: string[], results: null | [] = null) => ({ deadline: 1, answered, results })
   const withTeam = (t: ReturnType<typeof team> | undefined) =>
-    snap({ teams, current: { itemId: 'i', kind: 'question', label: null, step: 1, steps: 3, view: null, round: { status: 'open', winner: null, team: t } } })
+    snap({ teams, current: { itemId: 'i', kind: 'question', label: null, step: 1, stepStartedAt: null, steps: 3, view: null, round: { status: 'open', winner: null, team: t } } })
   it('vote d’équipe en cours : x/n équipes ont voté', () => {
     expect(voteProgress(withTeam(team([])))).toBe('0/3 équipes ont voté')
     expect(voteProgress(withTeam(team(['t1', 't3'])))).toBe('2/3 équipes ont voté')

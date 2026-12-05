@@ -2,7 +2,7 @@
 
 Quiz de soirée en ligne (Next.js + Supabase).
 
-Formats disponibles : Swap Face, Drapeaux, Comparaison, Classement, Juste Prix.
+Formats disponibles : Swap Face, Drapeaux, Comparaison, Classement, Juste Prix, Duel.
 
 ## Prérequis
 
