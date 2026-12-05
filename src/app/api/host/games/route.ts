@@ -3,10 +3,11 @@ import { requireHost } from '@/server/auth'
 import { getDeps } from '@/server/deps'
 import { createGame } from '@/server/game-service'
 import { handleError, json, readJson } from '@/server/http'
+import { HEX_COLOR } from '@/lib/team-colors'
 
 const Body = z.object({
   quizId: z.uuid(),
-  teams: z.array(z.object({ name: z.string().min(1).max(30), color: z.string().min(1).max(20) })).min(2).max(4),
+  teams: z.array(z.object({ name: z.string().min(1).max(30), color: z.string().regex(HEX_COLOR) })).min(2).max(4),
 })
 
 export async function GET() {

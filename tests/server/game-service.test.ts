@@ -139,6 +139,20 @@ describe('game-service', () => {
     await expect(submitAnswer(c.d, c.code, c.a1, ANSWER)).rejects.toThrow('équipe')
   })
 
+  it('l’animateur renomme une équipe et change sa couleur', async () => {
+    await act({ type: 'updateTeam', teamId: c.teamA, name: '  Les Rubis  ', color: '#c2253b' })
+    const t = (await getPublicSnapshot(c.d, c.code)).teams.find((x) => x.id === c.teamA)!
+    expect(t).toMatchObject({ name: 'Les Rubis', color: '#C2253B' })
+    await act({ type: 'updateTeam', teamId: c.teamA, color: '#2457C5' })
+    expect((await getPublicSnapshot(c.d, c.code)).teams.find((x) => x.id === c.teamA)).toMatchObject({ name: 'Les Rubis', color: '#2457C5' })
+  })
+
+  it('changer une équipe : valeurs invalides refusées', async () => {
+    await expect(act({ type: 'updateTeam', teamId: crypto.randomUUID(), name: 'X' })).rejects.toThrow()
+    await expect(act({ type: 'updateTeam', teamId: c.teamA, name: '   ' })).rejects.toThrow()
+    await expect(act({ type: 'updateTeam', teamId: c.teamA, color: 'rouge' })).rejects.toThrow()
+  })
+
   it('getPlayerSnapshot après rechargement renvoie équipe et question courante', async () => {
     await toQ1()
     const snap = await getPlayerSnapshot(c.d, c.code, c.b1)

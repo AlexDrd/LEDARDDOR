@@ -63,6 +63,11 @@ export class MemoryGameStore implements GameStore {
     return g.row.version
   }
 
+  async updateTeam(teamId: string, patch: { name?: string; color?: string }): Promise<void> {
+    const t = this.teams.get(teamId)
+    if (t) this.teams.set(teamId, { ...t, ...patch })
+  }
+
   async listTeams(gameId: string): Promise<TeamRow[]> {
     return [...this.teams.values()]
       .filter((t) => t.gameId === gameId)

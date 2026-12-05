@@ -6,6 +6,7 @@ import type { GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { getFormat } from '@/formats/registry'
 import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
+import { HEX_COLOR } from '@/lib/team-colors'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf } from './projection'
@@ -21,6 +22,8 @@ export type HostCommand =
   | { type: 'assignPlayer'; playerId: string; teamId: string | null }
   /** Répartit au hasard, en équilibrant, les joueurs encore sans équipe. */
   | { type: 'autoAssign' }
+  /** Renomme une équipe ou change sa couleur (à tout moment). */
+  | { type: 'updateTeam'; teamId: string; name?: string; color?: string }
   | { type: 'duelJudge'; ok: boolean; face?: number; expected: number }
   | { type: 'duelUndo'; expected: number }
   | { type: 'acceptAttempt'; attemptId: string }
@@ -351,6 +354,17 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   }
   if (cmd.type === 'assignPlayer') {
     await assignPlayer(d, code, g, cmd)
+    return
+  }
+  if (cmd.type === 'updateTeam') {
+    if (!(await d.store.listTeams(g.id)).some((t) => t.id === cmd.teamId)) throw new ValidationError('Équipe inconnue')
+    const name = cmd.name?.trim()
+    if (name !== undefined && (name.length < 1 || name.length > 30)) throw new ValidationError('Nom d’équipe : 1 à 30 caractères')
+    if (cmd.color !== undefined && !HEX_COLOR.test(cmd.color)) throw new ValidationError('Couleur invalide')
+    const patch = { ...(name !== undefined ? { name } : {}), ...(cmd.color !== undefined ? { color: cmd.color.toUpperCase() } : {}) }
+    if (Object.keys(patch).length === 0) return
+    await d.store.updateTeam(cmd.teamId, patch)
+    await touch(d, code)
     return
   }
   if (cmd.type === 'autoAssign') {

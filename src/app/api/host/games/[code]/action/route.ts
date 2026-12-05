@@ -3,6 +3,7 @@ import { requireHost } from '@/server/auth'
 import { getDeps } from '@/server/deps'
 import { hostAction, type HostCommand } from '@/server/game-service'
 import { handleError, json, normalizeCode, readJson, type Ctx } from '@/server/http'
+import { HEX_COLOR } from '@/lib/team-colors'
 
 const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start') }),
@@ -21,6 +22,12 @@ const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('acceptAttempt'), attemptId: z.uuid() }),
   z.object({ type: z.literal('assignPlayer'), playerId: z.uuid(), teamId: z.uuid().nullable() }),
   z.object({ type: z.literal('autoAssign') }),
+  z.object({
+    type: z.literal('updateTeam'),
+    teamId: z.uuid(),
+    name: z.string().max(30).optional(),
+    color: z.string().regex(HEX_COLOR).optional(),
+  }),
   z.object({
     type: z.literal('adjustScore'),
     teamId: z.uuid(),

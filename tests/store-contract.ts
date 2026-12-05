@@ -142,6 +142,15 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       expect((await store.findPlayerByTokenHash(g.id, 'hash1'))?.teamId).toBe(t2.id)
     })
 
+    it('updateTeam change le nom et/ou la couleur', async () => {
+      const g = await newGame()
+      const [t1] = await store.listTeams(g.id)
+      await store.updateTeam(t1.id, { color: '#123456' })
+      expect((await store.listTeams(g.id))[0]).toMatchObject({ name: t1.name, color: '#123456' })
+      await store.updateTeam(t1.id, { name: 'Neuf' })
+      expect((await store.listTeams(g.id))[0]).toMatchObject({ name: 'Neuf', color: '#123456' })
+    })
+
     it('un joueur peut être sans équipe, puis placé, puis retiré', async () => {
       const g = await newGame()
       const [t1] = await store.listTeams(g.id)
