@@ -1,11 +1,24 @@
 'use server'
 
 import { cookies, headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import { getSessionClient } from '@/server/auth'
 import { isHostEmail } from '@/lib/host-email'
 import { NEXT_COOKIE, safeNext } from '@/lib/safe-next'
 
 export type LoginState = { status: 'idle' | 'sent' | 'refused' | 'error' }
+export type PasswordLoginState = { status: 'idle' | 'invalid' | 'error' }
+
+/** Connexion par e-mail et mot de passe (animateur uniquement), puis retour à la page demandée. */
+export async function signInWithPassword(_prev: PasswordLoginState, form: FormData): Promise<PasswordLoginState> {
+  const email = String(form.get('email') ?? '').trim()
+  const password = String(form.get('password') ?? '')
+  // Même réponse pour une adresse non autorisée et un mauvais mot de passe : rien à deviner.
+  if (!isHostEmail(email) || !password) return { status: 'invalid' }
+  const { error } = await (await getSessionClient()).auth.signInWithPassword({ email, password })
+  if (error) return { status: error.status === 400 ? 'invalid' : 'error' }
+  redirect(safeNext(String(form.get('suite') ?? '')))
+}
 
 /** Envoie le lien magique, mais seulement à l'adresse de l'animateur. */
 export async function sendMagicLink(_prev: LoginState, form: FormData): Promise<LoginState> {

@@ -53,6 +53,9 @@ export default function AnimerPage() {
       <p className="max-w-md text-center text-sm text-white/60">
         Sur le PC branché à la télé : « Nouvelle partie ». Sur le téléphone : « Prendre le contrôle », ou scannez le QR « Animateur » affiché à la télé.
       </p>
+      <Link href="/atelier/mot-de-passe" className="text-sm text-white/60 underline underline-offset-4">
+        Définir mon mot de passe
+      </Link>
     </main>
   )
 }
