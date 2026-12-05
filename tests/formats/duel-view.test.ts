@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duelControls, gridColumns, heartsArray } from '@/formats/duel/view-logic'
+import { decisiveElimination, duelControls, gridColumns, heartsArray } from '@/formats/duel/view-logic'
 
 describe('heartsArray', () => {
   it('remplit les vies restantes puis les cœurs perdus', () => {
@@ -48,5 +48,25 @@ describe('duelControls', () => {
   it('masqué si la manche est fermée ou absente', () => {
     expect(duelControls({ ...base, status: 'closed' })).toEqual({ visible: false, canJudge: false, canUndo: false })
     expect(duelControls({ ...base, status: undefined, expected: null })).toEqual({ visible: false, canJudge: false, canUndo: false })
+  })
+})
+
+describe('decisiveElimination', () => {
+  const d = (lives: [number, number, number?], turn: string) => ({
+    teams: lives.map((l, i) => ({ teamId: 'abc'[i], lives: l ?? 0, alive: (l ?? 0) > 0 })).filter((t, i) => lives[i] !== undefined),
+    turnTeamId: turn,
+  })
+  it('❌ à la dernière vie face à une seule équipe restante : décisif', () => {
+    expect(decisiveElimination(d([1, 2], 'a'), false)).toBe('a')
+  })
+  it('✅ ou vies restantes : non décisif', () => {
+    expect(decisiveElimination(d([1, 2], 'a'), true)).toBeNull()
+    expect(decisiveElimination(d([2, 2], 'a'), false)).toBeNull()
+  })
+  it('trois équipes en vie : non décisif', () => {
+    expect(decisiveElimination(d([1, 2, 2], 'a'), false)).toBeNull()
+  })
+  it('sans duel : null', () => {
+    expect(decisiveElimination(null, false)).toBeNull()
   })
 })

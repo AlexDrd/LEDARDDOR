@@ -36,6 +36,8 @@ export function Remote({ code }: { code: string }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Commande du duel en vol : la navigation est bloquée (un « Suivant » pourrait fermer la manche avant un jugement décisif).
+  const [duelPending, setDuelPending] = useState(false)
   // Échéance déjà « passée » : le bouton reste bloqué tant que l'instantané ne montre pas une autre échéance.
   const [skippedDeadline, setSkippedDeadline] = useState<number | null>(null)
 
@@ -173,7 +175,7 @@ export function Remote({ code }: { code: string }) {
           </section>
         ) : null}
 
-        <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} />
+        <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} onPending={setDuelPending} />
 
         <button
           type="button"
@@ -219,10 +221,10 @@ export function Remote({ code }: { code: string }) {
             </button>
           ) : (
             <>
-              <button type="button" disabled={!c.canPrev || busy === 'prev'} onClick={() => void run('prev', { type: 'prev' })} className={`${bigBtn} bg-white/15`}>
+              <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => void run('prev', { type: 'prev' })} className={`${bigBtn} bg-white/15`}>
                 ◀ Précédent
               </button>
-              <button type="button" disabled={!c.canNext || busy === 'next'} onClick={() => void run('next', { type: 'next' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
+              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => void run('next', { type: 'next' })} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
                 Suivant ▶
               </button>
             </>

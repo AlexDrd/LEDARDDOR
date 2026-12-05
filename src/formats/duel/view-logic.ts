@@ -37,3 +37,19 @@ export function duelControls({ status, expected, sent, busy }: DuelControlsInput
   const free = visible && !busy && sent !== expected
   return { visible, canJudge: free, canUndo: free && (expected ?? 0) > 0 }
 }
+
+interface DuelLike {
+  teams: { teamId: string; lives: number; alive: boolean }[]
+  turnTeamId: string | null
+}
+
+/**
+ * Équipe qui serait éliminée par ce jugement, si cela laisse une seule équipe en vie (fin du duel) ; sinon null.
+ * Seul un ❌ de l'équipe au tour, à sa dernière vie, avec exactement deux équipes en vie, est décisif.
+ */
+export function decisiveElimination(duel: DuelLike | null | undefined, ok: boolean): string | null {
+  if (!duel || ok || !duel.turnTeamId) return null
+  const alive = duel.teams.filter((t) => t.alive)
+  const turn = alive.find((t) => t.teamId === duel.turnTeamId)
+  return turn && turn.lives <= 1 && alive.length === 2 ? turn.teamId : null
+}

@@ -91,7 +91,8 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         if (lastJ) {
           const judged = duelStatus(ids, s.index, cfg.lives(content), cfg.kind(content), cfg.itemCount(content), history.slice(0, -1)).turnTeamId
           const idx = cfg.kind(content) === 'list' ? history.length - 1 : lastJ.face
-          if (judged && idx !== undefined) {
+          const inRange = idx !== undefined && idx >= 0 && idx < cfg.itemCount(content)
+          if (judged && idx !== undefined && inRange) {
             const r = cfg.reveal(content, idx)
             last = { teamId: judged, ok: lastJ.ok, text: r.text, ...(r.image ? { image: r.image } : {}) }
           } else if (judged) {
@@ -102,7 +103,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           teams: ids.map((teamId) => ({ teamId, lives: status.lives[teamId], alive: status.alive.includes(teamId) })),
           turnTeamId: s.round.status === 'open' ? status.turnTeamId : null,
           last,
-          cited: status.cited.map((index) => {
+          cited: status.cited.filter((index) => index >= 0 && index < cfg.itemCount(content)).map((index) => {
             const r = cfg.reveal(content, index)
             return { index, name: r.text, image: r.image ?? '' }
           }),

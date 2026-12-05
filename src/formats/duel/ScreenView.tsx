@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { TeamView } from '@/engine/snapshot'
 import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
@@ -48,21 +49,32 @@ function Teams({ states, teams, max, turnId }: { states: TeamState[]; teams: Tea
 
 interface Tile { image: string; name?: string; shown: boolean }
 
-/** Grille de visages : 30 cases au plus, sans défilement (6 colonnes × 5 rangées à 1080p). */
-function FacesGrid({ tiles, size = '11vh' }: { tiles: Tile[]; size?: string }) {
+/**
+ * Grille de visages : 30 cases au plus, sans défilement. Le conteneur prend la hauteur restante
+ * (flex-1) et la case est dimensionnée dessus : min(hauteur / rangées, largeur / colonnes, plafond).
+ */
+function FacesGrid({ tiles, cap = '11vh' }: { tiles: Tile[]; cap?: string }) {
   const cols = gridColumns(tiles.length)
+  const rows = Math.max(1, Math.ceil(tiles.length / cols))
+  const gap = '1vh'
+  const size = `min(calc((100cqh - ${rows - 1} * ${gap}) / ${rows}), calc((100cqw - ${cols - 1} * ${gap}) / ${cols}), ${cap})`
   return (
-    <div className="grid shrink-0 justify-center gap-[1vh]" style={{ gridTemplateColumns: `repeat(${cols}, ${size})`, gridAutoRows: size }}>
-      {tiles.map((t, i) =>
-        t.shown ? (
-          <div key={i} className="tv-fade-in relative overflow-hidden rounded-xl bg-white/10">
-            <Photo image={t.image} className="h-full w-full" />
-            {t.name ? <span className="absolute inset-x-0 bottom-0 line-clamp-2 break-words bg-black/70 px-1 text-center text-xl font-bold leading-tight text-white">{t.name}</span> : null}
-          </div>
-        ) : (
-          <div key={i} className="flex items-center justify-center rounded-xl bg-white/10 text-5xl font-bold text-white/60">?</div>
-        ),
-      )}
+    <div className="flex min-h-0 w-full flex-1 items-center justify-center" style={{ containerType: 'size' }}>
+      <div
+        className="grid"
+        style={{ '--s': size, gap, gridTemplateColumns: `repeat(${cols}, var(--s))`, gridAutoRows: 'var(--s)' } as CSSProperties}
+      >
+        {tiles.map((t, i) =>
+          t.shown ? (
+            <div key={i} className="tv-fade-in relative overflow-hidden rounded-xl bg-white/10">
+              <Photo image={t.image} className="h-full w-full" />
+              {t.name ? <span className="absolute inset-x-0 bottom-0 line-clamp-2 break-words bg-black/70 px-1 text-center font-bold leading-tight text-white" style={{ fontSize: 'clamp(10px, calc(var(--s) * 0.17), 22px)' }}>{t.name}</span> : null}
+            </div>
+          ) : (
+            <div key={i} className="flex items-center justify-center rounded-xl bg-white/10 font-bold text-white/60" style={{ fontSize: 'calc(var(--s) * 0.5)' }}>?</div>
+          ),
+        )}
+      </div>
     </div>
   )
 }
@@ -116,7 +128,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
       <span className="text-9xl leading-none" aria-hidden>{last.ok ? '✅' : '❌'}</span>
       <div className="flex flex-col items-start">
         <span className="text-5xl font-bold leading-tight" style={{ color: lastTeam?.color }}>{lastTeam?.name}</span>
-        <span className="max-w-[60vw] truncate text-7xl font-bold leading-tight text-white">{last.text}</span>
+        <span className={`line-clamp-2 max-w-[80vw] break-words font-bold leading-tight text-white ${last.text.length > 20 ? 'text-6xl' : 'text-7xl'}`}>{last.text}</span>
       </div>
     </div>
   ) : null
@@ -134,7 +146,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
         )}
         <Teams states={states} teams={teams} max={max} turnId={null} />
         {!atResult ? lastBlock : null}
-        {fullTiles ? <FacesGrid tiles={fullTiles} size={atResult ? '13vh' : '9vh'} /> : null}
+        {fullTiles ? <FacesGrid tiles={fullTiles} cap={atResult ? '13vh' : '11vh'} /> : null}
       </div>
     )
   }

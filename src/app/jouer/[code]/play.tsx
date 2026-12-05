@@ -9,7 +9,7 @@ import { useGameChannel } from '@/client/useGameChannel'
 import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
 import { PLAYER_ANSWER } from '@/formats/player-ui'
-import { effectiveWinnerId } from '@/formats/juste-prix/view-logic'
+import { playerMode, roundWinnerId } from '@/client/player-mode'
 
 const storageKey = (code: string) => `ledarddor:player:${code}`
 
@@ -271,7 +271,8 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
   const cur = snapshot.current
   const round = cur?.kind === 'question' ? cur.round : null
   const TeamAnswer = (round?.team || round?.turn) && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
-  const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === effectiveWinnerId(round)) : undefined
+  const mode = playerMode(round, !!TeamAnswer)
+  const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === roundWinnerId(round)) : undefined
 
   return (
     <main className={shell}>
@@ -303,14 +304,14 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
             onAnswer={(text) => sendTeamAnswer(code, token, text)}
           />
         </div>
-      ) : round?.status === 'open' && !round.team && !round.turn ? (
+      ) : mode === 'speed' ? (
         // Le champ de rapidité seulement pour une manche de rapidité ; une manche d'équipe sans PLAYER_ANSWER -> « Regardez l'écran ».
         <div className="w-full max-w-sm">
           <SpeedAnswerInput code={code} token={token} />
         </div>
       ) : winner ? (
         <p className="text-center text-3xl font-bold" style={{ color: winner.color }}>
-          L&apos;équipe {winner.name} a trouvé
+          L&apos;équipe {winner.name} {round?.duel ? 'remporte le duel' : 'a trouvé'}
         </p>
       ) : (
         <div className="flex flex-col items-center gap-3 text-center">
