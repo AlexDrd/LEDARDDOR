@@ -135,7 +135,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
       {showPanel ? (
         <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-[50vh] overflow-y-auto rounded-2xl bg-slate-900 p-1 shadow-xl ring-1 ring-white/20">
           {loading ? <p className="px-3 py-2 text-sm">Recherche…</p> : null}
-          {!loading && searched && items.length === 0 ? <p className="px-3 py-2 text-sm text-white/70">Aucune personne trouvée</p> : null}
+          {!loading && searched && items.length === 0 ? <p className="px-3 py-2 text-sm text-cream/70">Aucune personne trouvée</p> : null}
           <ul id={listId} role="listbox" aria-label={`Personnes proposées pour ${label}`} className={items.length > 0 ? 'flex flex-col' : 'hidden'}>
             {items.map((c, i) => (
               <li
@@ -155,7 +155,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
                 ) : <span className="size-10 shrink-0 rounded-lg bg-white/10" aria-hidden="true" />}
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-semibold">{c.title}</span>
-                  {c.description ? <span className="truncate text-sm text-white/70">{c.description}</span> : null}
+                  {c.description ? <span className="truncate text-sm text-cream/70">{c.description}</span> : null}
                 </span>
               </li>
             ))}

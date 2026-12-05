@@ -8,12 +8,12 @@ type Round = NonNullable<PublicSnapshot['current']>['round']
 type Result = NonNullable<NonNullable<NonNullable<Round>['team']>['results']>[number]
 interface Side { name: string; image: string; value?: number }
 
-const GOLD = '#B8864B'
+const GOLD = '#C9A24B'
 
 function Pill({ team, mark }: { team: TeamView; mark?: '✓' | '✗' }) {
   return (
     <span
-      className="inline-flex items-center gap-3 rounded-full px-5 py-0 text-5xl font-bold leading-tight text-white"
+      className="inline-flex items-center gap-3 rounded-full px-5 py-0 text-5xl font-bold leading-tight text-cream"
       style={{ backgroundColor: team.color }}
     >
       {team.name}
@@ -41,11 +41,11 @@ function Card({ letter, side, unit, gold, picks, teams, imgClass }: {
       ) : (
         <div className={`${imgClass} shrink-0 rounded-3xl bg-white/10`} style={frame} />
       )}
-      <figcaption className="line-clamp-2 w-full break-words text-center text-5xl font-bold leading-tight text-white">
-        <span className="text-[#B8864B]">{letter} · </span>{side.name}
+      <figcaption className="line-clamp-2 w-full break-words text-center text-5xl font-bold leading-tight text-cream">
+        <span className="text-gold">{letter} · </span>{side.name}
       </figcaption>
       {side.value !== undefined ? (
-        <p className="tv-fade-in text-center text-5xl font-bold leading-none text-[#B8864B]">
+        <p className="tv-fade-in text-center text-5xl font-bold leading-none text-gold">
           {formatDisplayNumber(side.value)}{unit ? ` ${unit}` : ''}
         </p>
       ) : null}
@@ -70,7 +70,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   if (view.step <= 0 || !data.a || !data.b) {
     return (
       <div className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden px-16">
-        <h1 key="prompt" className="tv-fade-in text-center text-8xl font-bold leading-tight text-white">{data.prompt}</h1>
+        <h1 key="prompt" className="tv-fade-in text-center text-8xl font-bold leading-tight text-cream">{data.prompt}</h1>
       </div>
     )
   }
@@ -90,12 +90,12 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-4 overflow-hidden">
       <div className="flex shrink-0 items-center gap-12">
-        <p className="text-5xl font-bold leading-tight text-white/80">
+        <p className="text-5xl font-bold leading-tight text-cream/80">
           Paire {(data.pairIndex ?? 0) + 1} / {data.pairCount}
         </p>
-        {!revealed && voteClosed ? <p className="tv-fade-in text-5xl font-bold leading-tight text-[#B8864B]">Vote terminé</p> : null}
+        {!revealed && voteClosed ? <p className="tv-fade-in text-5xl font-bold leading-tight text-gold">Vote terminé</p> : null}
         {!revealed && !voteClosed ? <Countdown deadline={team?.deadline ?? null} /> : null}
-        {revealed && data.winner === 'both' ? <p className="tv-fade-in text-5xl font-bold leading-tight text-[#B8864B]">Égalité</p> : null}
+        {revealed && data.winner === 'both' ? <p className="tv-fade-in text-5xl font-bold leading-tight text-gold">Égalité</p> : null}
       </div>
       <div className="flex min-h-0 items-start justify-center gap-12 px-12 w-full">
         <Card
@@ -112,7 +112,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
       {revealed ? (
         none.length > 0 ? (
           <div className="tv-fade-in flex shrink-0 flex-wrap items-center justify-center gap-3">
-            <span className="text-5xl font-bold leading-tight text-white/70">Pas de réponse :</span>
+            <span className="text-5xl font-bold leading-tight text-cream/70">Pas de réponse :</span>
             {none.map((r) => {
               const t = teams.find((x) => x.id === r.teamId)
               return t ? <Pill key={r.teamId} team={t} /> : null

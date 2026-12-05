@@ -20,7 +20,7 @@ async function Lists() {
         <h2 className="text-xl font-bold">Thèmes</h2>
         <ul className="flex flex-col gap-2">
           {themes.map((t) => <li key={t.id}><Link href={`/atelier/themes/${t.id}`} className={row}>{t.name}</Link></li>)}
-          {themes.length === 0 ? <li className="text-white/70">Aucun thème pour l&apos;instant.</li> : null}
+          {themes.length === 0 ? <li className="text-cream/70">Aucun thème pour l&apos;instant.</li> : null}
         </ul>
         <CreateForm label="Nouveau thème" action={createTheme} hrefPrefix="/atelier/themes" />
       </section>
@@ -28,7 +28,7 @@ async function Lists() {
         <h2 className="text-xl font-bold">Quiz</h2>
         <ul className="flex flex-col gap-2">
           {quizzes.map((q) => <li key={q.id}><Link href={`/atelier/quiz/${q.id}`} className={row}>{q.title}</Link></li>)}
-          {quizzes.length === 0 ? <li className="text-white/70">Aucun quiz pour l&apos;instant.</li> : null}
+          {quizzes.length === 0 ? <li className="text-cream/70">Aucun quiz pour l&apos;instant.</li> : null}
         </ul>
         <CreateForm label="Nouveau quiz" action={createQuiz} hrefPrefix="/atelier/quiz" />
       </section>

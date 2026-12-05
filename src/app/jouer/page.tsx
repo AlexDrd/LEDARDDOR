@@ -1,37 +1,26 @@
-'use client'
-
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import Link from 'next/link'
+import { Stage } from '@/components/theme/Stage'
+import { Brand } from '@/components/theme/Brand'
+import { DartTrophy } from '@/components/theme/DartTrophy'
+import { JoinCodeForm } from '@/components/JoinCodeForm'
 
 export default function JouerPage() {
-  const router = useRouter()
-  const [code, setCode] = useState('')
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    const c = code.trim().toUpperCase()
-    if (c) router.push(`/jouer/${encodeURIComponent(c)}`)
-  }
-
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-start gap-8 bg-[#1F2F3A] p-6 pt-16 text-white">
-      <h1 className="text-4xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
-      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
-        <label htmlFor="code" className="text-lg">Code de la partie</label>
-        <input
-          id="code"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          autoComplete="off"
-          autoCapitalize="characters"
-          maxLength={8}
-          placeholder="ABCD"
-          className="rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-5 py-4 text-center text-3xl font-bold uppercase tracking-widest focus:outline-none"
-        />
-        <button type="submit" className="rounded-2xl bg-[#B8864B] px-5 py-4 text-xl font-bold text-[#1F2F3A]">
-          Rejoindre
-        </button>
-      </form>
-    </main>
+    <Stage drapes="thin" className="flex min-h-dvh flex-col items-center gap-8 px-8 pb-10 pt-12 text-cream">
+      <div className="curtain-rise flex flex-col items-center gap-5">
+        <DartTrophy className="h-36" />
+        <Brand size="md" tagline="Entrez dans la salle de cérémonie" />
+      </div>
+
+      <JoinCodeForm autoFocus />
+      <p className="-mt-3 text-center font-elegant text-lg italic text-cream/70">
+        Le code s&apos;affiche à l&apos;écran, sous le QR code.
+      </p>
+
+      <div className="gold-rule mt-auto w-40" />
+      <Link href="/" className="text-sm tracking-[0.2em] text-cream/60 underline-offset-4 hover:underline">
+        ← RETOUR À L&apos;ACCUEIL
+      </Link>
+    </Stage>
   )
 }

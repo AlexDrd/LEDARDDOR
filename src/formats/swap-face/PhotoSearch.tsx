@@ -145,7 +145,7 @@ export function PhotoSearch({ initialQuery, onPick, disabled, onBusy, autoQuery 
       {fetching ? <p role="status" className="text-sm">Import de la photo…</p> : null}
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
       {results && results.length === 0 ? (
-        <p className="text-sm text-white/70">Aucune photo trouvée sur Wikimedia. Cherche sur Google Images puis colle l&apos;image ci-dessous.</p>
+        <p className="text-sm text-cream/70">Aucune photo trouvée sur Wikimedia. Cherche sur Google Images puis colle l&apos;image ci-dessous.</p>
       ) : null}
       {results && results.length > 0 ? (
         <>

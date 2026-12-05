@@ -47,14 +47,14 @@ export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; 
       <ol className="flex flex-col gap-2">
         {items.map((it, i) => (
           <li key={i} className="flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-3">
-            <span className="w-8 text-[#B8864B]">{i + 1}.</span>
+            <span className="w-8 text-gold">{i + 1}.</span>
             <span className="flex-1">{describe(it)}</span>
             <button type="button" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↑</button>
             <button type="button" aria-label="Descendre" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↓</button>
             <button type="button" aria-label="Retirer" onClick={() => edit(items.filter((_, k) => k !== i))} className="min-h-10 min-w-10 rounded-xl bg-red-500/30">✕</button>
           </li>
         ))}
-        {items.length === 0 ? <li className="text-white/70">Quiz vide : ajoutez des éléments ci-dessous.</li> : null}
+        {items.length === 0 ? <li className="text-cream/70">Quiz vide : ajoutez des éléments ci-dessous.</li> : null}
       </ol>
 
       <div className="flex flex-col gap-3 rounded-2xl bg-white/5 p-4">

@@ -22,11 +22,16 @@ export async function getSessionClient() {
   })
 }
 
+/** Marque posée sur le compte quand l'animateur a choisi un mot de passe (plus besoin du lien par e-mail). */
+export function hasPassword(user: { user_metadata?: Record<string, unknown> } | null | undefined): boolean {
+  return user?.user_metadata?.has_password === true
+}
+
 /** Lève HostOnlyError si l'utilisateur n'est pas connecté ou si son e-mail ≠ HOST_EMAIL (vide = personne). */
-export async function requireHost(): Promise<{ email: string }> {
+export async function requireHost(): Promise<{ email: string; hasPassword: boolean }> {
   if (!(process.env.HOST_EMAIL ?? '').trim()) throw new HostOnlyError('Aucun animateur configuré')
   const { data } = await (await getSessionClient()).auth.getUser()
   const email = data.user?.email
   if (!email || !isHostEmail(email)) throw new HostOnlyError('Réservé à l\'animateur')
-  return { email }
+  return { email, hasPassword: hasPassword(data.user) }
 }

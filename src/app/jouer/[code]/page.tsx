@@ -8,7 +8,7 @@ async function CodeGate({ params }: { params: Promise<{ code: string }> }) {
 
 export default function JouerCodePage({ params }: { params: Promise<{ code: string }> }) {
   return (
-    <Suspense fallback={<main className="flex min-h-dvh items-center justify-center bg-[#1F2F3A] text-white">Chargement…</main>}>
+    <Suspense fallback={<main className="flex min-h-dvh items-center justify-center bg-velvet text-cream">Chargement…</main>}>
       <CodeGate params={params} />
     </Suspense>
   )

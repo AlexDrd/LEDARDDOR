@@ -1,21 +1,26 @@
 import { connection } from 'next/server'
 import { Suspense } from 'react'
+import { Brand } from '@/components/theme/Brand'
+import { Stage } from '@/components/theme/Stage'
+import { safeNext } from '@/lib/safe-next'
 import { requireHost } from '@/server/auth'
 import { PasswordForm } from './password-form'
 
-async function Form() {
+type Params = Promise<{ suite?: string }>
+
+async function Form({ searchParams }: { searchParams: Params }) {
   await connection() // dépend de la session, jamais prérendu
-  const { email } = await requireHost()
-  return <PasswordForm email={email} />
+  const [{ email, hasPassword }, p] = await Promise.all([requireHost(), searchParams])
+  return <PasswordForm email={email} next={safeNext(p.suite)} first={!hasPassword} />
 }
 
-export default function MotDePassePage() {
+export default function MotDePassePage({ searchParams }: { searchParams: Params }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center gap-6 bg-[#1F2F3A] p-6 pt-12 text-white">
-      <h1 className="text-3xl font-bold text-[#B8864B]">Mot de passe animateur</h1>
+    <Stage drapes="thin" className="flex min-h-dvh flex-col items-center gap-8 px-8 pb-10 pt-12 text-cream">
+      <Brand size="sm" tagline="Mot de passe animateur" />
       <Suspense fallback={<p>Chargement…</p>}>
-        <Form />
+        <Form searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Stage>
   )
 }

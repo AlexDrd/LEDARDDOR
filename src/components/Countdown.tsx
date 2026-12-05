@@ -27,7 +27,7 @@ export function Countdown({ deadline, remaining, className }: { deadline?: numbe
   const left = remaining === undefined ? own : remaining
   if (left === null) return null
   return (
-    <p role="timer" className={className ?? 'text-5xl font-bold tabular-nums text-[#B8864B]'}>
+    <p role="timer" className={className ?? 'text-5xl font-bold tabular-nums text-gold'}>
       {left > 0 ? `${left} s` : 'Temps écoulé !'}
     </p>
   )

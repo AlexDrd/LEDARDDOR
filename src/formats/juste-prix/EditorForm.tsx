@@ -178,7 +178,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         })}
         <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={items.length >= MAX_ITEMS}
           onClick={() => setItems((xs) => [...xs, emptyItem(xs.map((x) => x.id))])}>Ajouter un objet</button>
-        {items.length >= MAX_ITEMS ? <p className="text-sm text-white/70">6 objets au maximum.</p> : null}
+        {items.length >= MAX_ITEMS ? <p className="text-sm text-cream/70">6 objets au maximum.</p> : null}
         <p className="text-lg font-bold">Prix total : {euro(totalPrice(content))}</p>
       </section>
       <section className="flex flex-col gap-4">

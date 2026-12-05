@@ -114,7 +114,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     const set = (change: Partial<ItemState>) => patch(p.id, side, change)
     return (
       <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-2xl bg-white/5 p-3">
-        <h4 className="font-bold text-[#B8864B]">Élément {side.toUpperCase()}</h4>
+        <h4 className="font-bold text-gold">Élément {side.toUpperCase()}</h4>
         <label className="flex flex-col gap-1">Nom
           <input value={it.name} onChange={(e) => set({ name: e.target.value })} className={field} />
         </label>
@@ -182,7 +182,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         ))}
         <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={pairs.length >= MAX_PAIRS}
           onClick={() => setPairs((ps) => [...ps, { id: newId(), a: emptyItem(), b: emptyItem() }])}>Ajouter une paire</button>
-        {pairs.length >= MAX_PAIRS ? <p className="text-sm text-white/70">10 paires au maximum.</p> : null}
+        {pairs.length >= MAX_PAIRS ? <p className="text-sm text-cream/70">10 paires au maximum.</p> : null}
       </section>
       <section className="flex flex-col gap-4">
         <h2 className={h2}>3. Vérifier et enregistrer</h2>

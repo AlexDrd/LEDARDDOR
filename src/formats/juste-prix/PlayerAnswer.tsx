@@ -59,7 +59,7 @@ export function PlayerAnswer({ code, round, myTeamId, teams, onAnswer }: PlayerA
   const btn = 'min-h-14 w-full rounded-2xl text-xl font-bold disabled:opacity-40'
   return (
     <div className="flex w-full flex-col items-center gap-4">
-      <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+      <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-gold" />
       {mine ? (
         confirm === null ? (
           <form className="flex w-full flex-col gap-3" onSubmit={(e) => { e.preventDefault(); propose() }}>
@@ -72,14 +72,14 @@ export function PlayerAnswer({ code, round, myTeamId, teams, onAnswer }: PlayerA
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Prix total en €"
-              className="w-full rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-5 py-4 text-center text-2xl focus:outline-none"
+              className="w-full rounded-2xl border-2 border-gold bg-bordeaux px-5 py-4 text-center text-2xl focus:outline-none"
             />
-            <button type="submit" disabled={expired || text.trim() === ''} className={`${btn} bg-[#B8864B] text-[#1F2F3A]`}>Proposer</button>
+            <button type="submit" disabled={expired || text.trim() === ''} className={`${btn} bg-gold text-velvet`}>Proposer</button>
           </form>
         ) : (
           <div className="flex w-full flex-col gap-3">
             <p className="text-center text-2xl font-bold">Confirmer {euro(confirm)} ?</p>
-            <button type="button" disabled={busy || expired} onClick={() => void send()} className={`${btn} bg-[#B8864B] text-[#1F2F3A]`}>Confirmer</button>
+            <button type="button" disabled={busy || expired} onClick={() => void send()} className={`${btn} bg-gold text-velvet`}>Confirmer</button>
             <button type="button" disabled={busy} onClick={() => setConfirm(null)} className={`${btn} border-2 border-white/30`}>Modifier</button>
           </div>
         )
@@ -94,7 +94,7 @@ export function PlayerAnswer({ code, round, myTeamId, teams, onAnswer }: PlayerA
           {recent.map((g, i) => {
             const t = teams.find((x) => x.id === g.teamId)
             return (
-              <li key={`${turn?.history.length}-${i}`} className="flex items-center justify-between gap-2 rounded-xl bg-[#2a3d4a] px-3 py-2 text-base">
+              <li key={`${turn?.history.length}-${i}`} className="flex items-center justify-between gap-2 rounded-xl bg-bordeaux px-3 py-2 text-base">
                 <span className="min-w-0 truncate font-bold" style={{ color: t?.color }}>{t?.name ?? '?'}</span>
                 <span className="shrink-0 tabular-nums">{euro(g.value)} · {verdictLabel(g.verdict)} {verdictArrow(g.verdict)}</span>
               </li>

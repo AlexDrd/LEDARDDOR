@@ -11,8 +11,8 @@ export function Preview({ content }: { content: DrapeauxContent }) {
       {[0, 1, 2].map((step) => {
         const view: PublicItemView = { format: 'drapeaux', step, data: drapeaux.publicView(content, step) }
         return (
-          <section key={step} className="overflow-hidden rounded-2xl bg-[#16222b] p-3">
-            <h3 className="mb-2 text-sm text-white/70">Étape {step + 1}</h3>
+          <section key={step} className="overflow-hidden rounded-2xl bg-black/30 p-3">
+            <h3 className="mb-2 text-sm text-cream/70">Étape {step + 1}</h3>
             <div className="origin-top-left" style={{ zoom: 0.3 }}>
               <ScreenView view={view} round={null} teams={[]} />
             </div>

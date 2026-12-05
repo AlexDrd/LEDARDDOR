@@ -20,8 +20,8 @@ export function Preview({ content }: { content: ClassementContent }) {
       {steps.map(({ step, title, round }) => {
         const view: PublicItemView = { format: 'classement', step, data: classement.publicView(content, step) }
         return (
-          <section key={step} className="overflow-hidden rounded-2xl bg-[#16222b] p-3">
-            <h3 className="mb-2 text-sm text-white/70">{title}</h3>
+          <section key={step} className="overflow-hidden rounded-2xl bg-black/30 p-3">
+            <h3 className="mb-2 text-sm text-cream/70">{title}</h3>
             <div className="origin-top-left" style={{ zoom: 0.3 }}>
               <ScreenView view={view} round={round} teams={[]} />
             </div>

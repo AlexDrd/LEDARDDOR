@@ -9,7 +9,7 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 function Photo({ path, alt, className }: { path: string; alt: string; className: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={mediaUrl(path)} alt={alt} className={`${className} rounded-3xl border-4 border-[#B8864B] object-cover`} />
+  return <img src={mediaUrl(path)} alt={alt} className={`${className} rounded-3xl border-4 border-gold object-cover`} />
 }
 
 export function ScreenView({ view, round, teams }: { view: PublicItemView; round: Round; teams: TeamView[] }) {
@@ -30,7 +30,7 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
       {winner ? (
         <p
           key="banner"
-          className="tv-fade-in shrink-0 rounded-3xl px-12 py-2 text-5xl font-bold leading-tight text-white"
+          className="tv-fade-in shrink-0 rounded-3xl px-12 py-2 text-5xl font-bold leading-tight text-cream"
           style={{ backgroundColor: winner.color }}
         >
           {winner.name} a trouvé !
@@ -46,7 +46,7 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
           {swappedNames.length > 0 ? (
             <div key="swapped" className="tv-fade-in flex flex-wrap justify-center gap-x-12 gap-y-2">
               {swappedNames.map((n, i) => (
-                <p key={i} className="text-5xl font-bold leading-none text-white">{n}</p>
+                <p key={i} className="text-5xl font-bold leading-none text-cream">{n}</p>
               ))}
             </div>
           ) : null}
@@ -56,7 +56,7 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
             {originalImages.map((p, i) => (
               <figure key={p} className="flex flex-col items-center gap-3">
                 <Photo path={p} alt={realNames[i] ?? `Photo originale ${i + 1}`} className="h-[30vh] w-[30vh]" />
-                <figcaption className="text-center text-5xl font-bold leading-none text-[#B8864B]">{realNames[i]}</figcaption>
+                <figcaption className="text-center text-5xl font-bold leading-none text-gold">{realNames[i]}</figcaption>
               </figure>
             ))}
           </div>

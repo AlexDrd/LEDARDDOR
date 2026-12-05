@@ -135,7 +135,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             {VARIANTS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
         </label>
-        <p className="text-sm text-white/70">Changer de variante garde vos saisies en mémoire, mais seule la variante choisie est enregistrée.</p>
+        <p className="text-sm text-cream/70">Changer de variante garde vos saisies en mémoire, mais seule la variante choisie est enregistrée.</p>
         <label className="flex flex-col gap-1">Vies par équipe
           <input type="number" min={1} max={5} value={livesText} onChange={(e) => setLivesText(e.target.value)} className={`${field} w-28`} />
         </label>
@@ -148,7 +148,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             <label className="flex flex-col gap-1">Mots (un par ligne)
               <textarea value={wordsText} onChange={(e) => setWordsText(e.target.value)} className={field} rows={10} />
             </label>
-            <p className="text-sm text-white/70" aria-live="polite">{words.length} {words.length > 1 ? 'mots' : 'mot'}</p>
+            <p className="text-sm text-cream/70" aria-live="polite">{words.length} {words.length > 1 ? 'mots' : 'mot'}</p>
           </>
         ) : null}
 
@@ -168,7 +168,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             ))}
             <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={calcs.length >= MAX_CALCS}
               onClick={() => setCalcs((xs) => [...xs, emptyCalc()])}>Ajouter un calcul</button>
-            <p className="text-sm text-white/70">Les lignes entièrement vides sont ignorées.</p>
+            <p className="text-sm text-cream/70">Les lignes entièrement vides sont ignorées.</p>
           </>
         ) : null}
 
@@ -202,7 +202,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             ))}
             <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={faces.length >= MAX_FACES}
               onClick={() => setFaces((xs) => [...xs, emptyFace()])}>Ajouter un visage</button>
-            <p className="text-sm text-white/70">{filledFaces.length} visage{filledFaces.length > 1 ? 's' : ''} (de 4 à 30). Les cases entièrement vides sont ignorées.</p>
+            <p className="text-sm text-cream/70">{filledFaces.length} visage{filledFaces.length > 1 ? 's' : ''} (de 4 à 30). Les cases entièrement vides sont ignorées.</p>
           </>
         ) : null}
       </section>

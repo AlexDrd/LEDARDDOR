@@ -12,7 +12,7 @@ interface Revealed extends Item { value: number }
 function Pill({ team, label, dim, half }: { team: TeamView; label?: string; dim?: boolean; half?: boolean }) {
   return (
     <span
-      className={`inline-flex ${half ? 'max-w-[calc(50%-6px)]' : 'max-w-full'} items-center gap-2 rounded-full px-3 py-0 text-5xl font-bold leading-tight text-white ${dim ? 'opacity-60' : ''}`}
+      className={`inline-flex ${half ? 'max-w-[calc(50%-6px)]' : 'max-w-full'} items-center gap-2 rounded-full px-3 py-0 text-5xl font-bold leading-tight text-cream ${dim ? 'opacity-60' : ''}`}
       style={{ backgroundColor: team.color }}
     >
       <span className="min-w-0 truncate">{team.name}</span>
@@ -33,7 +33,7 @@ function Thumb({ item }: { item: Item }) {
 }
 
 const rowClass = 'flex h-full min-h-0 min-w-0 items-center gap-3 overflow-hidden rounded-2xl bg-white/10 px-4'
-const nameClass = 'min-w-0 flex-1 truncate text-5xl font-bold leading-none text-white'
+const nameClass = 'min-w-0 flex-1 truncate text-5xl font-bold leading-none text-cream'
 
 export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const data = view.data as { prompt?: string; unit?: string; items?: Item[]; revealed?: Revealed[]; final?: boolean }
@@ -58,13 +58,13 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden px-12 py-6">
       <div className="flex shrink-0 items-end justify-center gap-4">
-        <h1 className="line-clamp-2 min-w-0 text-center text-5xl font-bold leading-tight text-white">{data.prompt}</h1>
-        {unit ? <span className="shrink-0 whitespace-nowrap text-5xl font-bold leading-tight text-[#B8864B]">({unit})</span> : null}
+        <h1 className="line-clamp-2 min-w-0 text-center text-5xl font-bold leading-tight text-cream">{data.prompt}</h1>
+        {unit ? <span className="shrink-0 whitespace-nowrap text-5xl font-bold leading-tight text-gold">({unit})</span> : null}
       </div>
       {/* Pendant la révélation (sans pastilles), pas de ligne d'état : 16 px de plus pour les rangées. */}
       {revealed === null || showPills ? (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8 gap-y-2">
-          {revealed === null && voteClosed ? <p className="tv-fade-in text-5xl font-bold leading-tight text-[#B8864B]">Vote terminé</p> : null}
+          {revealed === null && voteClosed ? <p className="tv-fade-in text-5xl font-bold leading-tight text-gold">Vote terminé</p> : null}
           {revealed === null && !voteClosed && view.step >= 1 ? <Countdown deadline={team?.deadline ?? null} /> : null}
           {revealed === null ? answered.map((t) => <Pill key={t.id} team={t} />) : null}
           {showPills ? (
@@ -93,18 +93,18 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
               const last = r === revealed.length - 1 && !data.final
               return (
                 <div key={it ? it.id : `?${r}`} className={`${rowClass} ${last ? 'tv-fade-in' : ''}`}>
-                  <span className="w-14 shrink-0 text-center text-5xl font-bold leading-none text-[#B8864B]">{r + 1}</span>
+                  <span className="w-14 shrink-0 text-center text-5xl font-bold leading-none text-gold">{r + 1}</span>
                   {it ? (
                     <>
                       <Thumb item={it} />
                       {/* Nom (au moins 8 caractères) puis valeur ; faute de place, la valeur passe sous le nom. */}
                       <div className="flex min-w-0 flex-1 flex-wrap content-center items-baseline gap-x-3">
-                        <span className="min-w-[8ch] max-w-full flex-auto truncate text-5xl font-bold leading-none text-white">{it.name}</span>
-                        <span className="whitespace-nowrap text-5xl font-bold leading-none text-[#B8864B]">{formatDisplayNumber(it.value)}</span>
+                        <span className="min-w-[8ch] max-w-full flex-auto truncate text-5xl font-bold leading-none text-cream">{it.name}</span>
+                        <span className="whitespace-nowrap text-5xl font-bold leading-none text-gold">{formatDisplayNumber(it.value)}</span>
                       </div>
                     </>
                   ) : (
-                    <span className="text-5xl font-bold leading-none text-white/40">?</span>
+                    <span className="text-5xl font-bold leading-none text-cream/40">?</span>
                   )}
                 </div>
               )

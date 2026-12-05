@@ -17,7 +17,7 @@ export function TeamControls({
   )
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-bold text-[#B8864B]">Points par équipe</h2>
+      <h2 className="text-lg font-bold text-gold">Points par équipe</h2>
       {teams.map((t) => (
         <div key={t.id} className="flex flex-col gap-2 rounded-xl bg-white/10 p-3" style={{ borderLeft: `8px solid ${t.color}` }}>
           <p className="font-bold">{t.name} · {t.score}</p>

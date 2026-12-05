@@ -25,7 +25,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
 
 export default function EditQuestionPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<p className="p-6 text-white">Chargement…</p>}>
+    <Suspense fallback={<p className="p-6 text-cream">Chargement…</p>}>
       <Body params={params} />
     </Suspense>
   )

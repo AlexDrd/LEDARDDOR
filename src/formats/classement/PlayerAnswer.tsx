@@ -6,7 +6,7 @@ import { Countdown, useRemaining } from '@/components/Countdown'
 import { mediaUrl } from '@/client/media'
 import { displayedOrder, moveItem, nextSend, orderSettled, type PendingOrder } from './order-state'
 
-const GOLD = '#B8864B'
+const GOLD = '#C9A24B'
 /** Envoi après ce délai sans nouveau déplacement. */
 const DEBOUNCE_MS = 400
 /** Délai de secours : sans nouvel instantané, l'état « envoi en cours » retombe quand même (l'ordre envoyé reste affiché). */
@@ -108,31 +108,31 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
   }
 
   const sending = dirty || (pending !== null && !pending.expired)
-  const btn = 'h-14 w-14 shrink-0 rounded-xl bg-[#2a3d4a] text-2xl font-bold text-white disabled:opacity-30'
+  const btn = 'h-14 w-14 shrink-0 rounded-xl bg-bordeaux text-2xl font-bold text-cream disabled:opacity-30'
   return (
     <div className="flex w-full flex-col items-center gap-3">
-      <div className="sticky top-0 z-10 flex w-full justify-center bg-[#1F2F3A] py-2">
-        <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+      <div className="sticky top-0 z-10 flex w-full justify-center bg-velvet py-2">
+        <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-gold" />
       </div>
-      <p className="text-center text-base font-semibold text-[#B8864B]">Classement de ton équipe</p>
+      <p className="text-center text-base font-semibold text-gold">Classement de ton équipe</p>
       <ol className="flex w-full flex-col gap-2">
         {order.map((id, index) => {
           const item = byId.get(id)
           return (
-            <li key={id} className="flex min-w-0 items-center gap-3 rounded-2xl border-2 bg-[#2a3d4a] p-2" style={{ borderColor: sending ? GOLD : 'transparent' }}>
-              <span className="w-7 shrink-0 text-center text-xl font-bold text-[#B8864B]">{index + 1}</span>
+            <li key={id} className="flex min-w-0 items-center gap-3 rounded-2xl border-2 bg-bordeaux p-2" style={{ borderColor: sending ? GOLD : 'transparent' }}>
+              <span className="w-7 shrink-0 text-center text-xl font-bold text-gold">{index + 1}</span>
               {item?.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={mediaUrl(item.image)} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
               ) : null}
-              <span className="min-w-0 flex-1 break-words text-lg font-bold leading-tight text-white">{item?.name}</span>
+              <span className="min-w-0 flex-1 break-words text-lg font-bold leading-tight text-cream">{item?.name}</span>
               <button type="button" aria-label={`Monter ${item?.name ?? ''}`} disabled={closed || index === 0} onClick={() => move(index, -1)} className={btn}>▲</button>
               <button type="button" aria-label={`Descendre ${item?.name ?? ''}`} disabled={closed || index === order.length - 1} onClick={() => move(index, 1)} className={btn}>▼</button>
             </li>
           )
         })}
       </ol>
-      <p role="status" className="min-h-7 text-center text-lg font-semibold text-[#B8864B]">{error}</p>
+      <p role="status" className="min-h-7 text-center text-lg font-semibold text-gold">{error}</p>
     </div>
   )
 }

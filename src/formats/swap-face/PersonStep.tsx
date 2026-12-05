@@ -102,7 +102,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
           <button type="button" className="w-fit text-sm underline" onClick={() => setEditingParts(false)}>Terminé</button>
         </div>
       ) : (
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-cream/70">
           Prénom : {person.first || '—'} · Nom : {person.last || '—'}{' '}
           <button type="button" className="underline" onClick={() => setEditingParts(true)}>Modifier</button>
         </p>

@@ -1,6 +1,7 @@
 'use client'
 
 import type { HostSnapshot } from '@/engine/snapshot'
+import { textOn } from '@/lib/team-colors'
 
 type Player = HostSnapshot['players'][number]
 type Team = HostSnapshot['teams'][number]
@@ -23,13 +24,13 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
   const row = (p: Player) => (
     <li key={p.id} className="flex flex-col gap-2 rounded-2xl bg-white/5 p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-xl font-bold">{p.nickname}</span>
+        <span className="min-w-0 truncate font-elegant text-xl font-bold italic">{p.nickname}</span>
         {lobby && p.teamId !== null ? (
           <button
             type="button"
             disabled={busy === `assign:${p.id}`}
             onClick={() => onAssign(p.id, null)}
-            className="shrink-0 rounded-xl px-3 py-1 text-sm text-white/70 underline disabled:opacity-40"
+            className="shrink-0 rounded-xl px-3 py-1 text-sm text-cream/70 underline disabled:opacity-40"
           >
             Retirer
           </button>
@@ -45,9 +46,10 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
               aria-pressed={current}
               disabled={current || busy === `assign:${p.id}`}
               onClick={() => onAssign(p.id, t.id)}
-              className="min-h-12 min-w-0 flex-1 truncate rounded-xl px-2 text-base font-bold text-white disabled:cursor-default active:brightness-90"
+              className="min-h-12 min-w-0 flex-1 truncate rounded-xl px-2 text-base font-bold disabled:cursor-default active:brightness-90"
               style={{
                 backgroundColor: current ? t.color : 'transparent',
+                color: current ? textOn(t.color) : 'var(--color-cream)',
                 border: `3px solid ${t.color}`,
                 opacity: !current && p.teamId !== null ? 0.6 : 1,
               }}
@@ -65,20 +67,20 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-bold">
           {players.length} joueur{players.length > 1 ? 's' : ''}
-          {unassigned.length ? <span className="font-normal text-white/70"> · {unassigned.length} sans équipe</span> : null}
+          {unassigned.length ? <span className="font-normal text-cream/70"> · {unassigned.length} sans équipe</span> : null}
         </h2>
         {lobby && unassigned.length ? (
           <button
             type="button"
             disabled={busy === 'autoAssign'}
             onClick={onAuto}
-            className="shrink-0 rounded-xl border-2 border-[#B8864B] px-3 py-2 text-sm font-bold disabled:opacity-40"
+            className="shrink-0 rounded-xl border-2 border-gold px-3 py-2 text-sm font-bold disabled:opacity-40"
           >
             Répartir au hasard
           </button>
         ) : null}
       </div>
-      {players.length === 0 ? <p className="text-white/70">En attente des joueurs (QR code à l&apos;écran).</p> : null}
+      {players.length === 0 ? <p className="text-cream/70">En attente des joueurs (QR code à l&apos;écran).</p> : null}
       {unassigned.length ? <ul className="flex flex-col gap-2">{unassigned.map(row)}</ul> : null}
       {lobby
         ? teams.map((t) => {
@@ -86,7 +88,10 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
             if (members.length === 0) return null
             return (
               <div key={t.id} className="flex flex-col gap-2">
-                <h3 className="text-base font-bold" style={{ color: t.color }}>{t.name} ({members.length})</h3>
+                <h3 className="flex items-center gap-2 text-base font-bold">
+                  <span aria-hidden className="h-3 w-3 rounded-full ring-1 ring-gold" style={{ backgroundColor: t.color }} />
+                  {t.name} ({members.length})
+                </h3>
                 <ul className="flex flex-col gap-2">{members.map(row)}</ul>
               </div>
             )

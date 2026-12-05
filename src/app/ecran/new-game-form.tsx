@@ -2,13 +2,16 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { ColorSwatches } from '@/components/theme/ColorSwatches'
+import { defaultTeamColors, textOn } from '@/lib/team-colors'
 
-const COLORS = ['#E63946', '#1D7BF2', '#2BB673', '#F4A300']
+const field = 'w-full rounded-2xl border-2 border-gold/70 bg-black/25 px-5 py-3 text-xl text-cream focus:border-gold-light focus:outline-none'
 
 export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string }[] }) {
   const router = useRouter()
   const [quizId, setQuizId] = useState(quizzes[0]?.id ?? '')
   const [names, setNames] = useState(['Équipe 1', 'Équipe 2', 'Équipe 3', 'Équipe 4'])
+  const [colors, setColors] = useState(defaultTeamColors(4))
   const [count, setCount] = useState(2)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -23,7 +26,7 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           quizId,
-          teams: names.slice(0, count).map((n, i) => ({ name: n.trim() || `Équipe ${i + 1}`, color: COLORS[i] })),
+          teams: names.slice(0, count).map((n, i) => ({ name: n.trim() || `Équipe ${i + 1}`, color: colors[i] })),
         }),
       })
       if (!res.ok) throw new Error('create')
@@ -38,30 +41,64 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
   if (quizzes.length === 0) return <p className="text-xl">Aucun quiz disponible.</p>
 
   return (
-    <form onSubmit={submit} className="flex w-full max-w-lg flex-col gap-5">
-      <label htmlFor="quiz" className="text-lg">Quiz</label>
-      <select id="quiz" value={quizId} onChange={(e) => setQuizId(e.target.value)} className="rounded-2xl bg-[#2a3d4a] px-4 py-3 text-lg">
-        {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
-      </select>
-      <label htmlFor="count" className="text-lg">Nombre d&apos;équipes</label>
-      <select id="count" value={count} onChange={(e) => setCount(Number(e.target.value))} className="rounded-2xl bg-[#2a3d4a] px-4 py-3 text-lg">
-        {[2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
-      </select>
-      {names.slice(0, count).map((n, i) => (
-        <div key={i} className="flex items-center gap-3">
-          <span aria-hidden className="h-10 w-10 shrink-0 rounded-full" style={{ backgroundColor: COLORS[i] }} />
-          <input
-            aria-label={`Nom de l'équipe ${i + 1}`}
-            value={n}
-            maxLength={30}
-            onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))}
-            className="w-full rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-4 py-3 text-lg focus:outline-none"
-          />
+    <form onSubmit={submit} className="flex w-full max-w-3xl flex-col gap-6">
+      <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+        <label className="flex flex-col gap-2">
+          <span className="text-sm tracking-[0.3em] text-gold-light">LE QUIZ</span>
+          <select value={quizId} onChange={(e) => setQuizId(e.target.value)} className={field}>
+            {quizzes.map((q) => <option key={q.id} value={q.id} className="bg-velvet">{q.title}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-col gap-2">
+          <span className="text-sm tracking-[0.3em] text-gold-light">ÉQUIPES</span>
+          <div className="flex gap-2">
+            {[2, 3, 4].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={count === n}
+                onClick={() => setCount(n)}
+                className={`h-14 w-14 rounded-2xl text-2xl font-bold ${count === n ? 'gold-button' : 'border-2 border-gold/60 text-cream'}`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
         </div>
-      ))}
-      {error ? <p role="alert" className="text-red-300">{error}</p> : null}
-      <button type="submit" disabled={busy} className="rounded-2xl bg-[#B8864B] px-5 py-4 text-xl font-bold text-[#1F2F3A] disabled:opacity-50">
-        Créer la partie
+      </div>
+
+      <p className="text-center font-display text-2xl tracking-widest gold-text">LES NOMMÉS</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {names.slice(0, count).map((n, i) => (
+          <div key={i} className="flex flex-col gap-3 rounded-3xl border border-gold/60 bg-black/20 p-4" style={{ borderTop: `10px solid ${colors[i]}` }}>
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold ring-2 ring-gold"
+                style={{ backgroundColor: colors[i], color: textOn(colors[i]) }}
+              >
+                {i + 1}
+              </span>
+              <input
+                aria-label={`Nom de l'équipe ${i + 1}`}
+                value={n}
+                maxLength={30}
+                onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))}
+                className={`${field} font-elegant italic`}
+              />
+            </div>
+            <ColorSwatches
+              value={colors[i]}
+              taken={colors.slice(0, count).filter((_, j) => j !== i)}
+              onChange={(hex) => setColors(colors.map((x, j) => (j === i ? hex : x)))}
+            />
+          </div>
+        ))}
+      </div>
+
+      {error ? <p role="alert" className="text-center text-red-300">{error}</p> : null}
+      <button type="submit" disabled={busy} className="gold-button mx-auto w-full max-w-md rounded-full px-8 py-5 text-2xl font-bold uppercase tracking-[0.12em] disabled:opacity-50">
+        Ouvrir le salon
       </button>
     </form>
   )

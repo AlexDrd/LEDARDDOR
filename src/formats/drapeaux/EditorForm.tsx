@@ -149,7 +149,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             {suggestCountries(query).map((c) => <option key={c.code} value={c.name} />)}
           </datalist>
         </label>
-        <p aria-live="polite" className="-mt-3 min-h-6 text-sm text-white/70">{recognized ? `Reconnu : ${recognized.name}` : ''}</p>
+        <p aria-live="polite" className="-mt-3 min-h-6 text-sm text-cream/70">{recognized ? `Reconnu : ${recognized.name}` : ''}</p>
         <label className="flex flex-col gap-1">Variantes acceptées
           <textarea value={cs.aliasText} onChange={(e) => update({ ...csRef.current, aliasText: e.target.value })} className={field} rows={3} placeholder="Une par ligne" />
         </label>

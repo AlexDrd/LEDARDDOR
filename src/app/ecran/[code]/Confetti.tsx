@@ -1,4 +1,4 @@
-const COLORS = ['#B8864B', '#E63946', '#1D7BF2', '#2BB673', '#F4A300', '#FFFFFF']
+const COLORS = ['#C9A24B', '#F1C95B', '#FFF3C4', '#E8C77A', '#9C7630', '#F4E6CC']
 
 /** Confettis en CSS pur (positions déterministes, pas d'aléa au rendu). */
 export function Confetti() {

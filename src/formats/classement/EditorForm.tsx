@@ -185,8 +185,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         ))}
         <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={items.length >= MAX_ITEMS}
           onClick={() => setItems((xs) => [...xs, emptyItem(xs.map((x) => x.id))])}>Ajouter un élément</button>
-        {items.length >= MAX_ITEMS ? <p className="text-sm text-white/70">10 éléments au maximum.</p> : null}
-        <p className="text-sm text-white/70">L&apos;ordre de saisie n&apos;a pas d&apos;importance : le bon ordre est calculé à partir des valeurs.</p>
+        {items.length >= MAX_ITEMS ? <p className="text-sm text-cream/70">10 éléments au maximum.</p> : null}
+        <p className="text-sm text-cream/70">L&apos;ordre de saisie n&apos;a pas d&apos;importance : le bon ordre est calculé à partir des valeurs.</p>
       </section>
       <section className="flex flex-col gap-4">
         <h2 className={h2}>3. Vérifier et enregistrer</h2>

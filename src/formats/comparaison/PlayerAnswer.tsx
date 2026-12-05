@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PlayerAnswerProps } from '../types'
 import { Countdown, useRemaining } from '@/components/Countdown'
 
-const GOLD = '#B8864B'
+const GOLD = '#C9A24B'
 /** Délai de secours : sans nouvel instantané, l'état « envoi en cours » retombe quand même. */
 const PENDING_FALLBACK_MS = 2000
 
@@ -63,7 +63,7 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
 
   return (
     <div className="flex w-full flex-col items-center gap-4">
-      <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+      <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-gold" />
       {(['A', 'B'] as const).map((letter) => {
         const side = letter === 'A' ? data.a : data.b
         const mine = choice === letter
@@ -73,15 +73,15 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
             type="button"
             disabled={closed}
             onClick={() => pick(letter)}
-            className="w-full rounded-2xl border-4 bg-[#2a3d4a] px-5 py-8 text-2xl font-bold text-white disabled:opacity-60"
+            className="w-full rounded-2xl border-4 bg-bordeaux px-5 py-8 text-2xl font-bold text-cream disabled:opacity-60"
             style={{ borderColor: mine ? GOLD : 'transparent' }}
           >
             {letter} · {side?.name}
-            {mine ? <span className="mt-1 block text-base font-semibold text-[#B8864B]">Choix de ton équipe</span> : null}
+            {mine ? <span className="mt-1 block text-base font-semibold text-gold">Choix de ton équipe</span> : null}
           </button>
         )
       })}
-      <p role="status" className="min-h-7 text-center text-lg font-semibold text-[#B8864B]">{error}</p>
+      <p role="status" className="min-h-7 text-center text-lg font-semibold text-gold">{error}</p>
     </div>
   )
 }

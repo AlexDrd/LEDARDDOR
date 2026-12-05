@@ -1,43 +1,83 @@
-import { Cinzel, Playfair_Display } from 'next/font/google'
 import Link from 'next/link'
 import { TrophyScene } from '@/components/TrophyScene'
+import { JoinCodeForm } from '@/components/JoinCodeForm'
+import { Brand } from '@/components/theme/Brand'
+import { Stage } from '@/components/theme/Stage'
 
-const cinzel = Cinzel({ subsets: ['latin'], weight: ['700', '900'] })
-const playfair = Playfair_Display({ subsets: ['latin'], style: ['italic'], weight: ['500'] })
+const STEPS = [
+  { n: 'I', title: 'Scannez', text: 'le QR code affiché sur la télé' },
+  { n: 'II', title: 'Choisissez', text: 'votre nom de scène' },
+  { n: 'III', title: 'Triomphez', text: 'et repartez avec le Dard d’Or' },
+]
 
-const goldText = 'bg-[linear-gradient(180deg,#fff3c4_0%,#f1c95b_38%,#c9a24b_62%,#7a5520_100%)] bg-clip-text text-transparent'
+/** Étoiles dorées fixes qui scintillent (opacité seule). */
+const STARS = [
+  { top: '14%', left: '14%', delay: '0s' },
+  { top: '22%', left: '84%', delay: '0.8s' },
+  { top: '58%', left: '9%', delay: '1.6s' },
+  { top: '68%', left: '90%', delay: '0.4s' },
+  { top: '8%', left: '50%', delay: '1.2s' },
+  { top: '84%', left: '22%', delay: '2s' },
+]
 
 export default function Home() {
   return (
-    <main className="relative flex min-h-dvh flex-1 flex-col overflow-hidden bg-[radial-gradient(ellipse_at_50%_35%,#6a1426_0%,#4A0E1C_45%,#2B0710_100%)] text-[#F4E6CC]">
-      {/* Rideaux de velours sur les bords et halo du projecteur (CSS seul) */}
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-[7%] bg-[repeating-linear-gradient(90deg,#3d0610_0_9px,#7e1120_9px_18px)] shadow-[inset_0_0_22px_#000]" />
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-[7%] bg-[repeating-linear-gradient(90deg,#3d0610_0_9px,#7e1120_9px_18px)] shadow-[inset_0_0_22px_#000]" />
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_-5%,rgba(255,226,160,0.28),transparent_55%)]" />
+    <Stage drapes="wide" className="flex min-h-dvh flex-1 flex-col text-cream">
+      {/* Lambrequin en haut de scène */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-20">
+        <div className="valance h-10 md:h-14" />
+      </div>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-2 px-[9%] py-8 md:flex-row md:gap-10">
-        <TrophyScene className="h-[44vh] w-full max-w-md md:h-[70vh] md:flex-1" />
+      {STARS.map((s, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="twinkle pointer-events-none absolute text-gold-light"
+          style={{ top: s.top, left: s.left, animationDelay: s.delay }}
+        >
+          ✦
+        </span>
+      ))}
 
-        <div className="flex w-full max-w-sm flex-col items-center gap-5 text-center md:flex-1">
-          <p className="text-xs tracking-[0.35em] text-[#e8c77a]">CÉRÉMONIE DU</p>
-          <h1 className={`${cinzel.className} ${goldText} -mt-3 text-5xl font-black leading-none md:text-6xl`}>
-            LE DARD
-            <br />
-            D&apos;OR
-          </h1>
-          <div className="h-px w-3/5 bg-[linear-gradient(90deg,transparent,#C9A24B,transparent)]" />
-          <p className={`${playfair.className} text-lg italic text-[#e8c77a]`}>« Le quiz le plus prestigieux de la soirée »</p>
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center gap-4 px-[10%] pb-8 pt-14 md:flex-row md:gap-12">
+        <TrophyScene className="h-[40vh] w-full max-w-md md:h-[72vh] md:flex-1" />
+
+        <div className="curtain-rise-late flex w-full max-w-sm flex-col items-center gap-6 text-center md:flex-1">
+          <Brand size="lg" tagline="« Le quiz le plus prestigieux de la soirée »" />
+          <JoinCodeForm compact />
+          <div className="flex w-full items-center gap-3 text-xs tracking-[0.3em] text-cream/50">
+            <span className="gold-rule flex-1" />
+            OU
+            <span className="gold-rule flex-1" />
+          </div>
           <Link
-            href="/jouer"
-            className="mt-2 w-full rounded-full bg-[linear-gradient(180deg,#f1d27a,#C9A24B_55%,#9c7630)] px-8 py-4 text-xl font-bold uppercase tracking-[0.12em] text-[#2B0710] shadow-[0_4px_18px_rgba(201,162,75,0.35)] active:brightness-90"
+            href="/animer"
+            className="w-full rounded-full border-2 border-gold/80 px-6 py-3 text-base font-bold uppercase tracking-[0.15em] text-gold-light transition-colors hover:bg-gold/10 active:bg-gold/20"
           >
-            Rejoindre
-          </Link>
-          <Link href="/animer" className="text-base text-[#F4E6CC]/80 underline-offset-4 hover:underline">
-            Animer une partie
+            Animer une soirée
           </Link>
         </div>
       </div>
-    </main>
+
+      <ol className="curtain-rise-late relative z-10 mx-auto mb-8 grid w-full max-w-3xl grid-cols-3 gap-3 px-[10%] text-center">
+        {STEPS.map((s) => (
+          <li key={s.n} className="flex flex-col items-center gap-1">
+            <span className="font-display text-sm font-bold text-gold">{s.n}</span>
+            <span className="font-display text-sm font-bold tracking-[0.12em] text-cream md:text-base">{s.title.toUpperCase()}</span>
+            <span className="font-elegant text-sm italic text-cream/65 md:text-base">{s.text}</span>
+          </li>
+        ))}
+      </ol>
+
+      {/* Le grand rideau s'ouvre à l'arrivée */}
+      <div aria-hidden className="curtain-gone pointer-events-none fixed inset-0 z-50 flex overflow-hidden">
+        <div className="curtain-open-left velvet-drape relative h-full w-1/2">
+          <div className="absolute inset-y-0 right-0 w-2 bg-[linear-gradient(180deg,#f1d27a,#c9a24b,#7a5520)]" />
+        </div>
+        <div className="curtain-open-right velvet-drape relative h-full w-1/2">
+          <div className="absolute inset-y-0 left-0 w-2 bg-[linear-gradient(180deg,#f1d27a,#c9a24b,#7a5520)]" />
+        </div>
+      </div>
+    </Stage>
   )
 }

@@ -79,10 +79,10 @@ export function ImageSourcePicker({ label, onPick, busy, onBusy }: { label: stri
       onPaste={onPaste}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
-      className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/30 p-3 text-center focus:border-[#B8864B] focus:outline-none"
+      className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/30 p-3 text-center focus:border-gold focus:outline-none"
     >
       <p className="font-bold">{label}</p>
-      <p className="text-sm text-white/60">Clique ici puis Ctrl+V, glisse une image, ou importe un lien</p>
+      <p className="text-sm text-cream/60">Clique ici puis Ctrl+V, glisse une image, ou importe un lien</p>
       <div className="flex gap-2">
         <button type="button" disabled={disabled} onClick={() => fileRef.current?.click()} className="rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-50">Choisir</button>
         <button type="button" disabled={disabled} onClick={() => camRef.current?.click()} className="rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-50">Appareil photo</button>

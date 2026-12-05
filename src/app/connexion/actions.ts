@@ -2,7 +2,7 @@
 
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { getSessionClient } from '@/server/auth'
+import { getSessionClient, hasPassword } from '@/server/auth'
 import { isHostEmail } from '@/lib/host-email'
 import { NEXT_COOKIE, safeNext } from '@/lib/safe-next'
 
@@ -15,8 +15,11 @@ export async function signInWithPassword(_prev: PasswordLoginState, form: FormDa
   const password = String(form.get('password') ?? '')
   // Même réponse pour une adresse non autorisée et un mauvais mot de passe : rien à deviner.
   if (!isHostEmail(email) || !password) return { status: 'invalid' }
-  const { error } = await (await getSessionClient()).auth.signInWithPassword({ email, password })
+  const supabase = await getSessionClient()
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) return { status: error.status === 400 ? 'invalid' : 'error' }
+  // Compte dont le mot de passe date d'avant la marque : on la pose, l'invitation disparaît.
+  if (!hasPassword(data.user)) await supabase.auth.updateUser({ data: { has_password: true } })
   redirect(safeNext(String(form.get('suite') ?? '')))
 }
 

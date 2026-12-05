@@ -14,8 +14,10 @@ import { Attempts } from './attempts'
 import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
 import { PlayersPanel } from './players-panel'
 import { TeamControls } from './team-controls'
+import { TeamsEditor } from './teams-editor'
+import { textOn } from '@/lib/team-colors'
 
-const shell = 'flex min-h-dvh flex-col bg-[#1F2F3A] text-white'
+const shell = 'velvet-stage flex min-h-dvh flex-col text-cream'
 const bigBtn =
   'flex min-h-20 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-2xl font-bold disabled:opacity-40 active:scale-[0.98] active:brightness-90'
 
@@ -25,6 +27,7 @@ type Command =
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'assignPlayer'; playerId: string; teamId: string | null }
   | { type: 'autoAssign' }
+  | { type: 'updateTeam'; teamId: string; name?: string; color?: string }
   | DuelCommand
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
 
@@ -97,7 +100,7 @@ export function Remote({ code }: { code: string }) {
   if (!snapshot) {
     return (
       <main className={`${shell} items-center justify-center gap-3 p-6 text-center`}>
-        <h1 className="text-3xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+        <h1 className="gold-text text-3xl font-black">LE DARD D&apos;OR</h1>
         <p className="text-xl">
           {failed === 'gone' ? 'Partie introuvable' : failed === 'retry' ? 'Connexion difficile…' : 'Chargement…'}
         </p>
@@ -125,12 +128,12 @@ export function Remote({ code }: { code: string }) {
 
   return (
     <main className={shell}>
-      <header className="sticky top-0 z-10 flex flex-col gap-2 bg-[#1F2F3A] p-4 shadow-lg">
-        <p className="text-sm text-white/70">Partie {snapshot.code}</p>
-        <h1 className="text-xl font-bold text-[#B8864B]">{headerLabel(snapshot)}</h1>
+      <header className="sticky top-0 z-10 flex flex-col gap-2 border-b border-gold/40 bg-velvet/95 p-4 shadow-lg">
+        <p className="text-xs tracking-[0.3em] text-gold-light">SOIRÉE {snapshot.code}</p>
+        <h1 className="text-xl font-bold text-cream">{headerLabel(snapshot)}</h1>
         <ul className="flex flex-wrap gap-2">
           {snapshot.teams.map((t) => (
-            <li key={t.id} className="rounded-full px-3 py-1 text-base font-bold" style={{ backgroundColor: t.color }}>
+            <li key={t.id} className="rounded-full px-3 py-1 text-base font-bold ring-1 ring-gold/70" style={{ backgroundColor: t.color, color: textOn(t.color) }}>
               {t.name} {t.score}
             </li>
           ))}
@@ -140,10 +143,17 @@ export function Remote({ code }: { code: string }) {
       <div className="flex flex-1 flex-col gap-5 p-4">
         {snapshot.phase === 'lobby' ? (
           <section className="rounded-2xl bg-white/10 p-4 text-center">
-            <p className="text-base text-white/80">Sur la télé, ouvrez :</p>
-            <p className="break-all text-2xl font-bold text-[#B8864B]">{tvUrl}</p>
-            <p className="mt-2 text-sm text-white/70">Les joueurs rejoignent avec le QR code affiché à l&apos;écran.</p>
+            <p className="text-base text-cream/80">Sur la télé, ouvrez :</p>
+            <p className="break-all text-2xl font-bold text-gold">{tvUrl}</p>
+            <p className="mt-2 text-sm text-cream/70">Les joueurs rejoignent avec le QR code affiché à l&apos;écran.</p>
           </section>
+        ) : null}
+        {snapshot.phase === 'lobby' ? (
+          <TeamsEditor
+            teams={snapshot.teams}
+            busy={busy}
+            onUpdate={(teamId, patch) => void run(`team:${teamId}`, { type: 'updateTeam', teamId, ...patch })}
+          />
         ) : null}
         <PlayersPanel
           players={snapshot.players}
@@ -155,20 +165,20 @@ export function Remote({ code }: { code: string }) {
         />
 
         {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (
-          <section className="rounded-2xl border-2 border-[#B8864B] bg-black/20 p-4">
+          <section className="rounded-2xl border-2 border-gold bg-black/20 p-4">
             {snapshot.host.answer ? (
               <>
-                <p className="text-sm text-white/70">Réponse (privé)</p>
+                <p className="text-sm text-cream/70">Réponse (privé)</p>
                 <p className="whitespace-pre-line break-words text-3xl font-bold">{snapshot.host.answer}</p>
               </>
             ) : null}
-            {snapshot.host.notes ? <p className="mt-2 whitespace-pre-line break-words text-base text-white/80">{snapshot.host.notes}</p> : null}
+            {snapshot.host.notes ? <p className="mt-2 whitespace-pre-line break-words text-base text-cream/80">{snapshot.host.notes}</p> : null}
           </section>
         ) : null}
 
         {vote ? (
           <section className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 p-4" aria-label="Vote des équipes">
-            <Countdown deadline={snapshot.current?.round?.team?.deadline ?? null} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+            <Countdown deadline={snapshot.current?.round?.team?.deadline ?? null} className="text-3xl font-bold tabular-nums text-gold" />
             <p className="text-xl font-bold">{vote}</p>
           </section>
         ) : null}
@@ -176,7 +186,7 @@ export function Remote({ code }: { code: string }) {
         {round?.turn && canSkipTurn(round) ? (
           <section className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4" aria-label="Tour par tour">
             <div className="flex items-center justify-between gap-3">
-              <Countdown deadline={round.turn.deadline} className="text-3xl font-bold tabular-nums text-[#B8864B]" />
+              <Countdown deadline={round.turn.deadline} className="text-3xl font-bold tabular-nums text-gold" />
               <p className="min-w-0 truncate text-xl font-bold">
                 Au tour de {snapshot.teams.find((t) => t.id === round.turn?.teamId)?.name ?? '?'}
               </p>
@@ -191,7 +201,7 @@ export function Remote({ code }: { code: string }) {
                 // En cas d'échec, réactiver le bouton pour permettre de réessayer.
                 void run('skipTurn', { type: 'skipTurn', deadline: dl }).then((ok) => { if (!ok) setSkippedDeadline(null) })
               }}
-              className="min-h-16 rounded-2xl bg-[#B8864B] text-xl font-bold text-[#1F2F3A] disabled:opacity-40 active:brightness-90"
+              className="min-h-16 rounded-2xl bg-gold text-xl font-bold text-velvet disabled:opacity-40 active:brightness-90"
             >
               Passer le tour
             </button>
@@ -212,7 +222,7 @@ export function Remote({ code }: { code: string }) {
           type="button"
           disabled={!c.canToggleScores || busy === 'toggleScores'}
           onClick={() => void run('toggleScores', { type: 'toggleScores' })}
-          className="min-h-14 rounded-2xl border-2 border-[#B8864B] text-lg font-bold disabled:opacity-40"
+          className="min-h-14 rounded-2xl border-2 border-gold text-lg font-bold disabled:opacity-40"
           aria-pressed={snapshot.overlay === 'scores'}
         >
           Scores à l&apos;écran : {snapshot.overlay === 'scores' ? 'oui' : 'non'}
@@ -236,7 +246,7 @@ export function Remote({ code }: { code: string }) {
           />
         ) : null}
 
-        {snapshot.phase !== 'lobby' ? <p className="text-center text-sm text-white/60">Écran télé : {tvUrl}</p> : null}
+        {snapshot.phase !== 'lobby' ? <p className="text-center text-sm text-cream/60">Écran télé : {tvUrl}</p> : null}
 
         {c.canEnd ? (
           <button type="button" onClick={end} disabled={busy === 'end'} className="min-h-12 rounded-2xl bg-red-900/60 text-base font-bold">
@@ -245,11 +255,11 @@ export function Remote({ code }: { code: string }) {
         ) : null}
       </div>
 
-      <footer className="sticky bottom-0 flex flex-col gap-2 bg-[#1F2F3A] p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.4)]">
+      <footer className="sticky bottom-0 flex flex-col gap-2 bg-velvet p-4 shadow-[0_-4px_12px_rgba(0,0,0,0.4)]">
         {error ? <p role="alert" className="text-center text-base text-red-300">{error}</p> : null}
         <div className="flex gap-3">
           {c.canStart ? (
-            <button type="button" disabled={busy === 'start'} onClick={start} className={`${bigBtn} bg-[#B8864B] text-[#1F2F3A]`}>
+            <button type="button" disabled={busy === 'start'} onClick={start} className={`${bigBtn} gold-button`}>
               Lancer
             </button>
           ) : (
@@ -257,7 +267,7 @@ export function Remote({ code }: { code: string }) {
               <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => navigate('prev')} className={`${bigBtn} basis-2/5 bg-white/15`}>
                 ◀ Préc.
               </button>
-              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 bg-[#B8864B] text-[#1F2F3A]`}>
+              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 gold-button`}>
                 <span>Suivant ▶</span>
                 {hint ? <span className="w-full truncate text-sm font-semibold opacity-80">{hint.text}</span> : null}
               </button>

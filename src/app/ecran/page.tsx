@@ -1,5 +1,7 @@
 import { connection } from 'next/server'
 import { Suspense } from 'react'
+import { Brand } from '@/components/theme/Brand'
+import { Stage } from '@/components/theme/Stage'
 import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { NewGameForm } from './new-game-form'
@@ -14,11 +16,11 @@ async function QuizChoice() {
 
 export default function EcranPage() {
   return (
-    <main className="flex min-h-dvh flex-col items-center gap-8 bg-[#1F2F3A] p-6 pt-12 text-white">
-      <h1 className="text-4xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+    <Stage className="flex min-h-dvh flex-col items-center gap-8 px-[6%] py-10">
+      <Brand size="md" tagline="Préparation de la cérémonie" />
       <Suspense fallback={<p>Chargement…</p>}>
         <QuizChoice />
       </Suspense>
-    </main>
+    </Stage>
   )
 }

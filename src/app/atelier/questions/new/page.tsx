@@ -27,7 +27,7 @@ async function Body({ searchParams }: { searchParams: SP }) {
 
 export default function NewQuestionPage({ searchParams }: { searchParams: SP }) {
   return (
-    <Suspense fallback={<p className="p-6 text-white">Chargement…</p>}>
+    <Suspense fallback={<p className="p-6 text-cream">Chargement…</p>}>
       <Body searchParams={searchParams} />
     </Suspense>
   )

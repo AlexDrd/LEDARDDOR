@@ -10,6 +10,9 @@ import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
 import { PLAYER_ANSWER } from '@/formats/player-ui'
 import { playerMode, roundWinnerId } from '@/client/player-mode'
+import { Brand } from '@/components/theme/Brand'
+import { DartTrophy } from '@/components/theme/DartTrophy'
+import { TeamName } from '@/components/TeamName'
 
 const storageKey = (code: string) => `ledarddor:player:${code}`
 
@@ -25,7 +28,7 @@ async function fetchMe(code: string, token: string): Promise<PlayerSnapshot> {
   return res.json()
 }
 
-const shell = 'flex min-h-dvh flex-col items-center gap-6 bg-[#1F2F3A] p-5 text-white'
+const shell = 'velvet-stage flex min-h-dvh flex-col items-center gap-6 px-6 py-5 text-cream'
 
 const TEAM_ANSWER_ERRORS: Record<string, string> = {
   too_late: 'Temps écoulé !',
@@ -52,7 +55,12 @@ async function sendTeamAnswer(code: string, token: string, text: string): Promis
 }
 
 function Title() {
-  return <h1 className="text-2xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+  return (
+    <div className="flex items-center gap-3">
+      <DartTrophy className="h-10" glow={false} />
+      <p className="gold-text font-display text-2xl font-black tracking-[0.15em]">LE DARD D&apos;OR</p>
+    </div>
+  )
 }
 
 type PlayState =
@@ -104,7 +112,7 @@ export function Play({ code }: { code: string }) {
   }, [code, attempt])
 
   if (state.status === 'checking') {
-    return <main className={shell}><Title /><p className="text-lg text-white/70">Chargement…</p></main>
+    return <main className={shell}><Title /><p className="text-lg text-cream/70">Chargement…</p></main>
   }
   if (state.status === 'unreachable') {
     return (
@@ -117,7 +125,7 @@ export function Play({ code }: { code: string }) {
             setState({ status: 'checking' })
             setAttempt((n) => n + 1)
           }}
-          className="rounded-2xl bg-[#B8864B] px-6 py-4 text-lg font-bold text-[#1F2F3A]"
+          className="gold-button rounded-full px-8 py-4 text-lg font-bold uppercase tracking-[0.12em]"
         >
           Réessayer
         </button>
@@ -129,7 +137,7 @@ export function Play({ code }: { code: string }) {
       <main className={shell}>
         <Title />
         <p className="text-2xl font-semibold">Partie introuvable</p>
-        <Link href="/jouer" className="rounded-2xl bg-[#B8864B] px-6 py-4 text-lg font-bold text-[#1F2F3A]">Saisir un autre code</Link>
+        <Link href="/jouer" className="gold-button rounded-full px-8 py-4 text-lg font-bold uppercase tracking-[0.12em]">Saisir un autre code</Link>
       </main>
     )
   }
@@ -183,16 +191,16 @@ function JoinForm({ code, onDone }: { code: string; onDone: (token: string) => v
 
   return (
     <form onSubmit={join} className="flex w-full max-w-sm flex-col gap-4">
-      <label htmlFor="nickname" className="text-lg">Ton pseudo</label>
+      <label htmlFor="nickname" className="text-center text-sm tracking-[0.3em] text-gold-light">VOTRE NOM DE SCÈNE</label>
       <input
         id="nickname"
         value={nickname}
         onChange={(e) => setNickname(e.target.value)}
         maxLength={20}
         autoComplete="off"
-        className="-mt-2 w-full rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-5 py-4 text-xl focus:outline-none"
+        className="-mt-2 w-full rounded-2xl border-2 border-gold/70 bg-black/25 px-5 py-4 text-center font-elegant text-2xl italic text-cream placeholder:text-cream/40 focus:border-gold-light focus:outline-none"
       />
-      <button type="submit" disabled={busy} className="rounded-2xl bg-[#B8864B] px-5 py-4 text-xl font-bold text-[#1F2F3A] disabled:opacity-50">
+      <button type="submit" disabled={busy} className="gold-button rounded-full px-5 py-4 text-xl font-bold uppercase tracking-[0.12em] disabled:opacity-50">
         Rejoindre
       </button>
       {error ? <p role="alert" className="text-center text-red-300">{error}</p> : null}
@@ -229,14 +237,14 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
           <button
             type="button"
             onClick={onRetry}
-            className="rounded-2xl bg-[#B8864B] px-6 py-4 text-lg font-bold text-[#1F2F3A]"
+            className="gold-button rounded-full px-8 py-4 text-lg font-bold uppercase tracking-[0.12em]"
           >
             Réessayer
           </button>
         </main>
       )
     }
-    return <main className={shell}><Title /><p className="text-lg text-white/70">Chargement…</p></main>
+    return <main className={shell}><Title /><p className="text-lg text-cream/70">Chargement…</p></main>
   }
 
   const me = token && 'me' in snapshot ? (snapshot as PlayerSnapshot).me : null
@@ -244,8 +252,11 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
   if (!token || !me) {
     return (
       <main className={shell}>
-        <Title />
-        <p className="text-lg">Partie {code}</p>
+        <div className="mt-6 flex flex-col items-center gap-4">
+          <DartTrophy className="h-32" />
+          <Brand size="md" tagline="Vous êtes convié à la cérémonie" />
+        </div>
+        <p className="text-sm tracking-[0.3em] text-cream/60">SOIRÉE {code}</p>
         {snapshot.phase === 'lobby'
           ? <JoinForm code={code} onDone={onJoined} />
           : <p className="text-center text-xl">La partie a déjà commencé : impossible de la rejoindre.</p>}
@@ -257,8 +268,13 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
     return (
       <main className={shell}>
         <Title />
-        <p className="text-3xl font-bold">{me.nickname}</p>
-        <p className="text-center text-xl text-white/80">L&apos;animateur va te placer dans une équipe…</p>
+        <div className="my-auto flex flex-col items-center gap-5 text-center">
+          <p className="text-sm tracking-[0.3em] text-gold-light">BIENVENUE</p>
+          <p className="gold-text font-display text-5xl font-black">{me.nickname}</p>
+          <div className="gold-rule w-48" />
+          <p className="font-elegant text-2xl italic text-cream/90">L&apos;animateur va vous placer dans une équipe…</p>
+          <p className="animate-pulse text-3xl" aria-hidden>✦</p>
+        </div>
       </main>
     )
   }
@@ -294,13 +310,13 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
           <SpeedAnswerInput code={code} token={token} />
         </div>
       ) : winner ? (
-        <p className="text-center text-3xl font-bold" style={{ color: winner.color }}>
-          L&apos;équipe {winner.name} {round?.duel ? 'remporte le duel' : 'a trouvé'}
+        <p className="text-center text-3xl font-bold leading-snug">
+          L&apos;équipe <TeamName team={winner} /> {round?.duel ? 'remporte le duel' : 'a trouvé'}
         </p>
       ) : (
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="text-3xl font-bold">Regardez l&apos;écran 👀</p>
-          {team ? <p className="text-xl text-white/80">Score de {team.name} : {team.score}</p> : null}
+          {team ? <p className="text-xl text-cream/80">Score de {team.name} : {team.score}</p> : null}
         </div>
       )}
     </main>

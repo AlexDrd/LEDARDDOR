@@ -62,17 +62,17 @@ export function SpeedAnswerInput({ code, token }: { code: string; token: string 
         autoCapitalize="words"
         enterKeyHint="send"
         placeholder="Ta réponse"
-        className="w-full rounded-2xl border-2 border-[#B8864B] bg-[#2a3d4a] px-5 py-4 text-xl text-white placeholder:text-white/40 focus:outline-none"
+        className="w-full rounded-2xl border-2 border-gold bg-bordeaux px-5 py-4 text-xl text-cream placeholder:text-cream/40 focus:outline-none"
       />
       <button
         type="submit"
         onPointerDown={(e) => e.preventDefault()}
         disabled={sending || !text.trim()}
-        className="w-full rounded-2xl bg-[#B8864B] px-5 py-4 text-xl font-bold text-[#1F2F3A] disabled:opacity-50"
+        className="w-full rounded-2xl bg-gold px-5 py-4 text-xl font-bold text-velvet disabled:opacity-50"
       >
         Envoyer
       </button>
-      <p role="status" className="min-h-8 text-center text-xl font-semibold text-[#B8864B]">{message}</p>
+      <p role="status" className="min-h-8 text-center text-xl font-semibold text-gold">{message}</p>
     </form>
   )
 }

@@ -10,10 +10,14 @@ import { QrJoin } from '@/components/QrJoin'
 import { Scoreboard, rankTeams } from '@/components/Scoreboard'
 import { FORMAT_UI } from '@/formats/ui'
 import { gameTopic } from '@/lib/topics'
+import { Brand } from '@/components/theme/Brand'
+import { DartTrophy } from '@/components/theme/DartTrophy'
+import { Stage } from '@/components/theme/Stage'
+import { textOn } from '@/lib/team-colors'
 import { Confetti } from './Confetti'
 
 // Une télé ne défile pas : la page est figée à la taille de la fenêtre.
-const shell = 'flex h-dvh flex-col items-center justify-center gap-6 overflow-hidden bg-[#1F2F3A] p-6 text-white'
+const shell = 'flex h-dvh w-full flex-col items-center justify-center gap-6 overflow-hidden px-[4.5%] py-6 text-cream'
 
 async function fetchPublic(code: string): Promise<PublicSnapshot> {
   const res = await fetch(`/api/games/${code}`, { cache: 'no-store' })
@@ -32,9 +36,12 @@ export function Screen({ code }: { code: string }) {
 
   if (!launched) {
     return (
-      <button type="button" onClick={launch} className={`${shell} w-full cursor-pointer`}>
-        <h1 className="text-8xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
-        <p className="text-5xl">Cliquez pour lancer la soirée</p>
+      <button type="button" onClick={launch} className="w-full cursor-pointer">
+        <Stage as="div" className={shell}>
+          <DartTrophy className="h-[34vh]" />
+          <Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" />
+          <p className="mt-4 text-3xl tracking-[0.3em] text-gold-light">CLIQUEZ POUR LANCER LA SOIRÉE</p>
+        </Stage>
       </button>
     )
   }
@@ -59,32 +66,32 @@ function Game({ code }: { code: string }) {
 
   if (!snapshot && failed === 'gone') {
     return (
-      <main className={shell}>
-        <h1 className="text-7xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
+      <Stage className={shell}>
+        <Brand size="tv" />
         <p className="text-5xl">Partie introuvable</p>
-      </main>
+      </Stage>
     )
   }
   if (!snapshot) {
     return (
-      <main className={shell}>
-        <h1 className="text-7xl font-bold text-[#B8864B]">Le Dard d&apos;Or</h1>
-        <p className="text-5xl text-white/80">{failed === 'retry' ? 'Connexion difficile…' : 'Chargement…'}</p>
-      </main>
+      <Stage className={shell}>
+        <Brand size="tv" />
+        <p className="text-5xl text-cream/80">{failed === 'retry' ? 'Connexion difficile…' : 'Chargement…'}</p>
+      </Stage>
     )
   }
 
   return (
-    <main className={shell}>
+    <Stage className={shell}>
       {snapshot.phase === 'lobby' ? <Lobby snapshot={snapshot} /> : null}
       {snapshot.phase === 'playing' ? <Playing snapshot={snapshot} /> : null}
       {snapshot.phase === 'ended' ? <Ended teams={snapshot.teams} /> : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
-        <div className="tv-fade-in fixed inset-0 z-10 flex items-center justify-center bg-[#1F2F3A] p-10">
+        <Stage as="div" className="tv-fade-in fixed inset-0 z-10 flex items-center justify-center px-[6%] py-10">
           <Scoreboard teams={snapshot.teams} />
-        </div>
+        </Stage>
       ) : null}
-    </main>
+    </Stage>
   )
 }
 
@@ -96,8 +103,8 @@ function useNameRows(): number {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  // 576 px = marges + titre + QR + en-tête de carte ; 52 px par nom. 864 px -> 5 lignes, 1080 px -> 9.
-  return Math.max(3, Math.floor((h - 576) / 52))
+  // 640 px = marges + QR + « Les nommés » + en-tête de carte ; 60 px par nom. 864 px -> 3 lignes, 1080 px -> 7.
+  return Math.max(3, Math.floor((h - 640) / 60))
 }
 
 /** Liste de pseudos à 48 px ; au-delà de la capacité, « +N ». */
@@ -107,9 +114,9 @@ function NameList({ names, capacity, cols, muted }: { names: string[]; capacity:
   return (
     <ul className={`grid gap-x-6 gap-y-1 ${cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
       {shown.map((n, i) => (
-        <li key={`${n}-${i}`} className={`tv-fade-in truncate text-5xl leading-none ${muted ? 'text-white/60' : 'text-white/90'}`}>{n}</li>
+        <li key={`${n}-${i}`} className={`tv-fade-in truncate font-elegant text-5xl italic leading-tight ${muted ? 'text-cream/60' : 'text-cream'}`}>{n}</li>
       ))}
-      {extra ? <li className="text-5xl leading-none text-[#B8864B]">+{extra}</li> : null}
+      {extra ? <li className="text-5xl leading-none text-gold">+{extra}</li> : null}
     </ul>
   )
 }
@@ -120,10 +127,19 @@ function TeamColumn({ teams, rows }: { teams: TeamView[]; rows: number }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6">
       {teams.map((t) => (
-        <div key={t.id} className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-3xl bg-white/10 p-6" style={{ borderTop: `12px solid ${t.color}` }}>
-          <p className="flex items-baseline justify-between gap-4 text-5xl font-bold leading-none">
-            <span className="truncate">{t.name}</span>
-            <span className="shrink-0 text-4xl text-white/70">{t.players}</span>
+        <div
+          key={t.id}
+          className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-3xl border-2 border-gold/70 bg-black/25 p-6"
+          style={{ boxShadow: `inset 0 12px 0 ${t.color}` }}
+        >
+          <p className="mt-2 flex items-center justify-between gap-4 leading-none">
+            <span className="truncate font-display text-5xl font-black text-cream">{t.name}</span>
+            <span
+              className="flex h-14 min-w-14 shrink-0 items-center justify-center rounded-full px-3 font-display text-3xl font-black shadow-[0_0_0_3px_#C9A24B]"
+              style={{ backgroundColor: t.color, color: textOn(t.color) }}
+            >
+              {t.players}
+            </span>
           </p>
           <NameList names={t.nicknames} capacity={perCard} cols={1} />
         </div>
@@ -142,29 +158,31 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
   const right = snapshot.teams.slice(half)
   const connected = snapshot.unassigned.length + snapshot.teams.reduce((n, t) => n + t.players, 0)
   return (
-    <div className="flex min-h-0 w-full flex-col items-center gap-6">
-      <h1 className="text-6xl font-bold leading-none text-[#B8864B]">Le Dard d&apos;Or</h1>
-      <div className="flex items-center gap-16">
-        <QrJoin url={url} size={300} />
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-6">
+      <div className="flex items-center gap-14">
+        <QrJoin url={url} size={280} />
         <div className="flex flex-col items-center gap-2">
-          <p className="text-4xl">Rejoignez la partie avec le code</p>
-          <p className="text-[9rem] font-bold leading-none tracking-widest text-[#B8864B]">{snapshot.code}</p>
-          <p className="text-4xl text-white/80">{origin.replace(/^https?:\/\//, '')}/jouer</p>
+          <p className="font-display text-4xl font-black tracking-[0.2em] gold-text">LE DARD D&apos;OR</p>
+          <div className="gold-rule w-full" />
+          <p className="text-2xl tracking-[0.35em] text-gold-light">CODE DE LA SOIRÉE</p>
+          <p className="gold-text font-display text-[8.5rem] font-black leading-none tracking-[0.15em]">{snapshot.code}</p>
+          <p className="text-3xl text-cream/80">{origin.replace(/^https?:\/\//, '')}/jouer</p>
         </div>
         {/* Réservé à l'animateur : la télécommande exige la connexion, un joueur qui scanne tombe sur la page de connexion. */}
-        <div className="flex flex-col items-center gap-2 opacity-80">
-          <QrJoin url={`${origin}/animer/${snapshot.code}`} size={140} />
-          <p className="text-2xl text-white/70">Animateur</p>
+        <div className="flex flex-col items-center gap-3 opacity-80">
+          <QrJoin url={`${origin}/animer/${snapshot.code}`} size={130} />
+          <p className="text-xl tracking-[0.2em] text-cream/70">ANIMATEUR</p>
         </div>
       </div>
+      <p className="font-display text-3xl font-black tracking-[0.3em] gold-text">LES NOMMÉS</p>
       <div className="flex w-full min-h-0 flex-1 justify-center gap-6">
         <TeamColumn teams={left} rows={rows} />
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-3xl border-4 border-dashed border-white/25 p-6">
-          <p className="flex items-baseline justify-between gap-4 text-5xl font-bold leading-none text-white/80">
-            <span>Sans équipe</span>
-            <span className="shrink-0 text-4xl">{snapshot.unassigned.length}</span>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-3xl border-4 border-dashed border-gold/40 p-6">
+          <p className="flex items-baseline justify-between gap-4 leading-none">
+            <span className="font-display text-4xl font-black text-cream/80">SANS ÉQUIPE</span>
+            <span className="shrink-0 font-display text-4xl font-black text-cream/80">{snapshot.unassigned.length}</span>
           </p>
-          <p className="text-3xl text-white/60">{connected} connecté{connected > 1 ? 's' : ''}</p>
+          <p className="font-elegant text-3xl italic text-gold-light">{connected} invité{connected > 1 ? 's' : ''} arrivé{connected > 1 ? 's' : ''}</p>
           <NameList names={snapshot.unassigned} capacity={Math.max(2, (rows - 1) * 2)} cols={2} muted />
         </div>
         <TeamColumn teams={right} rows={rows} />
@@ -177,7 +195,10 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
   const cur = snapshot.current
   if (!cur) return null
   if (cur.kind === 'title') {
-    return <h1 key={cur.itemId} className="tv-fade-in text-center text-9xl font-bold text-[#B8864B]">{cur.label}</h1>
+    return <div key={cur.itemId} className="tv-fade-in flex flex-col items-center gap-8">
+        <h1 className="gold-text text-center font-display text-9xl font-black leading-tight">{cur.label}</h1>
+        <div className="gold-rule w-[60vw]" />
+      </div>
   }
   if (cur.kind === 'scores') return <Scoreboard teams={snapshot.teams} />
   if (cur.view) {
@@ -202,22 +223,29 @@ function Ended({ teams }: { teams: TeamView[] }) {
   }, [])
 
   if (!award) {
-    return <div className="tv-fade-in w-full"><Scoreboard teams={rankTeams(teams)} title="Classement final" /></div>
+    return <div className="tv-fade-in flex w-full justify-center"><Scoreboard teams={rankTeams(teams)} title="Classement final" /></div>
   }
   const winners = winningTeams(teams)
   return (
     <div className="tv-fade-in flex w-full flex-col items-center gap-10">
       <Confetti />
-      <h2 className="text-center text-6xl font-bold text-[#B8864B]">
-        {winners.length > 1 ? 'Le Dard d\u2019Or est partagé !' : 'Le Dard d\u2019Or revient à…'}
-      </h2>
-      <div className="flex flex-wrap justify-center gap-16">
-        {winners.map((t) => (
-          <div key={t.id} className="flex flex-col items-center gap-4 text-center">
-            <p className="text-9xl font-bold" style={{ color: t.color }}>{t.name}</p>
-            <p className="max-w-3xl text-5xl text-white/90">{t.nicknames.join(' · ')}</p>
-          </div>
-        ))}
+      <div className="flex items-center gap-16">
+        <DartTrophy className="h-[55vh]" />
+        <div className="flex flex-col items-center gap-6 text-center">
+          <p className="font-elegant text-3xl italic text-gold-light">~ Dardus Aureus · Anno MMXXVI ~</p>
+          <p className="text-3xl tracking-[0.35em] text-gold-light">
+            {winners.length > 1 ? 'LE DARD D\u2019OR EST PARTAGÉ ENTRE' : 'LE DARD D\u2019OR EST DÉCERNÉ À'}
+          </p>
+          {winners.map((t) => (
+            <div key={t.id} className="flex flex-col items-center gap-4">
+              <p className="gold-text font-display text-9xl font-black leading-none">{t.name}</p>
+              <span aria-hidden className="h-3 w-40 rounded-full shadow-[0_0_0_2px_#C9A24B]" style={{ backgroundColor: t.color }} />
+              <p className="max-w-4xl font-elegant text-5xl italic text-cream">{t.nicknames.join(' · ')}</p>
+            </div>
+          ))}
+          <div className="gold-rule w-2/3" />
+          <p className="text-3xl text-cream/70">{winners[0]?.score ?? 0} point{(winners[0]?.score ?? 0) > 1 ? 's' : ''}</p>
+        </div>
       </div>
     </div>
   )
