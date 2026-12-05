@@ -117,6 +117,11 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
           <p className="text-[9rem] font-bold leading-none tracking-widest text-[#B8864B]">{snapshot.code}</p>
           <p className="text-4xl text-white/80">{origin.replace(/^https?:\/\//, '')}/jouer</p>
         </div>
+        {/* Réservé à l'animateur : la télécommande exige la connexion, un joueur qui scanne tombe sur la page de connexion. */}
+        <div className="flex flex-col items-center gap-2 opacity-80">
+          <QrJoin url={`${origin}/animer/${snapshot.code}`} size={140} />
+          <p className="text-2xl text-white/70">Animateur</p>
+        </div>
       </div>
       <div className="flex w-full min-h-0 justify-center gap-6">
         {snapshot.teams.map((t) => {

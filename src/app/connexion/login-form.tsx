@@ -3,7 +3,7 @@
 import { useActionState } from 'react'
 import { sendMagicLink, type LoginState } from './actions'
 
-export function LoginForm({ callbackError }: { callbackError: boolean }) {
+export function LoginForm({ callbackError, next }: { callbackError: boolean; next: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(sendMagicLink, { status: 'idle' })
 
   return (
@@ -12,6 +12,7 @@ export function LoginForm({ callbackError }: { callbackError: boolean }) {
         <h1 className="text-3xl font-bold">Le Dard d&apos;Or</h1>
         <p>Connexion animateur : recevez un lien magique par e-mail.</p>
         {callbackError && <p role="alert">La connexion a échoué. Demandez un nouveau lien. Ouvrez-le dans le même navigateur que celui où vous l&apos;avez demandé.</p>}
+        <input type="hidden" name="suite" value={next} />
         <input
           type="email"
           name="email"

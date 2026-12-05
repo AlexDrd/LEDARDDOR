@@ -1,8 +1,9 @@
 'use server'
 
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { getSessionClient } from '@/server/auth'
 import { isHostEmail } from '@/lib/host-email'
+import { NEXT_COOKIE, safeNext } from '@/lib/safe-next'
 
 export type LoginState = { status: 'idle' | 'sent' | 'refused' | 'error' }
 
@@ -16,5 +17,10 @@ export async function sendMagicLink(_prev: LoginState, form: FormData): Promise<
     email,
     options: { emailRedirectTo: `${origin}/auth/callback`, shouldCreateUser: true },
   })
-  return { status: error ? 'error' : 'sent' }
+  if (error) return { status: 'error' }
+  // Destination retrouvée par /auth/callback (même navigateur, comme le lien magique lui-même).
+  ;(await cookies()).set(NEXT_COOKIE, safeNext(String(form.get('suite') ?? '')), {
+    httpOnly: true, sameSite: 'lax', secure: origin.startsWith('https'), maxAge: 3600, path: '/',
+  })
+  return { status: 'sent' }
 }

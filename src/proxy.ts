@@ -19,7 +19,10 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   const protectedPage = pathname === '/ecran' || /^\/(animer|atelier)(\/|$)/.test(pathname)
   if (protectedPage && !isHostEmail(data.user?.email)) {
-    return NextResponse.redirect(new URL('/connexion', request.url))
+    // La page demandée est retrouvée après la connexion (contrôlée par safeNext au retour).
+    const target = new URL('/connexion', request.url)
+    target.searchParams.set('suite', pathname + request.nextUrl.search)
+    return NextResponse.redirect(target)
   }
   return response
 }
