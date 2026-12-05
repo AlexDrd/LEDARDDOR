@@ -3,6 +3,7 @@ import { TrophyScene } from '@/components/TrophyScene'
 import { JoinCodeForm } from '@/components/JoinCodeForm'
 import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
+import { CurtainReveal } from '@/components/theme/CurtainReveal'
 
 const STEPS = [
   { n: 'I', title: 'Scannez', text: 'le QR code affiché sur la télé' },
@@ -22,10 +23,10 @@ const STARS = [
 
 export default function Home() {
   return (
-    <Stage drapes="wide" className="flex min-h-dvh flex-1 flex-col text-cream">
+    <Stage drapes="wide" className="home-fluid flex min-h-dvh flex-1 flex-col text-cream">
       {/* Lambrequin en haut de scène */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-20">
-        <div className="valance h-10 md:h-14" />
+        <div className="valance h-[2.5em] md:h-[3em]" />
       </div>
 
       {STARS.map((s, i) => (
@@ -39,45 +40,38 @@ export default function Home() {
         </span>
       ))}
 
-      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center gap-4 px-[10%] pb-8 pt-14 md:flex-row md:gap-12">
-        <TrophyScene className="h-[40vh] w-full max-w-md md:h-[72vh] md:flex-1" />
+      <div className="relative z-10 mx-auto flex w-full max-w-[76em] flex-1 flex-col items-center justify-center gap-[1em] px-[9%] pb-[2em] pt-[3.5em] md:flex-row md:gap-[2em]">
+        <TrophyScene className="h-[40vh] w-full max-w-[28em] md:h-[78vh] md:max-w-none md:flex-[1.1]" />
 
-        <div className="curtain-rise-late flex w-full max-w-sm flex-col items-center gap-6 text-center md:flex-1">
-          <Brand size="lg" tagline="« Le quiz le plus prestigieux de la soirée »" />
+        <div className="curtain-rise-late flex w-full max-w-[26em] flex-col items-center gap-[1.5em] text-center md:flex-1">
+          <Brand size="fluid" tagline="« Le quiz le plus prestigieux de la soirée »" />
           <JoinCodeForm compact />
-          <div className="flex w-full items-center gap-3 text-xs tracking-[0.3em] text-cream/50">
+          <div className="flex w-full max-w-[24em] items-center gap-[0.75em] text-[0.75em] tracking-[0.3em] text-cream/50">
             <span className="gold-rule flex-1" />
             OU
             <span className="gold-rule flex-1" />
           </div>
           <Link
             href="/animer"
-            className="w-full rounded-full border-2 border-gold/80 px-6 py-3 text-base font-bold uppercase tracking-[0.15em] text-gold-light transition-colors hover:bg-gold/10 active:bg-gold/20"
+            className="w-full max-w-[24em] rounded-full border-2 border-gold/80 px-[1.5em] py-[0.75em] text-[1em] font-bold uppercase tracking-[0.15em] text-gold-light transition-colors hover:bg-gold/10 active:bg-gold/20"
           >
             Animer une soirée
           </Link>
         </div>
       </div>
 
-      <ol className="curtain-rise-late relative z-10 mx-auto mb-8 grid w-full max-w-3xl grid-cols-3 gap-3 px-[10%] text-center">
+      <ol className="curtain-rise-late relative z-10 mx-auto mb-[2em] grid w-full max-w-[48em] grid-cols-3 gap-[0.75em] px-[10%] text-center">
         {STEPS.map((s) => (
           <li key={s.n} className="flex flex-col items-center gap-1">
-            <span className="font-display text-sm font-bold text-gold">{s.n}</span>
-            <span className="font-display text-sm font-bold tracking-[0.12em] text-cream md:text-base">{s.title.toUpperCase()}</span>
-            <span className="font-elegant text-sm italic text-cream/65 md:text-base">{s.text}</span>
+            <span className="font-display text-[0.875em] font-bold text-gold">{s.n}</span>
+            <span className="font-display text-[0.875em] font-bold tracking-[0.12em] text-cream md:text-[0.95em]">{s.title.toUpperCase()}</span>
+            <span className="font-elegant text-[0.875em] italic text-cream/65 md:text-[0.95em]">{s.text}</span>
           </li>
         ))}
       </ol>
 
-      {/* Le grand rideau s'ouvre à l'arrivée */}
-      <div aria-hidden className="curtain-gone pointer-events-none fixed inset-0 z-50 flex overflow-hidden">
-        <div className="curtain-open-left velvet-drape relative h-full w-1/2">
-          <div className="absolute inset-y-0 right-0 w-2 bg-[linear-gradient(180deg,#f1d27a,#c9a24b,#7a5520)]" />
-        </div>
-        <div className="curtain-open-right velvet-drape relative h-full w-1/2">
-          <div className="absolute inset-y-0 left-0 w-2 bg-[linear-gradient(180deg,#f1d27a,#c9a24b,#7a5520)]" />
-        </div>
-      </div>
+      {/* Le grand rideau : fermé à la première visite, l'animateur le lève */}
+      <CurtainReveal />
     </Stage>
   )
 }

@@ -110,9 +110,6 @@ h1 {
 }
 .curtain-open-left { animation: curtain-open-left 1.8s cubic-bezier(0.7, 0, 0.3, 1) forwards; }
 .curtain-open-right { animation: curtain-open-right 1.8s cubic-bezier(0.7, 0, 0.3, 1) forwards; }
-/* Une fois ouvert, le rideau disparaît tout à fait (plus rien au-dessus de la page). */
-@keyframes curtain-gone { to { visibility: hidden; } }
-.curtain-gone { animation: curtain-gone 0s linear 1.9s forwards; }
 
 /* Le contenu monte doucement en scène. */
 @keyframes curtain-rise {
@@ -133,4 +130,9 @@ h1 {
   .curtain-open-left, .curtain-open-right { display: none; }
   .curtain-rise, .curtain-rise-late { animation: none; }
   .twinkle { animation: none; opacity: 0.8; }
+}
+
+/* Accueil proportionnel à l'écran : tout ce qui est en em grandit avec la fenêtre (16 px sur téléphone). */
+.home-fluid {
+  font-size: clamp(16px, min(1.15vw, 2.1vh), 44px);
 }
