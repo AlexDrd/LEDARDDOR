@@ -11,5 +11,6 @@ export function getDeps(): Deps {
     store: new SupabaseGameStore(getSupabaseAdmin()),
     broadcaster: new SupabaseBroadcaster(requireEnv('NEXT_PUBLIC_SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY')),
   }
+  g.__dardDeps.introScreens = true
   return g.__dardDeps
 }

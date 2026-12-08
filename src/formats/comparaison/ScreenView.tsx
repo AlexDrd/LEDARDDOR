@@ -3,6 +3,7 @@ import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
 import { formatDisplayNumber } from './parse-number'
+import { TeamDot } from '@/components/TeamDot'
 
 type Round = NonNullable<PublicSnapshot['current']>['round']
 type Result = NonNullable<NonNullable<NonNullable<Round>['team']>['results']>[number]
@@ -10,20 +11,7 @@ interface Side { name: string; image: string; value?: number }
 
 const GOLD = '#C9A24B'
 
-function Pill({ team, mark }: { team: TeamView; mark?: '✓' | '✗' }) {
-  return (
-    <span
-      className="inline-flex items-center gap-3 rounded-full px-5 py-0 text-5xl font-bold leading-tight text-cream"
-      style={{ backgroundColor: team.color }}
-    >
-      {team.name}
-      {mark ? <span aria-label={mark === '✓' ? 'bonne réponse' : 'mauvaise réponse'}>{mark}</span> : null}
-    </span>
-  )
-}
-
-function Card({ letter, side, unit, gold, picks, teams, imgClass }: {
-  imgClass: string
+function Card({ letter, side, unit, gold, picks, teams }: {
   letter: 'A' | 'B'
   side: Side
   unit?: string
@@ -34,29 +22,36 @@ function Card({ letter, side, unit, gold, picks, teams, imgClass }: {
   // Même cadre (or pour le gagnant) qu'il y ait une image ou une case vide.
   const frame = { border: `8px solid ${gold ? GOLD : 'rgba(255,255,255,0.25)'}`, boxShadow: gold ? `0 0 48px ${GOLD}` : undefined }
   return (
-    <figure className="flex min-h-0 w-1/2 min-w-0 flex-col items-center gap-3">
-      {side.image ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={mediaUrl(side.image)} alt={side.name} className={`${imgClass} shrink-0 rounded-3xl object-cover`} style={frame} />
-      ) : (
-        <div className={`${imgClass} shrink-0 rounded-3xl bg-white/10`} style={frame} />
-      )}
-      <figcaption className="line-clamp-2 w-full break-words text-center text-5xl font-bold leading-tight text-cream">
+    // Sous-grille : photo, nom, valeur et pastilles alignés d'une carte à l'autre (les deux photos ont toujours la même taille).
+    <figure className="row-span-4 grid min-h-0 min-w-0 grid-rows-subgrid justify-items-center gap-y-3">
+      {/* La photo entière (jamais rognée) dans un grand cadre qui prend toute la place libre ; ses bords sont
+          comblés par la même photo, floutée. */}
+      <div className="relative h-full min-h-0 w-full overflow-hidden rounded-3xl bg-white/10" style={frame}>
+        {side.image ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={mediaUrl(side.image)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={mediaUrl(side.image)} alt={side.name} className="absolute inset-0 h-full w-full object-contain" />
+          </>
+        ) : null}
+      </div>
+      <figcaption className="line-clamp-2 w-full shrink-0 break-words text-center text-5xl font-bold leading-tight text-cream">
         <span className="text-gold">{letter} · </span>{side.name}
       </figcaption>
-      {side.value !== undefined ? (
-        <p className="tv-fade-in text-center text-5xl font-bold leading-none text-gold">
+      {side.value === undefined ? <span /> : (
+        <p className="tv-fade-in shrink-0 text-center text-5xl font-bold leading-none text-gold">
           {formatDisplayNumber(side.value)}{unit ? ` ${unit}` : ''}
         </p>
-      ) : null}
+      )}
       {picks ? (
-        <div className="tv-fade-in flex w-full flex-wrap justify-center gap-2">
+        <div className="tv-fade-in flex w-full shrink-0 flex-wrap content-start items-start justify-center gap-2">
           {picks.map((r) => {
             const t = teams.find((x) => x.id === r.teamId)
-            return t ? <Pill key={r.teamId} team={t} mark={r.correct ? '✓' : '✗'} /> : null
+            return t ? <TeamDot key={r.teamId} team={t} mark={r.correct ? '✓' : '✗'} label={`${t.name} : ${r.correct ? 'bonne réponse' : 'mauvaise réponse'}`} /> : null
           })}
         </div>
-      ) : null}
+      ) : <span />}
     </figure>
   )
 }
@@ -83,28 +78,26 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const answered = (team?.answered ?? []).map((id) => teams.find((t) => t.id === id)).filter((t): t is TeamView => !!t)
   const none = results?.filter((r) => r.answer === null) ?? []
 
-  const imgClass = revealed ? 'h-[24vh] w-[24vh]' : 'h-[34vh] w-[34vh]'
-  // Budget de hauteur (h = fenêtre), pire cas de la révélation : 4 équipes sur une carte, noms sur 2 lignes.
-  // Fixe : marges 48 + en-tête 60 + gaps 16+12+12+12+16 + noms 120 + valeur 60 + pastilles 2 lignes 132 + « Pas de réponse » 60 = 548 px.
-  // Image 24vh : 1080 px -> 259 (total 807) ; 720 px -> 173 (total 721, limite). Vote : image 34vh, pas de pastilles de résultat (total <= 760 à 1080).
+  // Les photos prennent toute la hauteur libre (flex-1) : en-tête, noms, valeurs et pastilles gardent leur taille.
   return (
-    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-4 overflow-hidden">
-      <div className="flex shrink-0 items-center gap-12">
-        <p className="text-5xl font-bold leading-tight text-cream/80">
-          Paire {(data.pairIndex ?? 0) + 1} / {data.pairCount}
+    <div className="flex h-full min-h-0 w-full flex-col items-center gap-4 overflow-hidden px-12 py-6">
+      <div className="flex w-full shrink-0 items-center justify-center gap-10">
+        {data.prompt ? <h1 className="line-clamp-1 min-w-0 text-5xl font-bold leading-tight text-cream">{data.prompt}</h1> : null}
+        <p className="shrink-0 text-4xl font-bold leading-tight text-cream/70">
+          {(data.pairIndex ?? 0) + 1} / {data.pairCount}
         </p>
-        {!revealed && voteClosed ? <p className="tv-fade-in text-5xl font-bold leading-tight text-gold">Vote terminé</p> : null}
+        {!revealed && voteClosed ? <p className="tv-fade-in shrink-0 text-5xl font-bold leading-tight text-gold">Vote terminé</p> : null}
         {!revealed && !voteClosed ? <Countdown deadline={team?.deadline ?? null} /> : null}
-        {revealed && data.winner === 'both' ? <p className="tv-fade-in text-5xl font-bold leading-tight text-gold">Égalité</p> : null}
+        {revealed && data.winner === 'both' ? <p className="tv-fade-in shrink-0 text-5xl font-bold leading-tight text-gold">Égalité</p> : null}
       </div>
-      <div className="flex min-h-0 items-start justify-center gap-12 px-12 w-full">
+      <div className="grid min-h-0 w-full flex-1 grid-cols-2 grid-rows-[minmax(0,1fr)_auto_auto_auto] gap-x-12">
         <Card
-          imgClass={imgClass} letter="A" side={data.a} unit={data.unit} teams={teams}
+          letter="A" side={data.a} unit={data.unit} teams={teams}
           gold={revealed && (data.winner === 'A' || data.winner === 'both')}
           picks={revealed ? results.filter((r) => r.answer === 'A') : undefined}
         />
         <Card
-          imgClass={imgClass} letter="B" side={data.b} unit={data.unit} teams={teams}
+          letter="B" side={data.b} unit={data.unit} teams={teams}
           gold={revealed && (data.winner === 'B' || data.winner === 'both')}
           picks={revealed ? results.filter((r) => r.answer === 'B') : undefined}
         />
@@ -112,16 +105,16 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
       {revealed ? (
         none.length > 0 ? (
           <div className="tv-fade-in flex shrink-0 flex-wrap items-center justify-center gap-3">
-            <span className="text-5xl font-bold leading-tight text-cream/70">Pas de réponse :</span>
+            <span className="text-4xl font-bold leading-tight text-cream/60">Pas de réponse</span>
             {none.map((r) => {
               const t = teams.find((x) => x.id === r.teamId)
-              return t ? <Pill key={r.teamId} team={t} /> : null
+              return t ? <TeamDot key={r.teamId} team={t} mark="—" dim size="4vh" /> : null
             })}
           </div>
         ) : null
       ) : (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-3">
-          {answered.map((t) => <Pill key={t.id} team={t} />)}
+          {answered.map((t) => <TeamDot key={t.id} team={t} label={`${t.name} a voté`} />)}
         </div>
       )}
     </div>

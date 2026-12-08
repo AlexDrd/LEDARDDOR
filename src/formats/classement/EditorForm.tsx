@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { requestReplace } from '@/client/generate'
 import { saveQuestion } from '@/app/atelier/actions'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
@@ -51,7 +52,7 @@ function initialItems(initial?: ClassementContent): ItemState[] {
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<ClassementContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<ClassementContent>) {
   const router = useRouter()
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
   const [direction, setDirection] = useState<'asc' | 'desc'>(initial?.direction ?? 'asc')
@@ -63,6 +64,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
+  // Aussi verrou des « ↻ Changer » : un seul remplacement à la fois (deux tirages simultanés s'ignoreraient).
   const anyBusy = items.some((it) => it.busy || it.fetching)
   const content: ClassementContent = {
     prompt: prompt.trim(), direction, unit: unit.trim(), seconds: Number(secondsText.trim()),
@@ -73,6 +75,23 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   /** Modifie un élément par son identifiant stable (jamais par index : sûr pendant un envoi). */
   function patch(id: string, change: Partial<ItemState>) {
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...change } : x)))
+  }
+  /** « Changer » (contenu généré) : un autre élément de la base, toujours bien écarté des autres valeurs. */
+  async function replaceItem(index: number) {
+    if (origin?.kind !== 'classement') return
+    const target = items[index]
+    patch(target.id, { fetching: true, error: null })
+    try {
+      const current = items.map((x) => ({ name: x.name.trim(), value: parseNumber(x.valueText) ?? 0 }))
+      const item = await requestReplace({ kind: 'classement', set: origin.set, current, index })
+      if ('value' in item && 'source' in item && 'name' in item) {
+        patch(target.id, { name: item.name, image: item.image, valueText: formatNumber(item.value), source: item.source, anecdote: item.anecdote ?? '', fetching: false })
+      } else {
+        patch(target.id, { fetching: false, error: 'Aucun autre élément disponible.' })
+      }
+    } catch (e) {
+      patch(target.id, { fetching: false, error: e instanceof Error ? e.message : 'Aucun autre élément disponible.' })
+    }
   }
   function move(i: number, d: -1 | 1) {
     setItems((xs) => {
@@ -153,6 +172,11 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
               <button type="button" className={small} disabled={i === items.length - 1} onClick={() => move(i, 1)}>Descendre</button>
               <button type="button" className={small} disabled={items.length <= MIN_ITEMS}
                 onClick={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}>Retirer</button>
+              {origin?.kind === 'classement' ? (
+                <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceItem(i)}>
+                  {it.fetching ? 'Recherche…' : '↻ Changer'}
+                </button>
+              ) : null}
             </div>
             <label className="flex flex-col gap-1">Nom
               <input value={it.name} onChange={(e) => patch(it.id, { name: e.target.value })} className={field} />
@@ -170,7 +194,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             </label>
             {it.image ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={mediaUrl(it.image)} alt={it.name || `Élément ${i + 1}`} className="h-32 w-32 rounded-2xl object-cover" />
+              <img src={mediaUrl(it.image)} alt={it.name || `Élément ${i + 1}`} className="h-32 w-32 rounded-2xl object-cover object-[50%_15%]" />
             ) : null}
             <ItemPhoto
               name={it.name.trim()}

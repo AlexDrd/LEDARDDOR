@@ -84,6 +84,11 @@ describe('applyGuess', () => {
     const s = applyGuess(playing(), 'aaaaaa', 'a', 600, 'exact', 5000, 60)
     expect(s.round).toMatchObject({ status: 'closed', turn: { n: 0, deadline: null } })
   })
+  it('exacte avec revealStep : passe directement à l’écran du juste prix', () => {
+    const s = applyGuess(playing(), 'aaaaaa', 'a', 600, 'exact', 5000, 60, 2)
+    expect(s).toMatchObject({ step: 2, stepStartedAt: 5000, round: { status: 'closed' } })
+    expect(applyGuess(playing(), 'aaaaaa', 'a', 100, 'plus', 5000, 60, 2).step).toBe(playing().step)
+  })
   it('l’historique s’accumule', () => {
     let s = applyGuess(playing(), 'aaaaaa', 'a', 100, 'plus', 5000, 60)
     s = applyGuess(s, 'aaaaaa', 'b', 900, 'moins', 6000, 60)

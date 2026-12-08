@@ -34,7 +34,8 @@ export const justePrix: FormatDef<JustePrixContent> = {
   id: 'juste-prix',
   label: 'Juste Prix',
   schema,
-  steps: (c) => c.items.length + 3,
+  // 0 présentation · 1 propositions · 2 total · 3 ticket (prix cachés) · 4 tous les prix d'un coup.
+  steps: () => 5,
   turns: {
     openStep: 1,
     revealStep: 2,
@@ -44,21 +45,32 @@ export const justePrix: FormatDef<JustePrixContent> = {
       const total = totalPrice(c)
       return value < total ? 'plus' : value > total ? 'moins' : 'exact'
     },
+    // Comme des joueurs : un prix au hasard entre le plus haut « c'est plus » et le plus bas « c'est moins »
+    // (au départ, entre la moitié et une fois et demie le total).
+    sample(c, history, rand) {
+      const total = totalPrice(c)
+      const lows = history.filter((h) => h.verdict === 'plus').map((h) => h.value)
+      const highs = history.filter((h) => h.verdict === 'moins').map((h) => h.value)
+      const lo = lows.length ? Math.max(...lows) + 1 : Math.floor(total * 0.5)
+      const hi = highs.length ? Math.min(...highs) - 1 : Math.ceil(total * 1.5)
+      return String(Math.max(0, Math.round(lo + rand() * Math.max(0, hi - lo))))
+    },
   },
   // Allow-list explicite : aucun prix avant la révélation, ni note ni source.
+  // Révélation : le total d'abord (étape 2), puis le ticket de caisse, prix cachés (étape 3), puis tous les prix (étape 4).
   publicView(c, step) {
-    const n = c.items.length
     const view: Record<string, unknown> = {
       items: c.items.map((i) => ({
         id: i.id, name: i.name, image: i.image,
         ...(i.description ? { description: i.description } : {}),
       })),
     }
-    if (step >= 2) view.prices = c.items.slice(0, Math.min(step - 1, n)).map((i) => i.price)
-    if (step >= n + 2) {
+    if (step >= 2) {
       view.total = totalPrice(c)
-      view.final = true
+      view.prices = step >= 4 ? c.items.map((i) => i.price) : []
     }
+    if (step >= 3) view.ticket = true
+    if (step >= 4) view.final = true
     return view
   },
   hostView(c) {

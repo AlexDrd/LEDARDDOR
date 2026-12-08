@@ -1,11 +1,13 @@
 import { computeScores } from '@/engine/scores'
-import { duelStatus, type DuelStatus } from '@/engine/duel'
+import { duelStatus, turnLog, type DuelJudgement, type DuelStatus } from '@/engine/duel'
 import { turnTeamId } from '@/engine/turns'
 import type { GameState, ItemMeta } from '@/engine/types'
+import { reduceHost } from '@/engine/reducer'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
 import type { DuelConfig } from '@/formats/types'
 import type { GameRow, GameStore, QuizItemRow } from './store'
+import { drapeauxPage } from './quiz-rows'
 
 /** Réponse d'une équipe = sa tentative la plus récente, quel que soit le nombre de tentatives de la manche. */
 export async function latestTeamAnswers(store: GameStore, gameId: string, key: string, teamIds: string[]): Promise<Map<string, string>> {
@@ -25,16 +27,29 @@ export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
   })
 }
 
+/**
+ * Secondes du chrono que « Suivant » démarrerait (manche équipe ou tours), null sinon.
+ * Rejoue le réducteur : un chrono déjà en cours ou une manche déjà jouée ne compte pas.
+ */
+export function nextTimerOf(state: GameState, metas: ItemMeta[], closedKeys: ReadonlySet<string>, now: number): number | null {
+  if (state.phase !== 'playing') return null
+  const r = reduceHost(state, { type: 'next' }, metas, closedKeys, now).round
+  const deadline = r?.status === 'open' ? (r.team?.deadline ?? r.turn?.deadline ?? null) : null
+  if (!r || deadline === null) return null
+  const running = state.round?.key === r.key && (state.round.team?.deadline ?? state.round.turn?.deadline) === deadline
+  return running ? null : Math.round((deadline - now) / 1000)
+}
+
 export interface DuelContext {
   cfg: DuelConfig<unknown>
   content: unknown
   key: string
-  history: { ok: boolean; face?: number }[]
+  history: DuelJudgement[]
   status: DuelStatus
 }
 
 /** Contexte du duel d'un élément (`null` si ce n'est pas un duel) ; l'état dérive de l'historique seul. */
-export function duelContext(row: QuizItemRow | undefined, st: GameState, teamIds: string[], history?: { ok: boolean; face?: number }[]): DuelContext | null {
+export function duelContext(row: QuizItemRow | undefined, st: GameState, teamIds: string[], history?: DuelJudgement[]): DuelContext | null {
   const q = row?.question
   const cfg = q ? getFormat(q.format).duel : undefined
   if (!row || !q || !cfg) return null
@@ -64,7 +79,10 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     const meta = buildMetas([row])[0]
     let view = null
     if (row.kind === 'question' && row.question) {
-      view = { format: row.question.format, step: s.step, data: getFormat(row.question.format).publicView(row.question.content, s.step) }
+      const data = getFormat(row.question.format).publicView(row.question.content, s.step)
+      // Drapeaux : la page de 6 en cours (drapeaux déjà trouvés de la page et case du drapeau courant).
+      const page = drapeauxPage(rows, s.index)
+      view = { format: row.question.format, step: s.step, data: page ? { ...data, page } : data }
     }
     let round: NonNullable<PublicSnapshot['current']>['round'] = null
     if (s.round) {
@@ -88,7 +106,11 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         const ids = teams.map((t) => t.id)
         const lastJ = history[history.length - 1]
         let last: NonNullable<NonNullable<typeof round.duel>['last']> | null = null
-        if (lastJ) {
+        const race = cfg.kind(content) === 'race'
+        if (lastJ && race) {
+          const idx = history.length - 1
+          if (idx < cfg.itemCount(content)) last = { teamId: lastJ.teamId ?? '', ok: lastJ.ok, text: cfg.reveal(content, idx).text }
+        } else if (lastJ) {
           const judged = duelStatus(ids, s.index, cfg.lives(content), cfg.kind(content), cfg.itemCount(content), history.slice(0, -1)).turnTeamId
           const idx = cfg.kind(content) === 'list' ? history.length - 1 : lastJ.face
           const inRange = idx !== undefined && idx >= 0 && idx < cfg.itemCount(content)
@@ -99,14 +121,44 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
             last = { teamId: judged, ok: false, text: 'Raté' }
           }
         }
+        const faces = cfg.kind(content) === 'faces'
+        // Visages : l'équipe qui a trouvé chaque visage (petit point de sa couleur sur la case).
+        const finders = new Map<number, string>()
+        if (faces) {
+          const turns = turnLog(ids, s.index, cfg.lives(content), 'faces', cfg.itemCount(content), history)
+          history.forEach((j, k) => { const t = turns[k]?.teamId; if (j.ok && j.face !== undefined && t) finders.set(j.face, t) })
+        }
+        const over = s.round.status === 'closed' || status.winnerTeamId !== null
+        const inGrid = (index: number) => index >= 0 && index < cfg.itemCount(content)
         round.duel = {
           teams: ids.map((teamId) => ({ teamId, lives: status.lives[teamId], alive: status.alive.includes(teamId) })),
           turnTeamId: s.round.status === 'open' ? status.turnTeamId : null,
           last,
-          cited: status.cited.filter((index) => index >= 0 && index < cfg.itemCount(content)).map((index) => {
+          cited: status.cited.filter(inGrid).map((index) => {
             const r = cfg.reveal(content, index)
-            return { index, name: r.text, image: r.image ?? '' }
+            const teamId = finders.get(index)
+            return { index, name: r.text, image: r.image ?? '', ...(teamId ? { teamId } : {}) }
           }),
+          // Duel fini : les visages que personne n'a trouvés, pour révéler toute la grille.
+          ...(faces && over
+            ? {
+                missed: Array.from({ length: cfg.itemCount(content) }, (_, index) => index)
+                  .filter((index) => !status.cited.includes(index))
+                  .map((index) => { const r = cfg.reveal(content, index); return { index, name: r.text, image: r.image ?? '' } }),
+              }
+            : {}),
+          ...(race
+            ? {
+                current: s.round.status === 'open' && status.nextItem !== null && cfg.ask ? cfg.ask(content, status.nextItem) : null,
+                log: history.slice(0, cfg.itemCount(content)).map((j, i) => ({ text: cfg.reveal(content, i).text, teamId: j.ok ? (j.teamId ?? null) : null })),
+              }
+            : cfg.kind(content) === 'list'
+              ? {
+                  log: turnLog(ids, s.index, cfg.lives(content), 'list', cfg.itemCount(content), history.slice(0, cfg.itemCount(content)))
+                    .map((e, i) => ({ text: cfg.reveal(content, i).text, teamId: e.teamId, ok: e.ok })),
+                }
+              : {}),
+          timer: s.round.status === 'open' && s.duelTimer?.key === dc.key && s.duelTimer.expected === history.length ? s.duelTimer.deadline : null,
           winnerTeamId: status.winnerTeamId,
           exhausted: status.exhausted,
           n: history.length,
@@ -129,10 +181,11 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         }
       }
     }
-    current = { itemId: row.id, kind: row.kind, label: row.label, step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
+    current = { itemId: row.id, kind: row.kind, label: row.label, ...(row.intro ? { intro: row.intro } : {}), step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
   }
   return {
-    code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, closed: !!s.closed, overlay: s.overlay,
+    code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, closed: !!s.closed, overlay: s.overlay, nextCode: s.nextCode ?? null,
+    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {},
     teams: teams.map((t) => {
       const ps = players.filter((p) => p.teamId === t.id)
       return { id: t.id, name: t.name, color: t.color, score: scores[t.id] ?? 0, players: ps.length, nicknames: ps.map((p) => p.nickname) }

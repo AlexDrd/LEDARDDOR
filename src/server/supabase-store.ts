@@ -192,6 +192,10 @@ export class SupabaseGameStore implements GameStore {
     }))
   }
 
+  async updateQuestionContent(questionId: string, content: unknown): Promise<void> {
+    check(await this.db.from('questions').update({ content }).eq('id', questionId), 'updateQuestionContent')
+  }
+
   async recordPlayed(gameId: string, questionIds: string[]): Promise<void> {
     if (questionIds.length === 0) return
     check(

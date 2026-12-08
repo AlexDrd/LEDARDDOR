@@ -118,7 +118,7 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
       {!source && showPhoto ? (
         <div className="flex flex-col items-start gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={mediaUrl(photo)} alt={`Photo de ${name || label}`} className="size-40 rounded-2xl object-cover" />
+          <img src={mediaUrl(photo)} alt={`Photo de ${name || label}`} className="size-40 rounded-2xl object-cover object-[50%_15%]" />
           <button type="button" className={btn} onClick={() => setChanging(true)}>Changer la photo</button>
         </div>
       ) : null}

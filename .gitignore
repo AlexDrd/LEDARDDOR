@@ -26,3 +26,6 @@ supabase/.temp/
 
 # Scripts locaux (contenu perso : imports de quiz)
 /scripts/local/
+
+# Cache des requêtes Wikidata du script de construction de la base de référence
+scripts/.cache/

@@ -4,9 +4,9 @@ import { canAccept, controlsFor, formatVote, headerLabel, latestPerTeam, newestF
 
 function snap(over: Partial<HostSnapshot> = {}): HostSnapshot {
   return {
-    code: 'ABCD', version: 1, serverNow: 0, phase: 'playing', overlay: null, teams: [], unassigned: [],
+    code: 'ABCD', version: 1, serverNow: 0, phase: 'playing', overlay: null, wheel: null, wheelSpins: {}, nextCode: null, teams: [], unassigned: [],
     current: { itemId: 'i', kind: 'question', label: null, step: 0, stepStartedAt: null, steps: 3, view: { format: 'swap-face', step: 0, data: {} }, round: { status: 'open', winner: null } },
-    hostChannel: 'h', host: null, position: 3, total: 12, attempts: [], nextLabel: null, duel: null, players: [],
+    hostChannel: 'h', host: null, position: 3, total: 12, attempts: [], nextLabel: null, nextTimer: null, outline: [], furthest: 2, duel: null, players: [],
     ...over,
   }
 }
@@ -138,6 +138,9 @@ describe('nextHint', () => {
   })
   it('dernier élément, dernière étape : termine la partie', () => {
     expect(nextHint(snap({ current: at(2, 3), position: 12, total: 12, nextLabel: null }))).toEqual({ text: 'Fin de la partie', endsGame: true })
+  })
+  it('annonce le chrono que Suivant va lancer', () => {
+    expect(nextHint(snap({ current: at(0, 10), nextTimer: 60 }))).toEqual({ text: '⏱ Lance le chrono · 60 s', endsGame: false, timer: true })
   })
   it('hors jeu : rien', () => {
     expect(nextHint(snap({ phase: 'lobby', current: null }))).toBeNull()

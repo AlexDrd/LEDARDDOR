@@ -87,7 +87,7 @@ function moveTo(
 ): GameState {
   const closed = new Set([...closedKeys, ...(s.scored ?? [])])
   const round = computeRound(index, step, items, s.round, closed, now)
-  const next: GameState = { ...s, index, step, round, stepStartedAt: now }
+  const next: GameState = { ...s, index, step, round, stepStartedAt: now, furthest: Math.max(s.furthest ?? s.index, index) }
   if (round?.team?.revealed && !(s.scored ?? []).includes(round.key)) {
     next.scored = [...(s.scored ?? []), round.key]
   }
@@ -136,6 +136,29 @@ export function reduceHost(
       if (s.index + 1 >= items.length) return ended(s)
       return moveTo(s, s.index + 1, 0, items, closedKeys, now)
     }
+    case 'goTo': {
+      if (s.phase !== 'playing' || !Number.isInteger(a.index) || a.index < 0 || a.index >= items.length) return s
+      if (!a.fresh) return moveTo(s, a.index, 0, items, closedKeys, now)
+      const end = Math.min(items.length - 1, Math.max(a.index, a.end ?? a.index))
+      const ids = new Set(items.slice(a.index, end + 1).map((it) => it.id))
+      const mine = (key: string) => ids.has(key.split('#')[0])
+      const keep = <T,>(rec: Record<string, T> | undefined) => (rec ? Object.fromEntries(Object.entries(rec).filter(([k]) => !mine(k))) : rec)
+      const base: GameState = {
+        ...s,
+        round: null,
+        duels: keep(s.duels),
+        guesses: keep(s.guesses),
+        scored: s.scored?.filter((k) => !mine(k)),
+        duelTimer: s.duelTimer && mine(s.duelTimer.key) ? undefined : s.duelTimer,
+      }
+      // Les manches de rapidité déjà gagnées restent fermées (la victoire est enregistrée à part, une seule par manche).
+      const speedIds = new Set(items.filter((it) => it.speed).map((it) => it.id))
+      const fresh = new Set([...closedKeys].filter((k) => !mine(k) || speedIds.has(k.split('#')[0])))
+      return moveTo(base, a.index, 0, items, fresh, now)
+    }
+    case 'nextFrom':
+      if (s.phase !== 'playing' || s.index !== a.index || s.step !== a.step) return s
+      return reduceHost(s, { type: 'next' }, items, closedKeys, now)
     case 'prev': {
       if (s.phase !== 'playing') return s
       if (s.step > 0) return moveTo(s, s.index, s.step - 1, items, closedKeys, now)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canJudge, duelStatus } from '@/engine/duel'
+import { canJudge, duelStatus, turnLog } from '@/engine/duel'
 import { initialState, reduceHost } from '@/engine/reducer'
 import type { ItemMeta } from '@/engine/types'
 
@@ -7,7 +7,7 @@ const T2 = ['a', 'b']
 const T3 = ['a', 'b', 'c']
 const ok = { ok: true }
 const ko = { ok: false }
-const st = (teams: string[], idx: number, lives: number, kind: 'list' | 'faces', n: number, h: { ok: boolean; face?: number }[]) =>
+const st = (teams: string[], idx: number, lives: number, kind: 'list' | 'faces' | 'race', n: number, h: { ok: boolean; face?: number }[]) =>
   duelStatus(teams, idx, lives, kind, n, h)
 
 describe('duelStatus', () => {
@@ -126,5 +126,56 @@ describe('reducer', () => {
     expect(s0.stepStartedAt).toBe(1000)
     expect(reduceHost(s0, { type: 'next' }, items, new Set(), 2500).stepStartedAt).toBe(2500)
     expect(reduceHost(s0, { type: 'toggleScores' }, items, new Set(), 9).stepStartedAt).toBe(1000)
+  })
+})
+
+describe('duelStatus — course (calcul mental)', () => {
+  const race = (teams: string[], lives: number, n: number, h: { ok: boolean; teamId?: string }[]) => duelStatus(teams, 0, lives, 'race', n, h)
+  const found = (teamId: string) => ({ ok: true, teamId })
+  const nobody = { ok: false }
+
+  it('pas de tour : le calcul en cours est le premier non joué', () => {
+    const s = race(T2, 3, 5, [])
+    expect(s.turnTeamId).toBeNull()
+    expect(s.nextItem).toBe(0)
+  })
+  it('la première équipe qui trouve retire une vie à l’adversaire', () => {
+    expect(race(T2, 3, 5, [found('a')]).lives).toEqual({ a: 3, b: 2 })
+    expect(race(T2, 3, 5, [found('a'), found('b')]).lives).toEqual({ a: 2, b: 2 })
+  })
+  it('personne n’a trouvé : aucune vie perdue, calcul suivant', () => {
+    const s = race(T2, 3, 5, [nobody])
+    expect(s.lives).toEqual({ a: 3, b: 3 })
+    expect(s.nextItem).toBe(1)
+  })
+  it('à 3 équipes, toutes les autres équipes encore en vie perdent une vie', () => {
+    expect(race(T3, 2, 9, [found('a'), found('a')]).alive).toEqual(['a'])
+    expect(race(T3, 2, 9, [found('a'), found('a')]).winnerTeamId).toBe('a')
+  })
+  it('dernière vie perdue : l’équipe qui trouve gagne', () => {
+    const s = race(T2, 2, 9, [found('b'), found('b')])
+    expect(s.winnerTeamId).toBe('b')
+    expect(s.nextItem).toBeNull()
+  })
+  it('calculs épuisés', () => {
+    expect(race(T2, 3, 2, [nobody, found('a')]).exhausted).toBe(true)
+  })
+  it('canJudge : il faut une équipe encore en vie pour « trouvé », aucune pour « personne »', () => {
+    const s = race(T3, 1, 9, [])
+    expect(canJudge(s, 'race', found('a'), 9)).toBe(true)
+    expect(canJudge(s, 'race', { ok: true }, 9)).toBe(false)
+    expect(canJudge(s, 'race', found('zzz'), 9)).toBe(false)
+    expect(canJudge(s, 'race', nobody, 9)).toBe(true)
+    expect(canJudge(s, 'race', { ok: false, teamId: 'a' }, 9)).toBe(false)
+    expect(canJudge(s, 'race', { ok: true, teamId: 'a', face: 1 }, 9)).toBe(false)
+  })
+})
+
+describe('turnLog', () => {
+  it('équipe qui jouait à chaque jugement (l’éliminée ne rejoue plus)', () => {
+    const h = [{ ok: true }, { ok: false }, { ok: true }, { ok: true }]
+    expect(turnLog(['a', 'b', 'c'], 0, 1, 'list', 10, h)).toEqual([
+      { teamId: 'a', ok: true }, { teamId: 'b', ok: false }, { teamId: 'c', ok: true }, { teamId: 'a', ok: true },
+    ])
   })
 })

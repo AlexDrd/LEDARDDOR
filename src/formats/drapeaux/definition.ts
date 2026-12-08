@@ -1,6 +1,4 @@
 import { z } from 'zod'
-import { findCountry } from '@/lib/countries'
-import { normalizeAnswer } from '@/lib/matching'
 import type { FormatDef } from '../types'
 
 export interface DrapeauxContent {
@@ -28,25 +26,19 @@ export const drapeaux: FormatDef<DrapeauxContent> = {
   id: 'drapeaux',
   label: 'Drapeaux',
   schema,
-  steps: 3,
+  // Le drapeau, puis le pays avec son anecdote (en même temps).
+  steps: 2,
   speed: {
     openStep: 0,
     revealStep: 1,
+    // Orthographe exacte : le nom du pays ou l'une de ses variantes (Eire, Kirghizstan…), rien d'approchant.
     acceptedAnswers: (c) => [c.country, ...c.aliases],
-    // Refuse un autre pays reconnu (Islande pour Irlande, Zambie pour Gambie), sauf variante saisie par l'animateur.
-    rejects(c, input) {
-      const found = findCountry(input)
-      if (!found) return false
-      const norm = normalizeAnswer(input)
-      if ([c.country, ...c.aliases].some((a) => normalizeAnswer(a) === norm)) return false
-      return c.countryCode ? found.code !== c.countryCode : normalizeAnswer(found.name) !== normalizeAnswer(c.country)
-    },
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.
   publicView(c, step) {
     const view: Record<string, unknown> = { flagImage: c.flagImage }
     if (step >= 1) view.country = c.country
-    if (step >= 2 && c.anecdote && c.anecdote.trim() !== '') view.anecdote = c.anecdote
+    if (step >= 1 && c.anecdote && c.anecdote.trim() !== '') view.anecdote = c.anecdote
     return view
   },
   hostView: (c) => ({ answer: [c.country, ...c.aliases].join(' / '), notes: c.note }),

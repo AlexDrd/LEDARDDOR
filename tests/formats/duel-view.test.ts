@@ -13,18 +13,18 @@ describe('heartsArray', () => {
 })
 
 describe('gridColumns', () => {
-  it('6 colonnes et 5 rangées au plus pour 30 visages', () => {
-    expect(gridColumns(30)).toBe(6)
-    expect(Math.ceil(30 / gridColumns(30))).toBeLessThanOrEqual(5)
+  it('30 visages : 8 colonnes sur 4 rangées (les plus grandes cases sur une télé)', () => {
+    expect(gridColumns(30)).toBe(8)
+    expect(Math.ceil(30 / gridColumns(30))).toBe(4)
   })
-  it('jamais plus de 5 rangées, de 4 à 30', () => {
+  it('jamais plus de 5 rangées ni de 10 colonnes, de 4 à 30', () => {
     for (let n = 4; n <= 30; n++) {
-      expect(gridColumns(n)).toBeLessThanOrEqual(6)
+      expect(gridColumns(n)).toBeLessThanOrEqual(10)
       expect(Math.ceil(n / gridColumns(n))).toBeLessThanOrEqual(5)
     }
   })
   it('cas limites', () => {
-    expect(gridColumns(4)).toBe(2)
+    expect(gridColumns(4)).toBe(4) // une rangée de 4 grandes cases
     expect(gridColumns(0)).toBe(1)
   })
 })

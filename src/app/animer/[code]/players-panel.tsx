@@ -22,7 +22,7 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
   if (!lobby && unassigned.length === 0) return null
 
   const row = (p: Player) => (
-    <li key={p.id} className="flex flex-col gap-2 rounded-2xl bg-white/5 p-3">
+    <li key={p.id} className="flex flex-col gap-2 rounded-xl border border-gold/15 bg-black/20 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate font-elegant text-xl font-bold italic">{p.nickname}</span>
         {lobby && p.teamId !== null ? (
@@ -63,24 +63,31 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
   )
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4" aria-label="Équipes des joueurs">
+    <section className="flex flex-col gap-3 rounded-2xl border border-gold/30 bg-black/25 p-4" aria-label="Équipes des joueurs">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">
-          {players.length} joueur{players.length > 1 ? 's' : ''}
-          {unassigned.length ? <span className="font-normal text-cream/70"> · {unassigned.length} sans équipe</span> : null}
+        <h2 className="flex items-baseline gap-2 font-display text-lg font-bold tracking-[0.1em] text-gold-light">
+          LES INVITÉS
+          <span className="rounded-full bg-gold/20 px-2 font-sans text-sm tracking-normal text-cream">{players.length}</span>
+          {unassigned.length ? <span className="font-sans text-sm font-normal tracking-normal text-cream/70">· {unassigned.length} sans équipe</span> : null}
         </h2>
         {lobby && unassigned.length ? (
           <button
             type="button"
             disabled={busy === 'autoAssign'}
             onClick={onAuto}
-            className="shrink-0 rounded-xl border-2 border-gold px-3 py-2 text-sm font-bold disabled:opacity-40"
+            className="shrink-0 rounded-full border-2 border-gold/70 px-3 py-2 text-sm font-bold text-gold-light disabled:opacity-40"
           >
             Répartir au hasard
           </button>
         ) : null}
       </div>
-      {players.length === 0 ? <p className="text-cream/70">En attente des joueurs (QR code à l&apos;écran).</p> : null}
+      {players.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-4 text-center">
+          <p className="twinkle text-2xl text-gold-light" aria-hidden>✦</p>
+          <p className="font-elegant text-lg italic text-cream/80">En attente des premiers invités…</p>
+          <p className="text-sm text-cream/60">Ils apparaîtront ici dès qu&apos;ils auront scanné le QR code.</p>
+        </div>
+      ) : null}
       {unassigned.length ? <ul className="flex flex-col gap-2">{unassigned.map(row)}</ul> : null}
       {lobby
         ? teams.map((t) => {

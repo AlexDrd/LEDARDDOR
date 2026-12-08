@@ -1,42 +1,131 @@
 import { mediaUrl } from '@/client/media'
+import { TeamName } from '@/components/TeamName'
 import type { ScreenViewProps } from '../types'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
+interface Page {
+  slot: number
+  size: number
+  number: number
+  count: number
+  done: { flagImage: string; country: string }[]
+}
+
+function readPage(v: unknown): Page | null {
+  const p = v as Partial<Page> | null | undefined
+  if (!p || typeof p.slot !== 'number' || typeof p.size !== 'number' || !Array.isArray(p.done)) return null
+  return { slot: p.slot, size: p.size, number: p.number ?? 1, count: p.count ?? 1, done: p.done }
+}
+
+function Flag({ src, alt }: { src: string; alt: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={mediaUrl(src)} alt={alt} className="absolute inset-0 h-full w-full object-contain p-3" /> : null
+}
+
+/** En-tête : « Drapeaux » en grand, et le tableau en cours s'il y en a plusieurs. */
+function Header({ page, children }: { page: Pick<Page, 'number' | 'count'>; children?: React.ReactNode }) {
+  return (
+    <div className="flex h-24 w-full shrink-0 items-center justify-between gap-6">
+      <h1 className="flex items-baseline gap-5">
+        <span className="gold-text font-display text-7xl font-black leading-none">Drapeaux</span>
+        {page.count > 1 ? <span className="text-3xl tracking-[0.3em] text-gold-light">TABLEAU {page.number}/{page.count}</span> : null}
+      </h1>
+      {children}
+    </div>
+  )
+}
+
+function EmptySlot({ n }: { n: number }) {
+  return (
+    <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex min-h-0 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-gold/30 bg-black/20">
+        <span className="font-display text-7xl font-black text-gold/25">{n}</span>
+      </div>
+      <span aria-hidden className="h-14 shrink-0" />
+    </div>
+  )
+}
+
+const gridOf = (size: number) => {
+  const cols = size <= 3 ? size : 3
+  return { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${Math.ceil(size / cols)}, minmax(0, 1fr))` }
+}
+const shell = 'flex h-full min-h-0 w-full flex-col items-center gap-5 overflow-hidden px-10 py-6'
+/** Place réservée en bas pour l'anecdote : le tableau ne bouge pas quand elle apparaît. */
+const anecdoteBox = 'flex h-24 w-full shrink-0 items-center justify-center'
+
+/** Tableau encore vide, avant son premier drapeau (écran virtuel entre deux clics). */
+export function DrapeauxCover({ board }: { board: { number: number; count: number; size: number } }) {
+  return (
+    <div className={`tv-fade-in ${shell}`}>
+      <Header page={board} />
+      <div className="grid min-h-0 w-full flex-1 gap-6" style={gridOf(board.size)}>
+        {Array.from({ length: board.size }, (_, i) => <EmptySlot key={i} n={i + 1} />)}
+      </div>
+      <div className={anecdoteBox} />
+    </div>
+  )
+}
+
+/**
+ * Tableau de 6 drapeaux : les drapeaux déjà trouvés restent affichés avec leur pays,
+ * le drapeau en jeu est mis en valeur, les cases suivantes attendent leur tour (rien ne bouge d'une question à l'autre).
+ */
 export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const flag = str(view.data.flagImage)
   const country = str(view.data.country)
   const anecdote = str(view.data.anecdote)
+  const page = readPage(view.data.page) ?? { slot: 0, size: 1, number: 1, count: 1, done: [] }
   const winner = round?.winner ? teams.find((t) => t.id === round.winner?.teamId) : undefined
-  // Budget de hauteur (h = hauteur de la fenêtre) : marges 48 + bandeau 76 + écarts 16 entre blocs
-  // + drapeau + pays (text-7xl, 2 lignes max, 180) + anecdote (text-5xl, 3 lignes max, 198).
-  // Étape 2 avec anecdote, drapeau 22vh : 720 px -> 158 (total 708) ; 1080 px -> 238 (total 788).
-  // Étape 1, drapeau 45vh : 720 px -> 324 (total 660). Étape 0, drapeau 60vh. Tout tient sans défilement.
-  const height = anecdote ? 'h-[22vh]' : country ? 'h-[45vh]' : 'h-[60vh]'
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-4 overflow-hidden">
-      {winner ? (
-        <p
-          key="banner"
-          className="tv-fade-in shrink-0 rounded-3xl px-12 py-2 text-5xl font-bold leading-tight text-cream"
-          style={{ backgroundColor: winner.color }}
-        >
-          {winner.name} a trouvé !
-        </p>
-      ) : null}
-      {flag ? (
-        <div className={`${height} max-w-[80%] shrink-0 rounded-3xl border-4 border-gold bg-white p-4`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img key={flag} src={mediaUrl(flag)} alt={country ? `Drapeau : ${country}` : 'Drapeau à deviner'} className="h-full w-auto max-w-full object-contain" />
-        </div>
-      ) : null}
-      {country ? (
-        <p key="country" className="tv-fade-in max-w-[90%] shrink-0 text-center text-7xl font-bold leading-tight text-gold">{country}</p>
-      ) : null}
-      {anecdote ? (
-        <p key="anecdote" className="tv-fade-in line-clamp-3 max-w-[85%] shrink-0 text-center text-5xl leading-snug text-cream">{anecdote}</p>
-      ) : null}
+    <div className={shell}>
+      <Header page={page}>
+        {winner ? (
+          <p key="banner" className="tv-fade-in font-elegant text-5xl italic text-cream">
+            <TeamName team={winner} /> a trouvé !
+          </p>
+        ) : null}
+      </Header>
+
+      <div className="grid min-h-0 w-full flex-1 gap-6" style={gridOf(page.size)}>
+        {Array.from({ length: page.size }, (_, i) => {
+          const done = page.done[i]
+          const current = i === page.slot
+          if (done) {
+            return (
+              <figure key={i} className="flex min-h-0 flex-col gap-3">
+                <div className="relative min-h-0 flex-1 rounded-2xl border-2 border-gold/50 bg-white">
+                  <Flag src={done.flagImage} alt={`Drapeau : ${done.country}`} />
+                </div>
+                <figcaption className="h-14 shrink-0 truncate text-center text-4xl font-bold leading-[3.5rem] text-gold-light">{done.country}</figcaption>
+              </figure>
+            )
+          }
+          if (current) {
+            return (
+              <figure key={i} className="tv-fade-in flex min-h-0 flex-col gap-3">
+                <div className="relative min-h-0 flex-1 rounded-2xl border-4 border-gold bg-white shadow-[0_0_40px_rgba(232,199,122,0.45)]">
+                  <Flag key={flag} src={flag} alt={country ? `Drapeau : ${country}` : 'Drapeau à deviner'} />
+                </div>
+                <figcaption className="h-14 shrink-0 truncate text-center text-4xl font-bold leading-[3.5rem] text-gold">
+                  {country ? <span key="country" className="tv-fade-in">{country}</span> : <span className="text-cream/50">?</span>}
+                </figcaption>
+              </figure>
+            )
+          }
+          return <EmptySlot key={i} n={i + 1} />
+        })}
+      </div>
+
+      <div className={anecdoteBox}>
+        {anecdote ? (
+          <p key="anecdote" className="tv-fade-in line-clamp-2 max-w-[85%] text-center font-elegant text-3xl italic leading-snug text-cream">
+            {anecdote}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

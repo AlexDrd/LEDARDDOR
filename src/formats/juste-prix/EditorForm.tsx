@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
 import { uploadImage, userMessage } from '@/client/image-tools'
+import { requestReplace } from '@/client/generate'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
 import { formatNumber, parseNumber } from '../comparaison/parse-number'
@@ -59,7 +60,7 @@ function initialItems(initial?: JustePrixContent): ItemState[] {
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<JustePrixContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<JustePrixContent>) {
   const router = useRouter()
   const [secondsText, setSecondsText] = useState(String(initial?.seconds ?? 60))
   const [items, setItems] = useState<ItemState[]>(() => initialItems(initial))
@@ -69,6 +70,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
+  // Aussi verrou des « ↻ Changer » : un seul remplacement à la fois (deux tirages simultanés s'ignoreraient).
   const anyBusy = items.some((it) => it.busy || it.fetching)
   const content: JustePrixContent = {
     items: items.map(toItem), seconds: Number(secondsText.trim()),
@@ -88,6 +90,18 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
       ;[next[i], next[j]] = [next[j], next[i]]
       return next
     })
+  }
+  /** « Changer » (contenu généré) : un autre objet de la base, d'un thème absent du ticket si possible. */
+  async function replaceItem(id: string) {
+    if (origin?.kind !== 'juste-prix') return
+    patch(id, { fetching: true, error: null })
+    try {
+      const item = await requestReplace({ kind: 'juste-prix', current: items.map((x) => x.name.trim()).filter(Boolean) })
+      if ('price' in item) patch(id, { name: item.name, image: item.image, priceText: formatNumber(item.price), description: '', fetching: false })
+      else patch(id, { fetching: false, error: 'Aucun autre objet disponible.' })
+    } catch (e) {
+      patch(id, { fetching: false, error: userMessage(e, 'Aucun autre objet disponible.') })
+    }
   }
   async function upload(id: string, blob: Blob) {
     patch(id, { busy: true, error: null })
@@ -146,6 +160,11 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
                 <button type="button" className={small} disabled={i === items.length - 1} onClick={() => move(i, 1)}>Descendre</button>
                 <button type="button" className={small} disabled={items.length <= MIN_ITEMS}
                   onClick={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}>Retirer</button>
+                {origin?.kind === 'juste-prix' ? (
+                  <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceItem(it.id)}>
+                    {it.fetching ? 'Recherche…' : '↻ Changer'}
+                  </button>
+                ) : null}
               </div>
               <label className="flex flex-col gap-1">Nom
                 <input value={it.name} onChange={(e) => patch(it.id, { name: e.target.value })} className={field} />

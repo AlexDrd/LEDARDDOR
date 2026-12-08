@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { drapeaux, type DrapeauxContent } from '@/formats/drapeaux/definition'
-import { getFormat, isFormatId } from '@/formats/registry'
+import { getFormat, isFormatId, resolveSteps } from '@/formats/registry'
+import { matchesAnswer } from '@/lib/matching'
 
 const c: DrapeauxContent = { countryCode: 'fr', country: 'France', aliases: ['République française'], flagImage: 'a.jpg', anecdote: 'Bleu blanc rouge', note: 'secret' }
 
@@ -27,7 +28,9 @@ describe('format Drapeaux', () => {
     expect(v).toHaveProperty('country', 'France')
     for (const k of ['aliases', 'note', 'countryCode']) expect(v).not.toHaveProperty(k)
   })
-  it('étape 2 : anecdote si non vide', () => {
+  it('étape 1 : anecdote en même temps que le pays, si non vide', () => {
+    expect(drapeaux.publicView(c, 0)).not.toHaveProperty('anecdote')
+    expect(drapeaux.publicView(c, 1)).toHaveProperty('anecdote', 'Bleu blanc rouge')
     expect(drapeaux.publicView(c, 2)).toHaveProperty('anecdote', 'Bleu blanc rouge')
     expect(drapeaux.publicView({ ...c, anecdote: '' }, 2)).not.toHaveProperty('anecdote')
     expect(drapeaux.publicView({ ...c, anecdote: undefined }, 2)).not.toHaveProperty('anecdote')
@@ -38,35 +41,25 @@ describe('format Drapeaux', () => {
     expect(drapeaux.hostView(c).notes).toBe('secret')
   })
   it('registre', () => {
-    expect(getFormat('drapeaux').steps).toBe(3)
+    // Deux étapes : le drapeau, puis le pays et l'anecdote ensemble.
+    expect(resolveSteps(getFormat('drapeaux') as never, c)).toBe(2)
+    expect(resolveSteps(getFormat('drapeaux') as never, { ...c, anecdote: ' ' })).toBe(2)
     expect(isFormatId('drapeaux')).toBe(true)
     expect(isFormatId('xyz')).toBe(false)
   })
 })
 
-describe('Drapeaux : pays voisins refusés (rejects)', () => {
+describe('Drapeaux : orthographe exacte', () => {
   const ie: DrapeauxContent = { countryCode: 'ie', country: 'Irlande', aliases: ['Eire'], flagImage: 'ie.png' }
-  const gm: DrapeauxContent = { countryCode: 'gm', country: 'Gambie', aliases: [], flagImage: 'gm.png' }
-  const rejects = (c: DrapeauxContent, input: string) => drapeaux.speed!.rejects!(c, input)
-
-  it('Islande refusée pour Irlande, Zambie refusée pour Gambie', () => {
-    expect(rejects(ie, 'Islande')).toBe(true)
-    expect(rejects(gm, 'Zambie')).toBe(true)
+  const ok = (c: DrapeauxContent, input: string) => matchesAnswer(input, drapeaux.speed!.acceptedAnswers(c), { anyOrder: drapeaux.speed!.anyOrder })
+  it('le pays ou une variante, sans tenir compte des majuscules ni des accents', () => {
+    expect(ok(ie, 'irlande')).toBe(true)
+    expect(ok(ie, 'ÉIRE')).toBe(true)
   })
-  it('« irlande », « Irland » et un alias acceptés pour Irlande', () => {
-    expect(rejects(ie, 'irlande')).toBe(false)
-    expect(rejects(ie, 'Irland')).toBe(false)
-    expect(rejects(ie, 'EIRE')).toBe(false)
-  })
-  it('drapeau personnalisé : compare au nom saisi', () => {
-    const custom: DrapeauxContent = { countryCode: '', country: 'Angleterre', aliases: [], flagImage: 'en.png' }
-    expect(rejects(custom, 'Royaume-Uni')).toBe(true)
-    expect(rejects(custom, 'Angleterre')).toBe(false)
-    expect(rejects({ ...custom, country: 'Irlande' }, 'irlande')).toBe(false)
-    expect(rejects({ ...custom, country: 'Irlande' }, 'Islande')).toBe(true)
-  })
-  it('une variante saisie par l’animateur reste acceptée même si c’est un autre pays', () => {
-    const cd: DrapeauxContent = { countryCode: 'cd', country: 'République démocratique du Congo', aliases: ['Congo'], flagImage: 'cd.png' }
-    expect(rejects(cd, 'Congo')).toBe(false)
+  it('aucune faute de frappe, aucun pays voisin', () => {
+    expect(ok(ie, 'Irland')).toBe(false)
+    expect(ok(ie, 'Islande')).toBe(false)
+    const dj: DrapeauxContent = { countryCode: 'dj', country: 'Djibouti', aliases: [], flagImage: 'dj.png' }
+    expect(ok(dj, 'Djibouto')).toBe(false)
   })
 })

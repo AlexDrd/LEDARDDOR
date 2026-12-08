@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "seed:dev": "tsx scripts/dev-seed.ts",
+    "build:reference": "tsx scripts/build-reference.ts",
     "dev:host": "tsx --env-file=.env.local scripts/dev-host.ts"
   },
   "dependencies": {

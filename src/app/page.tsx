@@ -23,7 +23,7 @@ const STARS = [
 
 export default function Home() {
   return (
-    <Stage drapes="wide" className="home-fluid flex min-h-dvh flex-1 flex-col text-cream">
+    <Stage drapes="wide" className="home-fluid flex h-dvh flex-col overflow-hidden text-cream">
       {/* Lambrequin en haut de scène */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-20">
         <div className="valance h-[2.5em] md:h-[3em]" />
@@ -40,10 +40,10 @@ export default function Home() {
         </span>
       ))}
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[76em] flex-1 flex-col items-center justify-center gap-[1em] px-[9%] pb-[2em] pt-[3.5em] md:flex-row md:gap-[2em]">
-        <TrophyScene className="h-[40vh] w-full max-w-[28em] md:h-[78vh] md:max-w-none md:flex-[1.1]" />
+      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[76em] flex-1 flex-col items-center justify-center gap-[1em] px-[9%] pb-[1em] pt-[3.2em] md:flex-row md:gap-[2em]">
+        <TrophyScene className="min-h-[6em] w-full max-w-[28em] flex-1 md:max-w-none md:flex-[1.1] md:self-stretch" />
 
-        <div className="curtain-rise-late flex w-full max-w-[26em] flex-col items-center gap-[1.5em] text-center md:flex-1">
+        <div className="curtain-rise-late flex w-full max-w-[26em] shrink-0 flex-col items-center gap-[1.5em] text-center md:flex-1">
           <Brand size="fluid" tagline="« Le quiz le plus prestigieux de la soirée »" />
           <JoinCodeForm compact />
           <div className="flex w-full max-w-[24em] items-center gap-[0.75em] text-[0.75em] tracking-[0.3em] text-cream/50">
@@ -60,7 +60,7 @@ export default function Home() {
         </div>
       </div>
 
-      <ol className="curtain-rise-late relative z-10 mx-auto mb-[2em] grid w-full max-w-[48em] grid-cols-3 gap-[0.75em] px-[10%] text-center">
+      <ol className="home-steps curtain-rise-late relative z-10 mx-auto mb-[1.5em] grid w-full max-w-[48em] shrink-0 grid-cols-3 gap-[0.75em] px-[10%] text-center">
         {STEPS.map((s) => (
           <li key={s.n} className="flex flex-col items-center gap-1">
             <span className="font-display text-[0.875em] font-bold text-gold">{s.n}</span>

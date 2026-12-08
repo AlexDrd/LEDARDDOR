@@ -36,6 +36,8 @@ export const swapFace: FormatDef<SwapFaceContent> = {
     openStep: 0,
     revealStep: 1,
     acceptedAnswers: (c) => [...c.swappedNames],
+    // Orthographe exacte (l'animateur peut toujours valider à la main depuis la télécommande) ; « NOM Prénom » accepté.
+    anyOrder: true,
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.
   publicView(c, step) {

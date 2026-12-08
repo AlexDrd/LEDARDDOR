@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { setQuizItems } from '@/app/atelier/actions'
+import { requestDrapeauxPage } from '@/client/generate'
 import type { ItemKind } from '@/engine/types'
 import { btn, field } from './AtelierShell'
 
@@ -14,7 +15,11 @@ export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; 
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const byId = new Map(choices.map((c) => [c.id, c]))
+  // Questions créées ici (page de drapeaux) : absentes de `choices`, venu du serveur au chargement.
+  const [created, setCreated] = useState<QuestionChoice[]>([])
+  const [flagBusy, setFlagBusy] = useState(false)
+  const [flagError, setFlagError] = useState<string | null>(null)
+  const byId = new Map([...choices, ...created].map((c) => [c.id, c]))
 
   const edit = (next: Item[]) => { setItems(next); setStatus(null) }
   function move(i: number, d: -1 | 1) {
@@ -23,6 +28,23 @@ export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; 
     const next = [...items]
     ;[next[i], next[j]] = [next[j], next[i]]
     edit(next)
+  }
+
+  /** Crée 6 questions Drapeaux inédites et les ajoute à la fin (à enregistrer comme le reste). */
+  async function addFlagPage() {
+    setFlagBusy(true)
+    setFlagError(null)
+    try {
+      const { questionIds, countries } = await requestDrapeauxPage()
+      setCreated((xs) => [...xs, ...questionIds.map((id, k) => ({ id, theme: 'Drapeaux', label: `Drapeaux : ${countries[k] ?? ''}` }))])
+      // Mise à jour fonctionnelle : ce que l'animateur a modifié pendant la génération est conservé.
+      setItems((xs) => [...xs, ...questionIds.map((questionId) => ({ kind: 'question' as const, questionId }))])
+      setStatus(null)
+    } catch (e) {
+      setFlagError(e instanceof Error ? e.message : 'Génération impossible, réessaie.')
+    } finally {
+      setFlagBusy(false)
+    }
   }
 
   async function save() {
@@ -69,6 +91,11 @@ export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; 
           <button type="button" disabled={!title.trim()} onClick={() => { edit([...items, { kind: 'title', label: title.trim() }]); setTitle('') }} className={btn}>Ajouter un titre</button>
         </div>
         <button type="button" onClick={() => edit([...items, { kind: 'scores', label: 'Scores' }])} className={`${btn} self-start`}>Ajouter une pause Scores</button>
+        <button type="button" disabled={flagBusy} onClick={() => void addFlagPage()} className={`${btn} self-start disabled:opacity-50`}>
+          {flagBusy ? 'Génération des drapeaux…' : '✨ Ajouter une page de 6 drapeaux'}
+        </button>
+        <p className="text-xs text-cream/60">6 pays absents de vos questions, rangés dans le thème « Drapeaux » ; pensez à enregistrer le quiz.</p>
+        {flagError ? <p role="alert" className="text-sm text-red-300">{flagError}</p> : null}
       </div>
 
       <div className="flex items-center gap-4">

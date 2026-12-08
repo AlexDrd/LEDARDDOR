@@ -7,8 +7,9 @@ export function turnTeamId(teamIds: string[], itemIndex: number, n: number): str
 }
 
 /** Enregistre une proposition ; exacte : ferme la manche, sinon passe au tour suivant. */
+/** Prix exact : la manche se ferme et passe aussitôt à `revealStep` (l'écran du juste prix), sans clic en double. */
 export function applyGuess(
-  s: GameState, key: string, teamId: string, value: number, verdict: TurnVerdict, now: number, seconds: number,
+  s: GameState, key: string, teamId: string, value: number, verdict: TurnVerdict, now: number, seconds: number, revealStep?: number,
 ): GameState {
   if (!s.round || s.round.key !== key || s.round.status !== 'open' || !s.round.turn) return s
   const guesses = { ...(s.guesses ?? {}), [key]: [...(s.guesses?.[key] ?? []), { teamId, value }] }
@@ -16,7 +17,8 @@ export function applyGuess(
     ? { n: s.round.turn.n, deadline: null }
     : { n: s.round.turn.n + 1, deadline: now + seconds * 1000 }
   const scored = verdict === 'exact' && !(s.scored ?? []).includes(key) ? [...(s.scored ?? []), key] : s.scored
-  return { ...s, guesses, ...(scored ? { scored } : {}), round: { ...s.round, status: verdict === 'exact' ? 'closed' : 'open', turn } }
+  const reveal = verdict === 'exact' && revealStep !== undefined && s.step < revealStep ? { step: revealStep, stepStartedAt: now } : {}
+  return { ...s, ...reveal, guesses, ...(scored ? { scored } : {}), round: { ...s.round, status: verdict === 'exact' ? 'closed' : 'open', turn } }
 }
 
 /** Passe au tour suivant si l'échéance est dépassée ; sinon renvoie `s` (même référence). */

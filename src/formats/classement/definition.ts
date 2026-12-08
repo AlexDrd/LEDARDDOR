@@ -70,6 +70,17 @@ export const classement: FormatDef<ClassementContent> = {
       return order.length === ids.length && new Set(order).size === ids.length && order.every((id) => ids.includes(id))
     },
     score: (c, _i, text) => countWellPlaced(parseOrder(text), correctOrder(c)),
+    // Bon ordre puis quelques échanges au hasard : des équipes plus ou moins douées.
+    sample: (c, _i, rand) => {
+      const order = correctOrder(c).map((i) => i.id)
+      const swaps = Math.floor(rand() * (order.length + 1))
+      for (let k = 0; k < swaps; k++) {
+        const a = Math.floor(rand() * order.length)
+        const b = Math.floor(rand() * order.length)
+        ;[order[a], order[b]] = [order[b], order[a]]
+      }
+      return order.join(',')
+    },
   },
   // Allow-list explicite : ni source, ni note, ni valeur avant la révélation.
   publicView(c, step) {
@@ -97,10 +108,8 @@ export const classement: FormatDef<ClassementContent> = {
           return `${r + 1}. ${i.name} — ${formatDisplayNumber(i.value)}${unitSuffix(c.unit)}${anecdote ? ` · ${anecdote}` : ''}`
         })
         .join('\n'),
-      notes: [c.note, ...ranked.map((i) => i.source)]
-        .filter((x): x is string => !!x && x.trim() !== '')
-        .map((x) => x.trim())
-        .join('\n'),
+      // Les sources restent dans l'atelier : à l'animateur, seulement la note.
+      notes: c.note?.trim() ?? '',
     }
   },
   summary: (c) => `${c.prompt} (${c.items.length} éléments)`,

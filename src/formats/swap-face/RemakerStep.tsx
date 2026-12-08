@@ -53,7 +53,7 @@ function Block({ title, face, body, faceName, bodyName, faceOrig, bodyOrig, resu
       {result ? (
         <div className="flex flex-col items-start gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={mediaUrl(result)} alt={title} className="size-40 rounded-2xl object-cover" />
+          <img src={mediaUrl(result)} alt={title} className="size-40 rounded-2xl object-cover object-[50%_15%]" />
           <button type="button" className={btn} onClick={() => onResult('')}>Retirer</button>
         </div>
       ) : (

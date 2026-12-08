@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryGameStore } from '@/server/memory-store'
 import { RecordingBroadcaster, gameTopic, hostTopic } from '@/server/broadcaster'
 import {
-  createGame, getHostSnapshot, getPlayerSnapshot, getPublicSnapshot, hostAction, joinGame, submitAnswer,
+  addTestPlayer, createGame, getHostSnapshot, getPlayerSnapshot, getPublicSnapshot, hostAction, joinGame, simulateTeamAnswers, startNextGame, submitAnswer,
   type Deps,
 } from '@/server/game-service'
 import { deriveSwappedNames, type SwapFaceContent } from '@/formats/swap-face/definition'
 import type { QuizItemRow } from '@/server/store'
+import { WHEEL_SEGMENTS } from '@/lib/wheel'
 
 const quizId = crypto.randomUUID()
 const ids = { title: crypto.randomUUID(), q1: crypto.randomUUID(), scores: crypto.randomUUID(), q2: crypto.randomUUID() }
@@ -186,6 +187,15 @@ describe('game-service', () => {
     expect(msg.topic).toBe(hostTopic(host.hostChannel))
   })
 
+  it('swap face : une faute de frappe est refusée, mais visible et validable à la main', async () => {
+    await toQ1()
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Lionel Putine')).toBe('wrong')
+    expect(await submitAnswer(c.d, c.code, c.a1, 'ionel putin')).toBe('wrong') // première lettre oubliée
+    expect(await submitAnswer(c.d, c.code, c.a1, 'putin lionel')).toBe('won')
+    const host = await getHostSnapshot(c.d, c.code)
+    expect(host.attempts.map((a) => [a.text, a.accepted])).toEqual(expect.arrayContaining([['Lionel Putine', false], ['putin lionel', true]]))
+  })
+
   it('30 mauvaises réponses d’affilée sont toutes acceptées sans blocage', async () => {
     await toQ1()
     for (let i = 0; i < 30; i++) expect(await submitAnswer(c.d, c.code, c.a1, `faux ${i}`)).toBe('wrong')
@@ -352,10 +362,43 @@ describe('game-service', () => {
     expect((await c.store.getGameByCode(c.code))!.version).toBe(v)
     await expect(joinGame(c.d, c.code, { nickname: 'Tardif' })).rejects.toThrow()
   })
+
+  it('invité de test (simulateur) : entre en pleine partie, placé dans l’équipe la moins remplie, et peut répondre', async () => {
+    await toQ1()
+    const r = await addTestPlayer(c.d, c.code, 'Tonton Gégé')
+    expect(r.teamId).toBe(c.teamB) // A a 2 joueurs, B en a 1
+    const me = await getPlayerSnapshot(c.d, c.code, r.token)
+    expect(me.me).toMatchObject({ nickname: 'Tonton Gégé', teamId: c.teamB })
+    expect(await submitAnswer(c.d, c.code, r.token, ANSWER)).toBe('won')
+  })
+
+  it('invité de test au salon : arrive sans équipe, comme un vrai joueur', async () => {
+    const r = await addTestPlayer(c.d, c.code, 'Mamie Turbo')
+    expect(r.teamId).toBeNull()
+    expect((await getHostSnapshot(c.d, c.code)).players.some((p) => p.id === r.playerId)).toBe(true)
+  })
+
+  it('écrans d’annonce : avant la première question, l’écran présente le jeu (sans manche ouverte)', async () => {
+    const d: Deps = { ...c.d, introScreens: true }
+    await hostAction(d, c.code, { type: 'start' }) // titre
+    await hostAction(d, c.code, { type: 'next' }) // annonce
+    const intro = await getPublicSnapshot(d, c.code)
+    expect(intro.current).toMatchObject({ kind: 'intro', label: 'Swap Face', intro: { format: 'swap-face' }, view: null, round: null })
+    expect(await submitAnswer(d, c.code, c.a1, ANSWER)).toBe('closed')
+    await hostAction(d, c.code, { type: 'next' })
+    expect((await getPublicSnapshot(d, c.code)).current?.itemId).toBe(ids.q1)
+    expect(await submitAnswer(d, c.code, c.a1, ANSWER)).toBe('won')
+  })
+
+  it('invité de test : refusé si la partie est terminée ou le pseudo vide', async () => {
+    await expect(addTestPlayer(c.d, c.code, '  ')).rejects.toThrow()
+    await act({ type: 'close' })
+    await expect(addTestPlayer(c.d, c.code, 'Trop tard')).rejects.toThrow('terminée')
+  })
 })
 
 describe('game-service — Drapeaux', () => {
-  it('un pays voisin toléré à une faute près est refusé, le bon pays gagne', async () => {
+  it('un pays voisin ou mal orthographié est refusé, le bon pays gagne', async () => {
     const store = new MemoryGameStore()
     const qz = crypto.randomUUID()
     store.seedQuiz(qz, [
@@ -373,7 +416,82 @@ describe('game-service — Drapeaux', () => {
     await hostAction(d, code, { type: 'start' })
     await hostAction(d, code, { type: 'next' })
     expect(await submitAnswer(d, code, token, 'Islande')).toBe('wrong')
-    expect(await submitAnswer(d, code, token, 'Irland')).toBe('won')
+    expect(await submitAnswer(d, code, token, 'Irland')).toBe('wrong')
+    expect(await submitAnswer(d, code, token, 'irlande')).toBe('won')
+  })
+})
+
+describe('roue des jokers', () => {
+  const pub = () => getPublicSnapshot(c.d, c.code)
+  const scoreOf = async (id: string) => (await pub()).teams.find((t) => t.id === id)!.score
+  const idOf = (id: string) => WHEEL_SEGMENTS.findIndex((x) => x.id === id)
+  /** Force la case tirée par la roue en cours (le tirage est aléatoire). */
+  async function force(segment: number) {
+    const g = (await c.store.getGameByCode(c.code))!
+    await c.store.updateGameState(g.id, g.version, { ...g.state, wheel: { ...g.state.wheel!, segment } })
+  }
+
+  it('pas de roue dans le salon', async () => {
+    await expect(act({ type: 'wheelOpen', teamId: c.teamA })).rejects.toThrow('pendant la partie')
+  })
+  it('affichée d’abord, lancée ensuite ; toujours les mêmes cases ; points comptés une fois', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    let s = await pub()
+    expect(s.wheel).toMatchObject({ spin: 1, teamId: c.teamA, segment: null, startedAt: null })
+    expect(s.wheel!.pool).toHaveLength(WHEEL_SEGMENTS.length)
+    expect(s.wheelSpins).toEqual({})
+    await act({ type: 'wheelSpin', spin: 1 })
+    await act({ type: 'wheelSpin', spin: 1 }) // double appui : un seul tirage
+    s = await pub()
+    expect(s.wheel!.segment).not.toBeNull()
+    expect(s.wheelSpins).toEqual({ [c.teamA]: 1 })
+    await force(idOf('plus2'))
+    await act({ type: 'wheelApply', spin: 1 })
+    await act({ type: 'wheelApply', spin: 1 })
+    expect(await scoreOf(c.teamA)).toBe(2)
+    await act({ type: 'next' }) // changer d'écran range la roue
+    expect((await pub()).wheel).toBeNull()
+    await act({ type: 'wheelOpen', teamId: c.teamB })
+    // La roue garde toutes ses cases, dans le même ordre.
+    expect((await pub()).wheel!.pool).toEqual(WHEEL_SEGMENTS.map((_, i) => i))
+  })
+  it('relance : la même roue revient, le tirage suivant ne compte pas', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await act({ type: 'wheelSpin', spin: 1 })
+    await force(idOf('relance'))
+    await act({ type: 'wheelRespin', spin: 1 })
+    let s = await pub()
+    expect(s.wheel).toMatchObject({ spin: 2, segment: null, respin: true })
+    expect(s.wheel!.pool).toContain(idOf('relance'))
+    await act({ type: 'wheelSpin', spin: 2 })
+    s = await pub()
+    expect(s.wheelSpins).toEqual({ [c.teamA]: 1 })
+  })
+  it('l’appli compte la case même si la roue est rangée ou qu’on change d’écran sans l’avoir comptée', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await act({ type: 'wheelSpin', spin: 1 })
+    await force(idOf('moins3'))
+    await act({ type: 'wheelClose' })
+    expect(await scoreOf(c.teamA)).toBe(-3)
+    await act({ type: 'wheelOpen', teamId: c.teamB })
+    await act({ type: 'wheelSpin', spin: 2 })
+    await force(idOf('plus2'))
+    await act({ type: 'next' })
+    expect(await scoreOf(c.teamB)).toBe(2)
+  })
+
+  it('relance refusée sur une autre case ; ranger', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamB })
+    await act({ type: 'wheelSpin', spin: 1 })
+    await force(idOf('plus1'))
+    await act({ type: 'wheelRespin', spin: 1 })
+    expect((await pub()).wheel?.spin).toBe(1)
+    await act({ type: 'wheelClose' })
+    expect((await pub()).wheel).toBeNull()
   })
 })
 
@@ -414,13 +532,13 @@ describe('réponses par équipe (comparaison)', () => {
     expect(await attemptsOf(`${cmpIds.q}#0`)).toHaveLength(2)
   })
 
-  it('télécommande : réponse et sources de la paire en cours uniquement', async () => {
+  it('télécommande : réponse de la paire en cours uniquement, sans les sources', async () => {
     let h = (await getHostSnapshot(c.d, c.code)).host!
     expect(h.answer).toBe('Paire 1/2 : A — x 10 m / y 5 m')
     await act({ type: 'next' }); await act({ type: 'next' }) // paire 1 ouverte (étape 3)
     h = (await getHostSnapshot(c.d, c.code)).host!
     expect(h.answer).toBe('Paire 2/2 : B — z 1 m / w 2 m')
-    expect(h.notes).toBe('https://example.com/x\nhttps://example.com/x')
+    expect(h.notes).toBe('')
   })
 
   it('instantané public : heure du serveur', async () => {
@@ -523,6 +641,32 @@ describe('réponses par équipe (classement)', () => {
     expect(r).toContainEqual({ teamId: c.teamA, answer: RIGHT, correct: true })
   })
 
+  it('simulateur : les équipes sans vote répondent un ordre valide, puis marquent leurs points', async () => {
+    await submitAnswer(c.d, c.code, c.a1, WRONG)
+    expect(await simulateTeamAnswers(c.d, c.code, () => 0)).toBe(1) // seule B n'avait pas voté ; 0 échange = bon ordre
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.answered.sort()).toEqual([c.teamA, c.teamB].sort())
+    expect(await simulateTeamAnswers(c.d, c.code)).toBe(0)
+    await act({ type: 'next' }) // révélation
+    expect(await score(c.teamB)).toBe(8)
+    await expect(simulateTeamAnswers(c.d, c.code)).rejects.toThrow('Aucun vote')
+  })
+
+  it('simulateur : une équipe vide reçoit un robot', async () => {
+    const g = (await c.store.getGameByCode(c.code))!
+    for (const p of await c.store.listPlayers(g.id)) if (p.teamId === c.teamB) await c.store.updatePlayerTeam(p.id, null)
+    expect(await simulateTeamAnswers(c.d, c.code, Math.random)).toBe(2)
+    expect((await c.store.listPlayers(g.id)).some((p) => p.nickname === 'Robot B' && p.teamId === c.teamB)).toBe(true)
+  })
+
+  it('télécommande : « Suivant » annonce le chrono qu’il va lancer', async () => {
+    expect((await getHostSnapshot(c.d, c.code)).nextTimer).toBeNull() // chrono déjà en cours
+    await act({ type: 'prev' })
+    expect((await getHostSnapshot(c.d, c.code)).nextTimer).toBe(60)
+    await act({ type: 'next' }); await act({ type: 'next' }) // révélation : manche jouée
+    await act({ type: 'prev' }); await act({ type: 'prev' })
+    expect((await getHostSnapshot(c.d, c.code)).nextTimer).toBeNull()
+  })
+
   it('télécommande : une seule tentative (la plus récente) par équipe', async () => {
     await submitAnswer(c.d, c.code, c.a1, WRONG)
     await submitAnswer(c.d, c.code, c.a2, RIGHT)
@@ -530,5 +674,24 @@ describe('réponses par équipe (classement)', () => {
     const host = await getHostSnapshot(c.d, c.code)
     expect(host.attempts).toHaveLength(2)
     expect(host.attempts.find((a) => a.teamId === c.teamA)).toMatchObject({ text: RIGHT, nickname: 'a2' })
+  })
+})
+
+describe('enchaîner sur un autre quiz', () => {
+  it('refusé tant que la partie n’est pas terminée', async () => {
+    await expect(startNextGame(c.d, c.code, quizId)).rejects.toThrow('pas terminée')
+  })
+  it('mêmes équipes et joueurs (même jeton), code retenu par la partie terminée, un seul lancement', async () => {
+    await toQ1()
+    await act({ type: 'end' })
+    const { code: next } = await startNextGame(c.d, c.code, quizId)
+    expect(next).not.toBe(c.code)
+    expect((await getPublicSnapshot(c.d, c.code)).nextCode).toBe(next)
+    expect((await startNextGame(c.d, c.code, quizId)).code).toBe(next)
+    const pub = await getPublicSnapshot(c.d, next)
+    expect(pub.phase).toBe('lobby')
+    expect(pub.teams.map((t) => [t.name, t.color, t.players])).toEqual([['A', '#f00', 2], ['B', '#00f', 1]])
+    const me = await getPlayerSnapshot(c.d, next, c.b1)
+    expect(me.teams.find((t) => t.id === me.me.teamId)?.name).toBe('B')
   })
 })

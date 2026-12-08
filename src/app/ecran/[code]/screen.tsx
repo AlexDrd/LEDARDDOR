@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { JokerWheel } from '@/components/JokerWheel'
+import { DrapeauxCover } from '@/formats/drapeaux/ScreenView'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { unlockAudio } from '@/client/audio'
@@ -15,6 +17,8 @@ import { TrophyScene } from '@/components/TrophyScene'
 import { Stage } from '@/components/theme/Stage'
 import { textOn } from '@/lib/team-colors'
 import { Confetti } from './Confetti'
+import { GoldDust } from './GoldDust'
+import { CurtainSweep, GameIntro } from '@/components/GameIntro'
 
 // Une télé ne défile pas : la page est figée à la taille de la fenêtre.
 const shell = 'flex h-dvh w-full flex-col items-center justify-center gap-6 overflow-hidden px-[4.5%] py-6 text-cream'
@@ -27,6 +31,12 @@ async function fetchPublic(code: string): Promise<PublicSnapshot> {
 
 export function Screen({ code }: { code: string }) {
   const [launched, setLaunched] = useState(false)
+  // Partie suivante lancée depuis la télécommande : la télé y passe sans recharger (ni redemander le clic de lancement).
+  const [current, setCurrent] = useState(code)
+  const follow = useCallback((next: string) => {
+    window.history.replaceState(null, '', `/ecran/${next}`)
+    setCurrent(next)
+  }, [])
 
   function launch() {
     // Le clic débloque l'audio (contexte créé puis repris).
@@ -45,10 +55,10 @@ export function Screen({ code }: { code: string }) {
       </button>
     )
   }
-  return <Game code={code} />
+  return <Game key={current} code={current} onNext={follow} />
 }
 
-function Game({ code }: { code: string }) {
+function Game({ code, onNext }: { code: string; onNext: (next: string) => void }) {
   const [failed, setFailed] = useState<null | 'gone' | 'retry'>(null)
   const fetchSnapshot = useCallback(async () => {
     try {
@@ -63,6 +73,11 @@ function Game({ code }: { code: string }) {
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
   const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
   useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
+  const wheel = useLinger(snapshot?.phase === 'playing' ? (snapshot.wheel ?? null) : null, 600)
+  const nextCode = snapshot?.nextCode ?? null
+  useEffect(() => {
+    if (nextCode) onNext(nextCode)
+  }, [nextCode, onNext])
 
   if (!snapshot && failed === 'gone') {
     return (
@@ -86,13 +101,32 @@ function Game({ code }: { code: string }) {
       {snapshot.phase === 'lobby' ? <Lobby snapshot={snapshot} /> : null}
       {snapshot.phase === 'playing' ? <Playing snapshot={snapshot} /> : null}
       {snapshot.phase === 'ended' ? (snapshot.closed ? <Closed /> : <Ended teams={snapshot.teams} />) : null}
+      {wheel.shown ? (
+        // Pas de <Stage> ici : sa classe `relative` l'emporterait sur `fixed`.
+        <div className={`velvet-stage fixed inset-0 z-20 ${wheel.leaving ? 'pointer-events-none' : 'tv-fade-in'}`}>
+          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} leaving={wheel.leaving} />
+        </div>
+      ) : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
         <Stage as="div" className="tv-fade-in fixed inset-0 z-10 flex items-center justify-center px-[6%] py-10">
-          <Scoreboard teams={snapshot.teams} />
+          <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} />
         </Stage>
       ) : null}
     </Stage>
   )
+}
+
+/** Garde la dernière valeur `ms` millisecondes après sa disparition (le temps d'une animation de sortie). */
+function useLinger<T>(value: T | null, ms: number): { shown: T | null; leaving: boolean } {
+  const [kept, setKept] = useState<T | null>(value)
+  if (value !== null && value !== kept) setKept(value)
+  const leaving = value === null && kept !== null
+  useEffect(() => {
+    if (!leaving) return
+    const id = setTimeout(() => setKept(null), ms)
+    return () => clearTimeout(id)
+  }, [leaving, ms])
+  return { shown: value ?? kept, leaving }
 }
 
 /** Lignes de noms visibles par équipe : les noms restent à 48 px, la liste s'adapte à la hauteur. */
@@ -200,7 +234,16 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
         <div className="gold-rule w-[60vw]" />
       </div>
   }
-  if (cur.kind === 'scores') return <Scoreboard teams={snapshot.teams} />
+  if (cur.kind === 'intro' && cur.intro?.board) return <DrapeauxCover key={cur.itemId} board={cur.intro.board} />
+  if (cur.kind === 'intro' && cur.intro) {
+    return (
+      <div key={cur.itemId} className="flex w-full justify-center">
+        <CurtainSweep />
+        <div className="curtain-content"><GameIntro format={cur.intro.format} variant={cur.intro.variant} /></div>
+      </div>
+    )
+  }
+  if (cur.kind === 'scores') return <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} />
   if (cur.view) {
     const ui = FORMAT_UI[cur.view.format]
     if (!ui) return null // format inconnu de ce client (version plus ancienne)
@@ -233,11 +276,17 @@ function Ended({ teams }: { teams: TeamView[] }) {
   }, [])
 
   if (!award) {
-    return <div className="tv-fade-in flex w-full justify-center"><Scoreboard teams={rankTeams(teams)} title="Classement final" /></div>
+    return (
+      <div className="tv-fade-in flex w-full justify-center">
+        <GoldDust />
+        <Scoreboard teams={rankTeams(teams)} title="Classement final" />
+      </div>
+    )
   }
   const winners = winningTeams(teams)
   return (
     <div className="tv-fade-in flex w-full flex-col items-center gap-10">
+      <GoldDust />
       <Confetti />
       <div className="flex items-center gap-16">
         <TrophyScene className="h-[62vh] w-[56vh] shrink-0" />

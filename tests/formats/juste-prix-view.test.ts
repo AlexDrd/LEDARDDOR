@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { canSkipTurn, cleanGuessInput, effectiveWinnerId, euro, lastGuesses, nextTickDelay, TICK_RETRY_MS, verdictLabel } from '@/formats/juste-prix/view-logic'
+import { canSkipTurn, cleanGuessInput, closestGuess, effectiveWinnerId, euro, lastGuesses, nextTickDelay, TICK_RETRY_MS, verdictLabel } from '@/formats/juste-prix/view-logic'
 
 describe('verdictLabel', () => {
   it('libellés français', () => {
     expect(verdictLabel('plus')).toBe('C\u2019est plus !')
     expect(verdictLabel('moins')).toBe('C\u2019est moins !')
     expect(verdictLabel('exact')).toBe('Exact !')
+  })
+})
+
+describe('closestGuess', () => {
+  const g = (teamId: string, value: number) => ({ teamId, value, verdict: 'plus' as const })
+  it('la proposition la plus proche du total, avec l’écart', () => {
+    expect(closestGuess([g('a', 500), g('b', 640), g('a', 590)], 600)).toEqual({ guess: g('a', 590), gap: 10 })
+  })
+  it('à égalité, la première proposée', () => {
+    expect(closestGuess([g('a', 590), g('b', 610)], 600)?.guess.teamId).toBe('a')
+  })
+  it('aucune proposition', () => {
+    expect(closestGuess([], 600)).toBeNull()
   })
 })
 

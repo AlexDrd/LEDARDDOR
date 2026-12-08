@@ -1,6 +1,8 @@
 'use client'
 
-import type { ComponentType } from 'react'
+import { useState, type ComponentType } from 'react'
+import type { GenerateRequest } from '@/server/generate'
+import { GenerateBar } from './GenerateBar'
 import type { EditorProps, FormatId, ScreenViewProps } from './types'
 import { EditorForm as DrapeauxEditor } from './drapeaux/EditorForm'
 import { ScreenView as DrapeauxScreen } from './drapeaux/ScreenView'
@@ -30,10 +32,25 @@ export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewP
   duel: { ScreenView: DuelScreen, EditorForm: DuelEditor as ComponentType<EditorProps> },
 }
 
-/** Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables). */
+/**
+ * Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables).
+ * « Générer » remonte le formulaire avec le contenu généré (clé incrémentée) : son état repart de là.
+ */
 export function FormatEditor({ format, ...props }: EditorProps & { format: FormatId }) {
+  const [generated, setGenerated] = useState<{ n: number; content: unknown; origin: GenerateRequest } | null>(null)
   const ui = FORMAT_UI[format]
   if (!ui) return null
   const { EditorForm } = ui
-  return <EditorForm {...props} />
+  function onContent(content: unknown, origin: GenerateRequest) {
+    if ((props.initial !== undefined || generated) && !window.confirm('Remplacer le contenu actuel par une génération ?')) return
+    setGenerated((g) => ({ n: (g?.n ?? 0) + 1, content, origin }))
+  }
+  return (
+    <div className="flex flex-col gap-8">
+      <GenerateBar format={format} onContent={onContent} />
+      {generated
+        ? <EditorForm key={generated.n} {...props} initial={generated.content} origin={generated.origin} />
+        : <EditorForm {...props} />}
+    </div>
+  )
 }

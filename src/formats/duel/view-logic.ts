@@ -5,10 +5,22 @@ export function heartsArray(lives: number, max: number): boolean[] {
   return Array.from({ length: total }, (_, i) => i < full)
 }
 
-/** Colonnes de la grille de visages : 6 au plus, jamais plus de 5 rangées (30 visages = 6 × 5). */
+/** Place laissée à la grille sur une télé 16:9, sous les équipes et la ligne du dernier jugement (largeur / hauteur). */
+const GRID_ASPECT = 2.1
+
+/** Colonnes de la grille de visages : celles qui donnent les plus grandes cases (30 visages = 8 × 4). */
 export function gridColumns(count: number): number {
   if (count <= 0) return 1
-  return Math.min(6, Math.max(2, Math.ceil(count / 5)))
+  let best = 1
+  let bestSize = 0
+  for (let cols = 1; cols <= count; cols++) {
+    const size = Math.min(GRID_ASPECT / cols, 1 / Math.ceil(count / cols))
+    if (size > bestSize + 1e-9) {
+      best = cols
+      bestSize = size
+    }
+  }
+  return best
 }
 
 export interface DuelControlsInput {

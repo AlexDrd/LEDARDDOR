@@ -1,0 +1,102 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { categoryOf, dominant, sparql, toMeters } from '../../scripts/reference/wikidata'
+import { cleanThumb, pageImages, setPause, thumbUrls } from '../../scripts/reference/wikipedia'
+
+setPause(async () => {})
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+describe('conversions d’unités', () => {
+  it('longueurs en m', () => {
+    expect(toMeters(330, 'Q11573')).toBe(330)
+    expect(toMeters(250, 'Q174728')).toBe(2.5)
+    expect(toMeters(1, 'Q11570')).toBeNull()
+  })
+})
+
+describe('categoryOf', () => {
+  it('déduit la catégorie de la première occupation reconnue', () => {
+    expect(categoryOf(['Q33999'])).toBe('cinema')
+    expect(categoryOf(['Q937857'])).toBe('sport')
+    expect(categoryOf(['Q177220', 'Q33999'])).toBe('musique')
+    expect(categoryOf(['Q99999999', 'Q82955'])).toBe('politique')
+    expect(categoryOf([])).toBe('autre')
+  })
+})
+
+describe('dominant', () => {
+  it('politique d’abord, puis le métier principal le plus représenté', () => {
+    expect(dominant(['Q33999', 'Q10800557', 'Q82955'])).toBe('politique') // acteur devenu président
+    expect(dominant(['Q36180', 'Q6625963', 'Q49757', 'Q937857'])).toBe('histoire') // écrivain, jadis footballeur
+    expect(dominant(['Q11631', 'Q189290'])).toBe('aventure') // astronaute et officier : égalité, l'aventure passe devant
+    expect(dominant(['Q17125263', 'Q245068'])).toBe('tele') // youtubeur humoriste
+    expect(dominant(['Q17125263', 'Q177220', 'Q639669'])).toBe('tele') // youtubeur qui chante
+    expect(dominant(['Q33999', 'Q10800557', 'Q10798782', 'Q17125263'])).toBe('cinema') // acteur avec une chaîne
+    expect(dominant(['Q937857', 'Q4610556'])).toBe('sport') // footballeur et mannequin
+    expect(dominant(['Q33999', 'Q10800557', 'Q177220', 'Q639669'])).toBe('cinema') // égalité cinéma/musique
+    expect(dominant(['Q33999', 'Q28389', 'Q3282637', 'Q177220', 'Q639669'])).toBe('musique') // producteur, scénariste ignorés
+    expect(dominant(['Q4610556'])).toBe('tele')
+    expect(dominant(['Q99999999'])).toBe('autre')
+  })
+})
+
+describe('sparql', () => {
+  it('réessaie sur 429 puis met le résultat en cache', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ref-cache-'))
+    let calls = 0
+    const fetchFn = (async () => {
+      calls++
+      return calls === 1 ? json({}, 429) : json({ results: { bindings: [{ item: { value: 'http://www.wikidata.org/entity/Q140' }, n: { value: '3' } }] } })
+    }) as typeof fetch
+    const opts = { cacheKey: 'test', cacheDir: dir, fetchFn, sleep: async () => {} }
+    expect(await sparql('SELECT', opts)).toEqual([{ item: 'Q140', n: '3' }])
+    expect(calls).toBe(2)
+    expect(await sparql('SELECT', opts)).toEqual([{ item: 'Q140', n: '3' }])
+    expect(calls).toBe(2)
+  })
+})
+
+describe('images Wikimedia', () => {
+  it('thumbUrls : miniature par fichier, par lots', async () => {
+    const urls: string[] = []
+    const fetchFn = (async (u: string) => {
+      urls.push(u)
+      return json({ query: { pages: [
+        { title: 'File:Lion waiting in Namibia.jpg', imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/a/960px-Lion.jpg?utm_source=x' }] },
+        { title: 'File:Absent.jpg', missing: true },
+      ] } })
+    }) as typeof fetch
+    const m = await thumbUrls(['Lion waiting in Namibia.jpg', 'Absent.jpg'], fetchFn)
+    expect(m.get('Lion waiting in Namibia.jpg')).toBe('https://thumb.wikimedia.org/a/960px-Lion.jpg')
+    expect(m.has('Absent.jpg')).toBe(false)
+    expect(urls).toHaveLength(1)
+  })
+  it('pageImages : image de page, y compris non libre (pilicense=any)', async () => {
+    let url = ''
+    let body = ''
+    const fetchFn = (async (u: string, init?: RequestInit) => {
+      url = u
+      body = String(init?.body ?? '')
+      return json({ query: {
+        normalized: [{ from: 'goku', to: 'Goku' }],
+        pages: [{ title: 'Goku', thumbnail: { source: 'https://upload.wikimedia.org/en/goku.png' } }],
+      } })
+    }) as typeof fetch
+    const m = await pageImages(['goku'], 'en', fetchFn)
+    expect(m.get('goku')).toBe('https://upload.wikimedia.org/en/goku.png')
+    expect(body).toContain('pilicense=any')
+    expect(url).toContain('en.wikipedia.org')
+  })
+})
+
+describe('cleanThumb', () => {
+  it('retire les paramètres de suivi et refuse les autres hôtes', () => {
+    expect(cleanThumb('https://thumb.wikimedia.org/x/960px-a.jpg?utm_source=c')).toBe('https://thumb.wikimedia.org/x/960px-a.jpg')
+    expect(cleanThumb('https://upload.wikimedia.org/x/a.png')).toBe('https://upload.wikimedia.org/x/a.png')
+    expect(cleanThumb('https://exemple.com/a.jpg')).toBeNull()
+    expect(cleanThumb(undefined)).toBeNull()
+  })
+})

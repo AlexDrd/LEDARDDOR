@@ -1,15 +1,27 @@
 import type { TeamView } from '@/engine/snapshot'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import type { PublicItemView } from '../types'
+import { Fragment } from 'react'
 import { mediaUrl } from '@/client/media'
 
 type Round = NonNullable<PublicSnapshot['current']>['round']
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+/**
+ * Photo entière, jamais recadrée (un gros plan serré perdait le menton et le haut du crâne) :
+ * l'image tient dans le cadre, le vide autour est comblé par la même photo, floutée.
+ */
 function Photo({ path, alt, className }: { path: string; alt: string; className: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={mediaUrl(path)} alt={alt} className={`${className} rounded-3xl border-4 border-gold object-cover`} />
+  const src = mediaUrl(path)
+  return (
+    <span className={`${className} relative block overflow-hidden rounded-3xl border-4 border-gold bg-black`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-contain" />
+    </span>
+  )
 }
 
 export function ScreenView({ view, round, teams }: { view: PublicItemView; round: Round; teams: TeamView[] }) {
@@ -20,44 +32,56 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
   const winner = round?.winner ? teams.find((t) => t.id === round.winner?.teamId) : undefined
   const solo = swapImages.length === 1
 
-  // Budget de hauteur (h = hauteur de la fenêtre) : marges 48 + bandeau 64 + écart 16 + image + écart 16 + noms (2 lignes max, 104).
-  // Image seule 66vh : 1080 px -> 713 (total 961) ; 864 px -> 570 (total 818). Tout tient sans défilement.
-  // Révélation : images échangées à gauche, originales (30vh) à droite, côte à côte.
-  const size = solo ? 'h-[66vh] w-[66vh]' : 'h-[44vh] w-[44vh]'
+  // Mise en page fixe d'une étape à l'autre : la photo échangée ne bouge jamais.
+  // Rangée du haut : titre, remplacé par le bandeau du gagnant. Centre : la ou les photos échangées.
+  // Côtés : les photos originales à la révélation (la 1re à gauche, la 2e à droite). Dessous : zone des noms, réservée.
+  // Hauteur (1080 px) : marges 48 + titre 10vh (108) + écarts 32 + photo 64vh (691) + noms 12vh (130) = 1009 px.
+  const size = solo ? 'h-[64vh] w-[64vh]' : 'h-[44vh] w-[44vh]'
+  const sides = [originalImages.filter((_, i) => i % 2 === 0), originalImages.filter((_, i) => i % 2 === 1)]
+
+  const original = (p: string) => {
+    const i = originalImages.indexOf(p)
+    return (
+      <figure key={p} className="tv-fade-in flex min-w-0 flex-col items-center gap-3">
+        <Photo path={p} alt={realNames[i] ?? `Photo originale ${i + 1}`} className="h-[30vh] w-[30vh] max-w-full" />
+        <figcaption className="line-clamp-2 min-h-[2.5em] text-center font-elegant text-5xl font-bold italic leading-tight text-gold-light">{realNames[i]}</figcaption>
+      </figure>
+    )
+  }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-4 overflow-hidden">
-      {winner ? (
-        <p
-          key="banner"
-          className="tv-fade-in shrink-0 rounded-3xl px-12 py-2 text-5xl font-bold leading-tight text-cream"
-          style={{ backgroundColor: winner.color }}
-        >
-          {winner.name} a trouvé !
-        </p>
-      ) : null}
-      <div className="flex min-h-0 items-center justify-center gap-12">
-        <div className="flex min-h-0 flex-col items-center gap-4">
-          <div className="flex items-start justify-center gap-8">
-            {swapImages.map((p, i) => (
-              <Photo key={p} path={p} alt={`Photo échangée ${i + 1}`} className={`${size} shrink-0`} />
-            ))}
-          </div>
-          {swappedNames.length > 0 ? (
-            <div key="swapped" className="tv-fade-in flex flex-wrap justify-center gap-x-12 gap-y-2">
-              {swappedNames.map((n, i) => (
-                <p key={i} className="text-5xl font-bold leading-none text-cream">{n}</p>
-              ))}
-            </div>
-          ) : null}
+    <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-4 overflow-hidden px-8 py-6">
+      <div className="flex h-[10vh] shrink-0 items-center justify-center">
+        {winner ? (
+          <p
+            key="banner"
+            className="tv-fade-in rounded-3xl px-12 py-2 text-5xl font-bold leading-tight text-cream"
+            style={{ backgroundColor: winner.color }}
+          >
+            {winner.name} a trouvé !
+          </p>
+        ) : (
+          <h2 className="gold-text font-display text-6xl font-black leading-tight">Swap Face</h2>
+        )}
+      </div>
+      <div className="grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-8">
+        <div className="flex min-w-0 flex-col items-center gap-6">{sides[0].map(original)}</div>
+        <div className="flex items-start justify-center gap-8">
+          {swapImages.map((p, i) => (
+            <Photo key={p} path={p} alt={`Photo échangée ${i + 1}`} className={`${size} shrink-0`} />
+          ))}
         </div>
-        {originalImages.length > 0 ? (
-          <div key="originals" className="tv-fade-in flex items-start justify-center gap-8">
-            {originalImages.map((p, i) => (
-              <figure key={p} className="flex flex-col items-center gap-3">
-                <Photo path={p} alt={realNames[i] ?? `Photo originale ${i + 1}`} className="h-[30vh] w-[30vh]" />
-                <figcaption className="text-center text-5xl font-bold leading-none text-gold">{realNames[i]}</figcaption>
-              </figure>
+        <div className="flex min-w-0 flex-col items-center gap-6">{sides[1].map(original)}</div>
+      </div>
+      <div className="flex h-[12vh] w-full shrink-0 items-start justify-center">
+        {swappedNames.length > 0 ? (
+          // Les deux noms acceptés, séparés par « ou » : l'un ou l'autre est la bonne réponse.
+          <div key="swapped" className="tv-fade-in flex flex-wrap items-baseline justify-center gap-x-8 gap-y-2">
+            {swappedNames.map((n, i) => (
+              <Fragment key={i}>
+                {i > 0 ? <span className="font-elegant text-4xl italic text-gold-light">ou</span> : null}
+                <p className="font-elegant text-5xl font-bold italic leading-none text-cream">{n}</p>
+              </Fragment>
             ))}
           </div>
         ) : null}

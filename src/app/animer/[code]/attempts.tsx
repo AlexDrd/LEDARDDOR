@@ -18,12 +18,12 @@ export function Attempts({
   if (attempts.length === 0) return null
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-lg font-bold text-gold">Tentatives</h2>
+      <h2 className="font-display text-lg font-bold tracking-[0.1em] text-gold-light">TENTATIVES</h2>
       <ul className="flex flex-col gap-2">
         {(vote ? latestPerTeam(attempts) : newestFirst(attempts)).map((a) => {
           const team = teams.find((t) => t.id === a.teamId)
           return (
-            <li key={a.id} className="flex items-center gap-3 rounded-xl bg-white/10 p-3" style={{ borderLeft: `8px solid ${team?.color ?? '#888'}` }}>
+            <li key={a.id} className="flex items-center gap-3 rounded-xl border border-gold/20 bg-black/25 p-3" style={{ borderLeft: `8px solid ${team?.color ?? '#888'}` }}>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-cream/70">{a.nickname} · {team?.name ?? '?'}</p>
                 {vote
@@ -38,7 +38,7 @@ export function Attempts({
                   type="button"
                   disabled={busy === `accept:${a.id}`}
                   onClick={() => onAccept(a.id)}
-                  className="min-h-12 rounded-xl bg-gold px-4 font-bold text-velvet disabled:opacity-40"
+                  className="gold-button min-h-12 rounded-full px-4 font-bold disabled:opacity-40"
                 >
                   Valider
                 </button>

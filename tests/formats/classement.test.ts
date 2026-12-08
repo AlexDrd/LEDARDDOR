@@ -89,7 +89,7 @@ describe('format Classement', () => {
     const h = classement.hostView(c)
     expect(h.answer.split('\n')[0]).toBe('1. N-aaa111 — 10 ap. J.-C. · ancien')
     expect(h.answer.split('\n')).toHaveLength(4)
-    expect(h.notes).toBe('secret-note\nhttps://example.org/s\nhttps://example.org/s\nhttps://example.org/s\nhttps://example.org/s')
+    expect(h.notes).toBe('secret-note')
     expect(classement.summary(c)).toBe('Du plus ancien au plus récent (4 éléments)')
   })
   it('hostView : anecdote de chaque rang quand elle existe', () => {

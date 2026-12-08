@@ -64,6 +64,32 @@ describe('reduceHost', () => {
     expect(off.round).toEqual(at0.round)
   })
 
+  it('nextFrom : avance seulement depuis l’élément et l’étape donnés', () => {
+    const at = run(run(initialState(), 'start'), 'next') // q1, étape 0
+    expect(reduceHost(at, { type: 'nextFrom', index: 1, step: 1 }, items, none)).toBe(at)
+    expect(reduceHost(at, { type: 'nextFrom', index: 1, step: 0 }, items, none)).toMatchObject({ index: 1, step: 1 })
+  })
+
+  it('goTo saute à l’étape 0 de l’élément ; furthest garde le plus loin atteint', () => {
+    const s = run(run(run(run(initialState(), 'start'), 'next'), 'next'), 'next') // q1 étape 2
+    const back = reduceHost(s, { type: 'goTo', index: 0 }, items, none)
+    expect(back).toMatchObject({ index: 0, step: 0, furthest: 1 })
+    expect(reduceHost(back, { type: 'goTo', index: 9 }, items, none)).toBe(back)
+  })
+
+  it('goTo fresh efface jugements et manches comptées des éléments visés seulement', () => {
+    const s: GameState = {
+      ...run(initialState(), 'start'),
+      duels: { q1: [{ ok: true }], s: [{ ok: false }] },
+      scored: ['q1', 'q1#0', 's'],
+      duelTimer: { key: 'q1', expected: 1, deadline: 1 },
+    }
+    const r = reduceHost(s, { type: 'goTo', index: 1, end: 1, fresh: true }, items, new Set(['q1#0']))
+    expect(r.duels).toEqual({ s: [{ ok: false }] })
+    expect(r.scored).toEqual(['s'])
+    expect(r.duelTimer).toBeUndefined()
+  })
+
   it('next après le dernier élément termine la partie', () => {
     let s = run(initialState(), 'start')
     for (let i = 0; i < 6; i++) s = run(s, 'next')

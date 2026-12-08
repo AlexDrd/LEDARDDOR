@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PlayerAnswerProps } from '../types'
 import { Countdown, useRemaining } from '@/components/Countdown'
 import { mediaUrl } from '@/client/media'
@@ -62,6 +62,24 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
 
   const order = displayedOrder(ids, myTeamAnswer, local)
 
+  // Animation de glissement (FLIP) : chaque ligne part de son ancienne place et glisse vers la nouvelle.
+  const rows = useRef(new Map<string, HTMLLIElement>())
+  const tops = useRef(new Map<string, number>())
+  const orderKey = order.join(',')
+  useLayoutEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const next = new Map<string, number>()
+    rows.current.forEach((el, id) => {
+      const top = el.offsetTop
+      next.set(id, top)
+      const prev = tops.current.get(id)
+      if (!reduced && prev !== undefined && prev !== top) {
+        el.animate([{ transform: `translateY(${prev - top}px)` }, { transform: 'translateY(0)' }], { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+      }
+    })
+    tops.current = next
+  }, [orderKey])
+
   async function pump() {
     const text = nextSend(inFlight.current, queued.current, lastSent.current, confirmed.current)
     if (text === null || unmounted.current) {
@@ -108,26 +126,29 @@ export function PlayerAnswer({ view, round, myTeamAnswer, onAnswer }: PlayerAnsw
   }
 
   const sending = dirty || (pending !== null && !pending.expired)
-  const btn = 'h-14 w-14 shrink-0 rounded-xl bg-bordeaux text-2xl font-bold text-cream disabled:opacity-30'
+  // Lignes compactes : micro-photo, petites flèches, le nom garde la place même sur un téléphone étroit.
+  const btn = 'flex h-8 w-8 items-center justify-center rounded-md bg-black/30 text-sm font-bold text-cream ring-1 ring-gold/40 disabled:opacity-25'
   return (
     <div className="flex w-full flex-col items-center gap-3">
       <div className="sticky top-0 z-10 flex w-full justify-center bg-velvet py-2">
         <Countdown remaining={left} className="text-3xl font-bold tabular-nums text-gold" />
       </div>
       <p className="text-center text-base font-semibold text-gold">Classement de ton équipe</p>
-      <ol className="flex w-full flex-col gap-2">
+      <ol className="relative flex w-full flex-col gap-1.5">
         {order.map((id, index) => {
           const item = byId.get(id)
           return (
-            <li key={id} className="flex min-w-0 items-center gap-3 rounded-2xl border-2 bg-bordeaux p-2" style={{ borderColor: sending ? GOLD : 'transparent' }}>
-              <span className="w-7 shrink-0 text-center text-xl font-bold text-gold">{index + 1}</span>
+            <li key={id} ref={(el) => { if (el) rows.current.set(id, el); else rows.current.delete(id) }} className="flex min-w-0 items-center gap-2 rounded-xl border-2 bg-bordeaux py-1 pl-1.5 pr-1" style={{ borderColor: sending ? GOLD : 'transparent' }}>
+              <span className="w-5 shrink-0 text-center text-lg font-bold text-gold">{index + 1}</span>
               {item?.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={mediaUrl(item.image)} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                <img src={mediaUrl(item.image)} alt="" className="h-8 w-8 shrink-0 rounded object-cover object-[50%_15%]" />
               ) : null}
-              <span className="min-w-0 flex-1 break-words text-lg font-bold leading-tight text-cream">{item?.name}</span>
-              <button type="button" aria-label={`Monter ${item?.name ?? ''}`} disabled={closed || index === 0} onClick={() => move(index, -1)} className={btn}>▲</button>
-              <button type="button" aria-label={`Descendre ${item?.name ?? ''}`} disabled={closed || index === order.length - 1} onClick={() => move(index, 1)} className={btn}>▼</button>
+              <span className="min-w-0 flex-1 break-words text-[15px] font-bold leading-tight text-cream">{item?.name}</span>
+              <span className="flex shrink-0 gap-1">
+                <button type="button" aria-label={`Monter ${item?.name ?? ''}`} disabled={closed || index === 0} onClick={() => move(index, -1)} className={btn}>▲</button>
+                <button type="button" aria-label={`Descendre ${item?.name ?? ''}`} disabled={closed || index === order.length - 1} onClick={() => move(index, 1)} className={btn}>▼</button>
+              </span>
             </li>
           )
         })}

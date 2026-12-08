@@ -6,13 +6,17 @@ import { ScreenView } from './ScreenView'
 
 const closed: ScreenViewProps['round'] = { status: 'closed', winner: null, team: { deadline: null, answered: [], results: [] } }
 
-/** Aperçu : présentation, première révélation et résultat final (sans équipe). */
+/** Aperçu : présentation, révélation du total, ticket aux prix cachés et récapitulatif final (sans équipe). */
 export function Preview({ content }: { content: JustePrixContent }) {
   const n = content.items.length
   const steps: { step: number; title: string; round: ScreenViewProps['round'] }[] = [
     { step: 0, title: 'Présentation', round: null },
     ...(n > 0
-      ? [{ step: 2, title: 'Révélation, premier prix', round: closed }, { step: n + 2, title: 'Résultat final', round: closed }]
+      ? [
+          { step: 2, title: 'Révélation du total', round: closed },
+          { step: 3, title: 'Ticket de caisse, prix cachés', round: closed },
+          { step: 4, title: 'Récapitulatif final', round: closed },
+        ]
       : []),
   ]
   return (

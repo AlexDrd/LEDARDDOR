@@ -5,18 +5,32 @@ describe('normalizeAnswer', () => {
   it('retire accents, casse et ponctuation', () =>
     expect(normalizeAnswer('  Adèle   EXARCHOPOULOS !')).toBe('adele exarchopoulos'));
 });
-describe('matchesAnswer', () => {
+describe('matchesAnswer (orthographe exacte)', () => {
   const acc = ['Lionel PUTIN', 'Vladimir MESSI'];
-  it('accepte l’un des deux noms inversés', () => expect(matchesAnswer('vladimir messi', acc)).toBe(true));
-  it('accepte l’ordre inversé des mots', () => expect(matchesAnswer('putin lionel', acc)).toBe(true));
-  it('tolère une faute', () => expect(matchesAnswer('Lionel Putine', acc)).toBe(true));
-  it('refuse un seul des deux', () => expect(matchesAnswer('Lionel', acc)).toBe(false));
-  it('refuse le vrai nom', () => expect(matchesAnswer('Lionel Messi', acc)).toBe(false));
-  it('refuse le vrai nom de l’autre', () => expect(matchesAnswer('Vladimir Poutine', acc)).toBe(false));
+  it('accepte l’une des réponses, majuscules et accents libres', () => {
+    expect(matchesAnswer('vladimir messi', acc)).toBe(true)
+    expect(matchesAnswer('Adele EXARCHOPOULOS', ['Adèle Exarchopoulos'])).toBe(true)
+    expect(matchesAnswer('  lionel-putin ! ', acc)).toBe(true)
+  });
+  it('refuse toute faute de frappe', () => {
+    expect(matchesAnswer('Lionel Putine', acc)).toBe(false)
+    expect(matchesAnswer('ionel putin', acc)).toBe(false)
+    expect(matchesAnswer('Djibouto', ['Djibouti'])).toBe(false)
+    expect(matchesAnswer('Thomas Exarcopoulo', ['Thomas EXARCHOPOULOS'])).toBe(false)
+  });
+  it('ordre des mots : seulement avec anyOrder', () => {
+    expect(matchesAnswer('putin lionel', acc)).toBe(false)
+    expect(matchesAnswer('putin lionel', acc, { anyOrder: true })).toBe(true)
+    expect(matchesAnswer('putine lionel', acc, { anyOrder: true })).toBe(false)
+  });
+  it('refuse un seul des deux noms, le vrai nom, une saisie vide', () => {
+    expect(matchesAnswer('Lionel', acc, { anyOrder: true })).toBe(false)
+    expect(matchesAnswer('Lionel Messi', acc, { anyOrder: true })).toBe(false)
+    expect(matchesAnswer('   ', acc)).toBe(false)
+  });
   it('accepte une variante listée', () => expect(matchesAnswer('Kirghizistan', ['Kirghizstan', 'Kirghizistan'])).toBe(true));
-  it('tolère 2 fautes sur un nom long', () => expect(matchesAnswer('Thomas Exarcopoulo', ['Thomas EXARCHOPOULOS'])).toBe(true));
-  it('refuse une saisie vide', () => expect(matchesAnswer('   ', acc)).toBe(false));
-  it('accepte oe pour œ', () => expect(matchesAnswer('Coeur', ['Cœur'])).toBe(true));
-  it('accepte Oedipe pour Œdipe', () => expect(matchesAnswer('Oedipe Roi', ['Œdipe ROI'])).toBe(true));
-  it('accepte ae pour æ avec une faute', () => expect(matchesAnswer('Laetitia Mesi', ['Lætitia MESSI'])).toBe(true));
+  it('ligatures : oe pour œ, ae pour æ', () => {
+    expect(matchesAnswer('Coeur', ['Cœur'])).toBe(true)
+    expect(matchesAnswer('Laetitia MESSI', ['Lætitia MESSI'])).toBe(true)
+  });
 });

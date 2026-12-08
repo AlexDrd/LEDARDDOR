@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { requestReplace } from '@/client/generate'
 import { saveQuestion } from '@/app/atelier/actions'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
@@ -32,7 +33,9 @@ const toItem = (s: ItemState): ComparaisonItem => ({
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<ComparaisonContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<ComparaisonContent>) {
+  const [replacing, setReplacing] = useState<number | null>(null)
+  const [replaceError, setReplaceError] = useState<string | null>(null)
   const router = useRouter()
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
   const [direction, setDirection] = useState<'max' | 'min'>(initial?.direction ?? 'max')
@@ -55,6 +58,21 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   }
 
   /** Modifie un élément par l'identifiant stable de sa paire (jamais par index : sûr pendant un envoi). */
+  /** « Changer » (contenu généré) : une autre paire de valeurs proches, aucun élément déjà présent. */
+  async function replacePair(id: number) {
+    if (origin?.kind !== 'comparaison') return
+    setReplacing(id)
+    setReplaceError(null)
+    try {
+      const current = pairs.flatMap((p) => [p.a.name.trim(), p.b.name.trim()]).filter(Boolean)
+      const item = await requestReplace({ kind: 'comparaison', set: origin.set, current })
+      if ('a' in item && 'b' in item) setPairs((ps) => ps.map((p) => (p.id === id ? { id, a: fromItem(item.a), b: fromItem(item.b) } : p)))
+    } catch (e) {
+      setReplaceError(e instanceof Error ? e.message : 'Aucune autre paire disponible.')
+    } finally {
+      setReplacing(null)
+    }
+  }
   function patch(id: number, side: Side, change: Partial<ItemState>) {
     setPairs((ps) => ps.map((p) => (p.id === id ? { ...p, [side]: { ...p[side], ...change } } : p)))
   }
@@ -128,7 +146,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
         </label>
         {it.image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={mediaUrl(it.image)} alt={it.name || `Élément ${side.toUpperCase()}`} className="h-32 w-32 rounded-2xl object-cover" />
+          <img src={mediaUrl(it.image)} alt={it.name || `Élément ${side.toUpperCase()}`} className="h-32 w-32 rounded-2xl object-cover object-[50%_15%]" />
         ) : null}
         <ItemPhoto
           name={it.name.trim()}
@@ -165,6 +183,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
       </section>
       <section className="flex flex-col gap-4">
         <h2 className={h2}>2. Les paires</h2>
+        {replaceError ? <p role="alert" className="text-sm text-red-300">{replaceError}</p> : null}
         {pairs.map((p, i) => (
           <fieldset key={p.id} className="flex flex-col gap-3 rounded-2xl border border-white/15 p-3">
             <legend className="px-2 font-bold">Paire {i + 1}</legend>
@@ -173,6 +192,11 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
               <button type="button" className={small} disabled={i === pairs.length - 1} onClick={() => move(i, 1)}>Descendre</button>
               <button type="button" className={small} disabled={pairs.length <= 1}
                 onClick={() => setPairs((ps) => ps.filter((x) => x.id !== p.id))}>Retirer</button>
+              {origin?.kind === 'comparaison' ? (
+                <button type="button" className={small} disabled={replacing !== null} onClick={() => void replacePair(p.id)}>
+                  {replacing === p.id ? 'Recherche…' : '↻ Changer'}
+                </button>
+              ) : null}
             </div>
             <div className="flex flex-col gap-3 md:flex-row">
               {itemFields(p, 'a')}

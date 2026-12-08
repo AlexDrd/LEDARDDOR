@@ -1,5 +1,6 @@
 export class HttpError extends Error {
-  constructor(public status: number) {
+  /** `detail` : message du serveur destiné à l'utilisateur, s'il y en a un. */
+  constructor(public status: number, public detail?: string) {
     super(String(status))
   }
 }

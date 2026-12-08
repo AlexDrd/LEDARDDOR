@@ -77,11 +77,13 @@ describe('publicView', () => {
     const d = { ...c, items: [{ ...c.items[0], description: 'desc' }] }
     expect(Object.keys((justePrix.publicView(d, 0).items as object[])[0]).sort()).toEqual(['description', 'id', 'image', 'name'])
   })
-  it('étape 2 : 1 prix ; étape n+2 : total et final', () => {
-    expect(justePrix.publicView(c, 2).prices).toEqual([100])
-    expect(justePrix.publicView(c, 3).prices).toEqual([100, 200])
-    const v = justePrix.publicView(c, 5)
-    expect(v).toMatchObject({ prices: [100, 200, 300], total: 600, final: true })
+  it('étape 2 : le total seul ; étape 3 : le ticket, prix cachés ; étape 4 : tous les prix d’un coup', () => {
+    expect(justePrix.publicView(c, 2)).toMatchObject({ prices: [], total: 600 })
+    expect(justePrix.publicView(c, 2)).not.toHaveProperty('ticket')
+    expect(justePrix.publicView(c, 2)).not.toHaveProperty('final')
+    expect(justePrix.publicView(c, 3)).toMatchObject({ prices: [], total: 600, ticket: true })
+    expect(justePrix.publicView(c, 3)).not.toHaveProperty('final')
+    expect(justePrix.publicView(c, 4)).toMatchObject({ prices: [100, 200, 300], total: 600, ticket: true, final: true })
   })
   it('jamais la note ni la source', () => {
     for (let s = 0; s < 6; s++) {
@@ -93,8 +95,9 @@ describe('publicView', () => {
 })
 
 describe('pas et vues', () => {
-  it('steps = n + 3, turns', () => {
-    expect(resolveSteps(justePrix as never, content(4))).toBe(7)
+  it('steps = 5 quel que soit le nombre d’objets, turns', () => {
+    expect(resolveSteps(justePrix as never, content(4))).toBe(5)
+    expect(resolveSteps(justePrix as never, content(1))).toBe(5)
     expect(justePrix.turns).toMatchObject({ openStep: 1, revealStep: 2 })
   })
   it('hostView et summary', () => {

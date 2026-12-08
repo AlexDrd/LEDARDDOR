@@ -10,7 +10,8 @@ export function headerLabel(s: HostSnapshot): string {
   if (!cur) return ''
   const name = cur.view
     ? getFormat(cur.view.format).label
-    : (cur.label ?? (cur.kind === 'scores' ? 'Scores' : 'Titre'))
+    : cur.kind === 'intro' && cur.intro?.board ? `Tableau de drapeaux ${cur.intro.board.number}/${cur.intro.board.count} (vide)`
+    : cur.kind === 'intro' ? `Annonce du jeu · ${cur.label ?? ''}` : (cur.label ?? (cur.kind === 'scores' ? 'Scores' : 'Titre'))
   const parts = [`${s.position}/${s.total}`, name]
   if (cur.kind === 'question') parts.push(`étape ${cur.step + 1}/${cur.steps}`)
   return parts.join(' · ')
@@ -62,9 +63,10 @@ export function controlsFor(s: HostSnapshot): Controls {
 }
 
 /** Ce que fera « Suivant » : étape suivante, élément suivant, ou fin de la partie. null hors jeu. */
-export function nextHint(s: HostSnapshot): { text: string; endsGame: boolean } | null {
+export function nextHint(s: HostSnapshot): { text: string; endsGame: boolean; timer?: true } | null {
   const cur = s.current
   if (s.phase !== 'playing' || !cur) return null
+  if (s.nextTimer) return { text: `⏱ Lance le chrono · ${s.nextTimer} s`, endsGame: false, timer: true }
   if (cur.step < cur.steps - 1) return { text: `Étape ${cur.step + 2}/${cur.steps}`, endsGame: false }
   if (s.position >= s.total) return { text: 'Fin de la partie', endsGame: true }
   return { text: s.nextLabel ?? 'Élément suivant', endsGame: false }

@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { classifyError, HttpError } from '../status'
 import type { PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { gameTopic } from '@/lib/topics'
@@ -14,8 +15,10 @@ import { Brand } from '@/components/theme/Brand'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
 import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
+import { introText } from '@/formats/intros'
 
-const storageKey = (code: string) => `ledarddor:player:${code}`
+/** Clé du jeton joueur ; `seat` isole un joueur simulé (simulateur de l'animateur) dans le même navigateur. */
+const storageKey = (code: string, seat?: string) => `ledarddor:player:${code}${seat ? `:${seat}` : ''}`
 
 async function fetchPublic(code: string): Promise<PublicSnapshot> {
   const res = await fetch(`/api/games/${code}`, { cache: 'no-store' })
@@ -70,13 +73,15 @@ type PlayState =
   | { status: 'unreachable' }
   | { status: 'ready'; token: string | null }
 
-function forgetToken(code: string) {
+function forgetToken(key: string) {
   try {
-    localStorage.removeItem(storageKey(code))
+    localStorage.removeItem(key)
   } catch {}
 }
 
-export function Play({ code }: { code: string }) {
+/** `seat` et `pseudo` ne servent qu'au simulateur : jeton isolé, pseudo pré-rempli et adhésion automatique. */
+export function Play({ code, seat, pseudo }: { code: string; seat?: string; pseudo?: string }) {
+  const key = storageKey(code, seat)
   const [state, setState] = useState<PlayState>({ status: 'checking' })
   const [attempt, setAttempt] = useState(0)
   const [gameKey, setGameKey] = useState(0)
@@ -92,7 +97,7 @@ export function Play({ code }: { code: string }) {
       }
       let token: string | null = null
       try {
-        token = localStorage.getItem(storageKey(code))
+        token = localStorage.getItem(key)
       } catch {}
       if (token) {
         try {
@@ -101,7 +106,7 @@ export function Play({ code }: { code: string }) {
           // Panne passagère : on garde le jeton, Game réessaiera.
           if (classifyError(e) === 'gone') {
             token = null
-            forgetToken(code)
+            forgetToken(key)
           }
         }
       }
@@ -110,7 +115,7 @@ export function Play({ code }: { code: string }) {
     return () => {
       alive = false
     }
-  }, [code, attempt])
+  }, [code, key, attempt])
 
   if (state.status === 'checking') {
     return <main className={shell}><Title /><p className="text-lg text-cream/70">Chargement…</p></main>
@@ -146,6 +151,9 @@ export function Play({ code }: { code: string }) {
     <Game
       key={`${state.token ?? 'anon'}-${gameKey}`}
       code={code}
+      storeKey={key}
+      simulated={!!seat}
+      pseudo={pseudo}
       token={state.token}
       onJoined={(token) => setState({ status: 'ready', token })}
       onGone={() => setState({ status: 'ready', token: null })}
@@ -154,13 +162,13 @@ export function Play({ code }: { code: string }) {
   )
 }
 
-function JoinForm({ code, onDone }: { code: string; onDone: (token: string) => void }) {
-  const [nickname, setNickname] = useState('')
+function JoinForm({ code, storeKey, pseudo, autoJoin, onDone }: { code: string; storeKey: string; pseudo?: string; autoJoin: boolean; onDone: (token: string) => void }) {
+  const [nickname, setNickname] = useState(pseudo ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function join(e: React.FormEvent) {
-    e.preventDefault()
+  async function join(e?: React.FormEvent) {
+    e?.preventDefault()
     if (!nickname.trim()) {
       setError('Choisis un pseudo')
       return
@@ -180,7 +188,7 @@ function JoinForm({ code, onDone }: { code: string; onDone: (token: string) => v
       if (!res.ok) throw new Error('join')
       const data = (await res.json()) as { token: string }
       try {
-        localStorage.setItem(storageKey(code), data.token)
+        localStorage.setItem(storeKey, data.token)
       } catch {}
       onDone(data.token)
     } catch {
@@ -189,6 +197,17 @@ function JoinForm({ code, onDone }: { code: string; onDone: (token: string) => v
       setBusy(false)
     }
   }
+
+  // Simulateur : le joueur simulé entre tout seul, une seule fois.
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (!autoJoin || autoTried.current) return
+    const id = requestAnimationFrame(() => {
+      autoTried.current = true
+      void join()
+    })
+    return () => cancelAnimationFrame(id)
+  })
 
   return (
     <form onSubmit={join} className="flex w-full max-w-sm flex-col gap-4">
@@ -209,7 +228,16 @@ function JoinForm({ code, onDone }: { code: string; onDone: (token: string) => v
   )
 }
 
-function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token: string | null; onJoined: (token: string) => void; onGone: () => void; onRetry: () => void }) {
+function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRetry }: {
+  code: string
+  storeKey: string
+  simulated: boolean
+  pseudo?: string
+  token: string | null
+  onJoined: (token: string) => void
+  onGone: () => void
+  onRetry: () => void
+}) {
   const [failed, setFailed] = useState(false)
   const fetchSnapshot = useCallback(async (): Promise<PublicSnapshot> => {
     try {
@@ -219,15 +247,25 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
     } catch (e) {
       if (token && e instanceof HttpError && e.status === 404) {
         // Joueur ou partie disparu : retour au formulaire.
-        forgetToken(code)
+        forgetToken(storeKey)
         onGone()
       } else {
         setFailed(true)
       }
       throw e
     }
-  }, [code, token, onGone])
+  }, [code, storeKey, token, onGone])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
+  // Partie suivante lancée par l'animateur : même jeton (le joueur y est déjà, dans son équipe), on y passe.
+  const nextCode = snapshot?.nextCode ?? null
+  const router = useRouter()
+  useEffect(() => {
+    if (!nextCode) return
+    try {
+      if (token) localStorage.setItem(storeKey.replace(`:${code}`, `:${nextCode}`), token)
+    } catch {}
+    router.replace(`/jouer/${nextCode}${window.location.search}`)
+  }, [nextCode, token, storeKey, code, router])
 
   if (!snapshot) {
     if (failed) {
@@ -266,12 +304,13 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
     return (
       <main className={shell}>
         <div className="mt-6 flex flex-col items-center gap-4">
-          <TrophyScene className="h-44 w-52" />
+          {/* Pas de 3D dans le simulateur : une scène WebGL par téléphone simulé serait trop lourde. */}
+          {simulated ? <MonkeyHead className="h-20" /> : <TrophyScene className="h-44 w-52" />}
           <Brand size="md" tagline="Vous êtes convié à la cérémonie" />
         </div>
         <p className="text-sm tracking-[0.3em] text-cream/60">SOIRÉE {code}</p>
         {snapshot.phase === 'lobby'
-          ? <JoinForm code={code} onDone={onJoined} />
+          ? <JoinForm code={code} storeKey={storeKey} pseudo={pseudo} autoJoin={simulated && !!pseudo} onDone={onJoined} />
           : <p className="text-center text-xl">La partie a déjà commencé : impossible de la rejoindre.</p>}
       </main>
     )
@@ -326,10 +365,14 @@ function Game({ code, token, onJoined, onGone, onRetry }: { code: string; token:
         <p className="text-center text-3xl font-bold leading-snug">
           L&apos;équipe <TeamName team={winner} /> {round?.duel ? 'remporte le duel' : 'a trouvé'}
         </p>
+      ) : cur?.kind === 'intro' && cur.intro ? (
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="gold-text font-display text-4xl font-black">{introText(cur.intro.format, cur.intro.variant).title}</p>
+          <p className="font-elegant text-xl italic text-cream/80">« {introText(cur.intro.format, cur.intro.variant).tagline} »</p>
+        </div>
       ) : (
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="text-3xl font-bold">Regardez l&apos;écran 👀</p>
-          {team ? <p className="text-xl text-cream/80">Score de {team.name} : {team.score}</p> : null}
         </div>
       )}
     </main>

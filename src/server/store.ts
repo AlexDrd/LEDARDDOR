@@ -14,7 +14,12 @@ export interface QuizItemRow {
   kind: ItemKind
   label: string | null
   question: { id: string; format: FormatId; content: unknown; points: number } | null
+  /** Écran d'annonce (élément virtuel 'intro') : le jeu qui suit. */
+  intro?: GameIntro
 }
+
+/** Écran virtuel : annonce d'un jeu, ou (`board`) tableau de drapeaux encore vide avant son premier drapeau. */
+export interface GameIntro { format: FormatId; variant?: string; board?: { number: number; count: number; size: number } }
 
 export class CodeTakenError extends Error {}
 
@@ -40,5 +45,7 @@ export interface GameStore {
   addScoreEvent(input: Omit<ScoreEventRow, 'id' | 'createdAt'>): Promise<void>
   listScoreEvents(gameId: string): Promise<ScoreEventRow[]>
   getQuizItems(quizId: string): Promise<QuizItemRow[]> // triés par position
+  /** Remplace le contenu d'une question de la banque (mots ajoutés en direct au duel orthographe). */
+  updateQuestionContent(questionId: string, content: unknown): Promise<void>
   recordPlayed(gameId: string, questionIds: string[]): Promise<void>
 }

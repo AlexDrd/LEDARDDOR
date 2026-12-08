@@ -3,7 +3,10 @@ import type { TeamView } from '@/engine/snapshot'
 import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
-import { effectiveWinnerId, euro, lastGuesses, verdictArrow, verdictLabel } from './view-logic'
+import { closestGuess, effectiveWinnerId, euro, lastGuesses, verdictArrow, verdictLabel, type Guess } from './view-logic'
+import { CountUp } from './CountUp'
+import { TeamDot } from '@/components/TeamDot'
+import { Confetti } from '@/app/ecran/[code]/Confetti'
 
 interface Item { id: string; name: string; description?: string; image: string }
 
@@ -13,42 +16,133 @@ function Photo({ item, className }: { item: Item; className: string }) {
   // Image vide (aperçu de l'atelier) : case neutre, jamais d'<img src="">.
   if (!item.image) return <span aria-hidden className={`${className} bg-white/10`} />
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={mediaUrl(item.image)} alt="" className={`${className} object-cover`} />
+  return <img src={mediaUrl(item.image)} alt="" className={`${className} object-contain`} />
 }
 
-/** Cellule verticale (étapes 0 et révélation) : image, nom, description ou prix. */
-function BigCell({ item, price, desc, fade }: { item: Item; price?: number; desc?: boolean; fade?: boolean }) {
+/** Cellule verticale (présentation) : nom en haut, image, puis description. */
+function BigCell({ item }: { item: Item }) {
   return (
-    <div className={`flex min-h-0 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl bg-white/10 px-3 py-2 ${fade ? 'tv-fade-in' : ''}`}>
-      <Photo item={item} className={`${desc ? 'h-[16vh] w-[16vh]' : 'h-[14vh] w-[14vh]'} shrink-0 rounded-xl`} />
-      <p className="w-full truncate text-center text-5xl font-bold leading-tight text-cream">{item.name}</p>
-      {desc && item.description ? <p className="line-clamp-1 w-full text-center text-5xl leading-tight text-cream/80">{item.description}</p> : null}
-      {price !== undefined ? <p className={`text-5xl font-bold leading-tight tabular-nums ${GOLD}`}>{euro(price)}</p> : null}
+    <div className="flex min-h-0 min-w-0 flex-col items-center gap-2 overflow-hidden rounded-2xl border border-gold/30 bg-black/25 px-4 py-3">
+      <p className="line-clamp-2 w-full shrink-0 text-center text-4xl font-bold leading-tight text-cream">{item.name}</p>
+      {/* L'image prend toute la place libre de la carte, entière (jamais recadrée). */}
+      <div className="relative min-h-[8vh] w-full flex-1">
+        <Photo item={item} className="absolute inset-0 h-full w-full rounded-xl" />
+      </div>
+      {item.description ? <p className="line-clamp-4 w-full shrink-0 text-center text-3xl leading-snug text-cream/80">{item.description}</p> : null}
     </div>
   )
 }
 
-/** Cellule compacte horizontale (manche en cours, résultat final). */
-function SmallCell({ item, price }: { item: Item; price?: number }) {
+/** Petite case de la bande du haut (manche en cours) : en ligne jusqu'à 4 objets, en colonne au-delà. */
+function SmallCell({ item, stacked }: { item: Item; stacked: boolean }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl bg-white/10 px-3 py-1">
-      <Photo item={item} className="h-[8vh] w-[8vh] shrink-0 rounded-lg" />
-      <span className="min-w-0 flex-1 truncate text-5xl font-bold leading-none text-cream">{item.name}</span>
-      {price !== undefined ? <span className={`shrink-0 text-5xl font-bold leading-none tabular-nums ${GOLD}`}>{euro(price)}</span> : null}
-    </div>
+    <li className={`flex min-h-0 min-w-0 items-center overflow-hidden rounded-2xl border border-gold/30 bg-black/25 p-2 ${stacked ? 'flex-col gap-1' : 'gap-3'}`}>
+      <span className={`relative shrink-0 ${stacked ? 'min-h-0 w-full flex-1' : 'aspect-square h-full'}`}>
+        <Photo item={item} className="absolute inset-0 h-full w-full rounded-lg" />
+      </span>
+      <span className={`min-w-0 font-bold leading-tight text-cream ${stacked ? 'w-full shrink-0 truncate text-center text-2xl' : 'line-clamp-2 flex-1 text-3xl'}`}>
+        {item.name}
+      </span>
+    </li>
   )
 }
 
-function Pill({ team }: { team: TeamView }) {
+const INK = 'text-[#2B0710]'
+
+/**
+ * Révélation en deux temps, sur une seule scène (les transitions ne jouent que sur transform et opacity) :
+ * 1. le total défile au centre, avec l'équipe gagnante ou la proposition la plus proche ;
+ * 2. le total recule à gauche et un ticket de caisse entre à droite, prix cachés ;
+ * 3. tous les prix s'affichent d'un coup.
+ */
+function Reveal({ items, prices, ticket, total, winner, history, teams }: {
+  items: Item[]
+  prices: number[]
+  /** Le ticket de caisse est entré (prix encore cachés tant que `prices` est vide). */
+  ticket: boolean
+  total: number
+  winner: TeamView | undefined
+  history: Guess[]
+  teams: TeamView[]
+}) {
+  const split = ticket
+  const closest = winner ? null : closestGuess(history, total)
+  const closestTeam = closest ? teams.find((t) => t.id === closest.guess.teamId) : undefined
+  const long = euro(total).length > 10
   return (
-    <span className="inline-flex max-w-full items-center rounded-full px-5 text-5xl font-bold leading-tight text-cream" style={{ backgroundColor: team.color }}>
-      <span className="truncate">{team.name}</span>
-    </span>
+    <div className="relative h-full w-full overflow-hidden">
+      {/* Victoire : confettis tant que le total est seul au centre. */}
+      {winner && !split ? <Confetti /> : null}
+      {/* Le total : au centre, puis en retrait à gauche. */}
+      <div
+        className={`absolute inset-0 flex flex-col items-center justify-center gap-6 px-12 text-center transition-transform duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${split ? '-translate-x-[25%] scale-[0.66]' : ''}`}
+      >
+        <p className="text-3xl tracking-[0.5em] text-gold-light">LE JUSTE PRIX ÉTAIT</p>
+        <div className="gold-rule w-[36rem]" />
+        <CountUp
+          value={total}
+          animate={!split}
+          className={`gold-text font-display font-black leading-none tabular-nums ${long ? 'text-[7.5rem]' : 'text-[10rem]'}`}
+        />
+        <div className="gold-rule w-[36rem]" />
+        {winner ? (
+          <p className="tv-fade-in font-elegant text-6xl italic text-cream" style={{ animationDelay: '2.4s' }}>
+            Bravo à l&apos;équipe <TeamName team={winner} /> !
+          </p>
+        ) : (
+          <div className="tv-fade-in flex flex-col items-center gap-3" style={{ animationDelay: '2.4s' }}>
+            <p className="font-elegant text-6xl italic text-cream">Personne n&apos;a trouvé…</p>
+            {closest && closestTeam ? (
+              <p className="text-4xl text-cream/85">
+                Le plus proche : <TeamName team={closestTeam} /> avec <span className="font-bold text-gold-light">{euro(closest.guess.value)}</span>
+                <span className="text-cream/60"> (à {euro(closest.gap)} près)</span>
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {/* Le ticket de caisse : entre à droite au premier prix. */}
+      <div
+        aria-hidden={!split}
+        className={`absolute inset-y-0 right-[3%] flex w-[46%] flex-col justify-center transition duration-[1400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${split ? 'translate-x-0 opacity-100' : 'translate-x-[15%] opacity-0'}`}
+      >
+        <div className={`receipt relative rotate-[0.6deg] bg-[#fbf3e2] px-10 py-8 shadow-[0_24px_60px_rgba(0,0,0,0.55)] ${INK}`}>
+          <p className="text-center font-display text-4xl font-black tracking-[0.25em]">LE JUSTE PRIX</p>
+          <p className="mt-1 whitespace-nowrap text-center text-xl tracking-[0.3em] opacity-60">TICKET DE CAISSE</p>
+          <div className="my-5 border-t-2 border-dashed border-[#2B0710]/40" />
+          <ul className="flex flex-col gap-4">
+            {items.map((it, i) => {
+              const price = prices[i]
+              return (
+                <li key={it.id} className="flex items-center gap-4">
+                  <Photo item={it} className="h-16 w-16 shrink-0 rounded-md bg-white" />
+                  {/* Nom en entier : il passe à la ligne (3 lignes au plus) plutôt que d'être coupé. */}
+                  <span className="line-clamp-3 min-w-0 flex-1 text-[2rem] font-bold leading-tight [overflow-wrap:anywhere] [text-wrap:balance]">{it.name}</span>
+                  <span aria-hidden className="h-0 w-10 shrink-0 border-b-4 border-dotted border-[#2B0710]/30" />
+                  {price === undefined ? (
+                    <span className="shrink-0 text-4xl font-black tracking-[0.2em] opacity-25">???</span>
+                  ) : (
+                    <span className="tv-fade-in shrink-0 text-4xl font-black tabular-nums">{euro(price)}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="my-5 border-t-2 border-dashed border-[#2B0710]/40" />
+          <div className="flex items-baseline justify-between gap-6">
+            <span className="font-display text-4xl font-black tracking-[0.2em]">TOTAL</span>
+            <span className="text-6xl font-black tabular-nums">{euro(total)}</span>
+          </div>
+          <p className="mt-5 text-center text-xl italic opacity-60">Ni repris ni échangé · Merci de votre visite</p>
+        </div>
+      </div>
+    </div>
   )
 }
 
 export function ScreenView({ view, round, teams }: ScreenViewProps) {
-  const data = view.data as { items?: Item[]; prices?: number[]; total?: number; final?: boolean }
+  const data = view.data as { items?: Item[]; prices?: number[]; total?: number; ticket?: boolean }
   const items = data.items ?? []
   const prices = data.prices ?? []
   const byId = (id: string | null | undefined) => teams.find((t) => t.id === id)
@@ -60,35 +154,18 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const gridClass = 'grid min-h-0 flex-1 gap-3'
   const wrap = 'flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden px-12 py-6'
 
-  // Étape finale : total en très grand, puis l'équipe gagnante.
-  if (data.final) {
-    return (
-      <div className={wrap}>
-        <div className="tv-fade-in flex shrink-0 flex-col items-center gap-2">
-          <p className={`text-5xl font-bold leading-tight ${GOLD}`}>Prix total</p>
-          <p className="text-9xl font-bold leading-none tabular-nums text-cream">{euro(data.total ?? 0)}</p>
-          {winner ? (
-            <p className="text-5xl font-bold leading-tight text-cream">L&apos;équipe <TeamName team={winner} /> a trouvé !</p>
-          ) : (
-            <p className="text-5xl font-bold leading-tight text-cream/80">Personne n&apos;a trouvé</p>
-          )}
-        </div>
-        <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2">
-          {items.map((it, i) => <SmallCell key={it.id} item={it} price={prices[i]} />)}
-        </div>
-      </div>
-    )
-  }
-
-  // Étapes de révélation : les prix apparaissent sous chaque objet.
+  // Révélation : le total d'abord, puis le ticket de caisse (prix cachés), puis tous les prix d'un coup.
   if (view.step >= 2) {
     return (
-      <div className={wrap}>
-        <h1 className={`shrink-0 text-center text-5xl font-bold leading-tight ${GOLD}`}>Les prix</h1>
-        <div className={gridClass} style={grid}>
-          {items.map((it, i) => <BigCell key={it.id} item={it} price={prices[i]} fade={i === prices.length - 1 && prices[i] !== undefined} />)}
-        </div>
-      </div>
+      <Reveal
+        items={items}
+        prices={prices}
+        ticket={data.ticket === true}
+        total={data.total ?? 0}
+        winner={winner}
+        history={history}
+        teams={teams}
+      />
     )
   }
 
@@ -98,7 +175,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
       <div className={wrap}>
         <h1 className="shrink-0 text-center text-6xl font-bold leading-tight text-cream">Trouvez le prix total !</h1>
         <div className={gridClass} style={grid}>
-          {items.map((it) => <BigCell key={it.id} item={it} desc />)}
+          {items.map((it) => <BigCell key={it.id} item={it} />)}
         </div>
       </div>
     )
@@ -106,47 +183,59 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
 
   // Étape 1 : manche tour par tour.
   const closed = round?.status === 'closed'
-  const current = byId(turn.teamId)
   const last = history[history.length - 1]
-  const recent = lastGuesses(history.slice(0, -1), 3)
+  // Trouvé : la manche passe d'elle-même à l'étape 2 (l'écran du juste prix, compteur et confettis).
+  // Revenu ici (Préc., sommaire), on montre la proposition gagnante, jamais un doublon de l'étape 2.
+  const won = closed && !!winner && last?.verdict === 'exact'
+  const current = byId(turn.teamId)
+  const recent = lastGuesses(history.slice(0, -1), 6)
+  const stacked = items.length > 4
+  const lastTeam = last ? byId(last.teamId) : undefined
   return (
     <div className={wrap}>
-      <div className="grid shrink-0 grid-cols-3 gap-2">
-        {items.map((it) => <SmallCell key={it.id} item={it} />)}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8">
-        {closed ? (
-          winner ? null : <p className="tv-fade-in text-5xl font-bold leading-tight text-cream/80">Manche terminée</p>
+      {/* Rappel des objets, en petit. */}
+      <ul className={`grid shrink-0 gap-3 ${stacked ? 'h-[17vh]' : 'h-[13vh]'}`} style={{ gridTemplateColumns: `repeat(${items.length || 1}, minmax(0, 1fr))` }}>
+        {items.map((it) => <SmallCell key={it.id} item={it} stacked={stacked} />)}
+      </ul>
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-10">
+        {won ? null : closed ? (
+          <p className="tv-fade-in text-5xl font-bold leading-tight text-cream/80">Manche terminée</p>
         ) : (
           <>
-            {current ? <Pill team={current} /> : null}
+            {current ? (
+              <span className="flex items-center gap-4 text-5xl font-bold leading-tight text-cream">
+                Au tour de <TeamDot team={current} mark={null} size="6vh" />
+              </span>
+            ) : null}
             <Countdown deadline={turn.deadline} />
           </>
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 overflow-hidden text-center">
-        {closed && winner && last ? (
-          <p className="tv-fade-in text-6xl font-bold leading-tight text-cream">
-            L&apos;équipe <TeamName team={winner} /> a trouvé : {euro(last.value)} !
-          </p>
-        ) : last ? (
-          <div key={history.length} className="tv-fade-in flex flex-col items-center gap-1">
-            <p className="text-9xl font-bold leading-none tabular-nums text-cream">{euro(last.value)}</p>
-            <p className={`text-6xl font-bold leading-tight ${last.verdict === 'exact' ? GOLD : 'text-cream'}`}>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden text-center">
+        {last ? (
+          <div key={history.length} className="tv-fade-in flex flex-col items-center gap-2">
+            <p className="flex items-center gap-8 font-bold leading-none tabular-nums text-cream">
+              {lastTeam ? <TeamDot team={lastTeam} mark={null} size="9vh" /> : null}
+              <span className="text-[10rem]">{euro(last.value)}</span>
+            </p>
+            <p className={`text-7xl font-bold leading-tight ${last.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
               {verdictLabel(last.verdict)} {verdictArrow(last.verdict)}
             </p>
           </div>
         ) : (
-          <p className="text-5xl font-bold leading-tight text-cream/70">Faites vos propositions !</p>
+          <p className="text-6xl font-bold leading-tight text-cream/70">Faites vos propositions !</p>
         )}
       </div>
       {recent.length > 0 ? (
-        <ul className="flex shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-0">
+        // Les 6 propositions précédentes, de la plus récente à la plus ancienne (pastille de l'équipe, jamais le nom).
+        <ul className="grid shrink-0 grid-cols-3 gap-x-10 gap-y-2 border-t border-gold/25 pt-3">
           {recent.map((g, i) => {
             const t = byId(g.teamId)
             return (
-              <li key={`${history.length}-${i}`} className="text-5xl leading-tight tabular-nums text-cream/80">
-                <span className="font-bold" style={{ color: t?.color }}>{t?.name ?? '?'}</span> {euro(g.value)} {verdictArrow(g.verdict)}
+              <li key={`${history.length}-${i}`} className={`flex items-center justify-center gap-4 text-5xl leading-tight tabular-nums ${i < 3 ? 'text-cream/90' : 'text-cream/55'}`}>
+                {t ? <TeamDot team={t} mark={null} size="4.5vh" dim={i >= 3} /> : null}
+                <span>{euro(g.value)}</span>
+                <span aria-label={verdictLabel(g.verdict)}>{verdictArrow(g.verdict)}</span>
               </li>
             )
           })}

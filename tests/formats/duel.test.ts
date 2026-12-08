@@ -61,7 +61,7 @@ describe('publicView', () => {
   })
   it('visages : images sans noms à l’étape 1, rien à l’étape 2, noms à l’étape 3', () => {
     const c = faces()
-    expect(duel.publicView(c, 0)).toEqual({ variant: 'visages', lives: 2, count: 6, seconds: 30 })
+    expect(duel.publicView(c, 0)).toEqual({ variant: 'visages', lives: 1, count: 6, seconds: 30 })
     const v1 = duel.publicView(c, 1)
     expect((v1.faces as unknown[])).toHaveLength(6)
     expect(JSON.stringify(v1)).not.toContain('SECRET')
@@ -81,5 +81,33 @@ describe('hostView et résumé', () => {
     expect(duel.summary(ortho)).toBe('Orthographe (2 mots)')
     expect(duel.summary(calcul)).toBe('Calcul (2 calculs)')
     expect(duel.summary(faces(20))).toBe('Visages (20)')
+  })
+})
+
+describe('Duel visages : une seule vie, liste alphabétique', () => {
+  const visages: DuelContent = { variant: 'visages', lives: 3, seconds: 20, faces: ['Zoé', 'anne', 'Éric', 'Bob'].map((name) => ({ name, image: `${name}.jpg` })) }
+  it('une seule vie, quelle que soit la saisie : la première erreur élimine', () => {
+    expect(duel.duel!.lives(visages)).toBe(1)
+    expect(duel.publicView(visages, 0).lives).toBe(1)
+  })
+  it('l’animateur voit les noms dans l’ordre alphabétique', () => {
+    expect(duel.hostView(visages, 0).answer).toBe(['anne', 'Bob', 'Éric', 'Zoé'].join(String.fromCharCode(10)))
+  })
+})
+
+
+describe('Orthographe : définitions pour l’animateur', () => {
+  const c: DuelContent = { variant: 'orthographe', lives: 2, words: ['cirrhose', 'cabane'], defs: ['maladie du foie', ''] }
+  it('schéma : définitions facultatives', () => {
+    expect(duel.schema.safeParse(c).success).toBe(true)
+    expect(duel.schema.safeParse({ ...c, defs: undefined }).success).toBe(true)
+  })
+  it('hint : la définition du mot, sinon rien', () => {
+    expect(duel.duel!.hint!(c, 0)).toBe('maladie du foie')
+    expect(duel.duel!.hint!(c, 1)).toBeUndefined()
+    expect(duel.duel!.hint!({ ...c, defs: undefined }, 0)).toBeUndefined()
+  })
+  it('jamais dans la vue publique', () => {
+    for (const step of [0, 1, 2]) expect(JSON.stringify(duel.publicView(c, step))).not.toContain('foie')
   })
 })

@@ -155,6 +155,12 @@ export class MemoryGameStore implements GameStore {
     return structuredClone([...items].sort((a, b) => a.position - b.position))
   }
 
+  async updateQuestionContent(questionId: string, content: unknown): Promise<void> {
+    for (const items of this.quizzes.values()) {
+      for (const it of items) if (it.question?.id === questionId) it.question.content = structuredClone(content)
+    }
+  }
+
   async recordPlayed(gameId: string, questionIds: string[]): Promise<void> {
     const set = this.played.get(gameId) ?? new Set<string>()
     questionIds.forEach((id) => set.add(id))

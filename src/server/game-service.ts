@@ -1,18 +1,40 @@
 import { applyWin, initialState, reduceHost } from '@/engine/reducer'
-import { canJudge } from '@/engine/duel'
+import { canJudge, turnLog } from '@/engine/duel'
 import { balanceTeams } from '@/engine/team-assign'
 import { applyGuess, expireTurn, turnTeamId } from '@/engine/turns'
 import type { GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
-import { getFormat } from '@/formats/registry'
+import { getFormat, validateQuestionContent } from '@/formats/registry'
+import type { DuelContent } from '@/formats/duel/definition'
+import type { RefDatasets } from '@/data/reference/types'
+import { loadReference } from '@/data/reference'
+import { pickHarderWords } from '@/lib/generate/words'
+import { NotEnoughError } from '@/lib/generate/random'
+import { normalizeAnswer } from '@/lib/matching'
+import { DUEL_TIMER_SECONDS } from '@/formats/duel/definition'
 import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
 import { HEX_COLOR } from '@/lib/team-colors'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
-import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf } from './projection'
+import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
+import { buildOutline, withFlagBoards, withIntros } from './quiz-rows'
+import { WHEEL_SEGMENTS, pickSegment, wheelScoreChanges } from '@/lib/wheel'
 import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
-export interface Deps { store: GameStore; broadcaster: Broadcaster }
+export interface Deps {
+  store: GameStore
+  broadcaster: Broadcaster
+  /** Écrans d'annonce avant chaque nouveau jeu (activés en production ; désactivés par défaut dans les tests). */
+  introScreens?: boolean
+  /** Mots de référence (tests) ; par défaut la base de référence. */
+  reference?: Pick<RefDatasets, 'words'>
+}
+
+/** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
+async function quizRows(d: Deps, quizId: string): Promise<QuizItemRow[]> {
+  const rows = await d.store.getQuizItems(quizId)
+  return d.introScreens ? withFlagBoards(withIntros(rows)) : rows
+}
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}
 export type AnswerResult = 'won' | 'wrong' | 'closed' | 'too_late' | 'recorded' | 'not_your_turn'
@@ -26,10 +48,23 @@ export type HostCommand =
   | { type: 'updateTeam'; teamId: string; name?: string; color?: string }
   /** Ferme une partie abandonnée : elle quitte la liste des parties en cours, sans cérémonie. */
   | { type: 'close' }
-  | { type: 'duelJudge'; ok: boolean; face?: number; expected: number }
+  | { type: 'duelJudge'; ok: boolean; face?: number; teamId?: string; expected: number }
   | { type: 'duelUndo'; expected: number }
+  /** Chrono de 10 s (on) ou arrêt (off), pour le jugement en attente `expected`. */
+  | { type: 'duelTimer'; expected: number; on: boolean }
+  /** Duel orthographe : ajoute 5 mots plus difficiles à la fin (égalité). `words` = nombre de mots vu par l'animateur. */
+  | { type: 'duelAddWords'; expected: number; words: number }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
+  /** Roue des jokers : l'affiche pour l'équipe (sans tourner), avec les cases pas encore tirées. */
+  | { type: 'wheelOpen'; teamId: string }
+  /** Lance la roue affichée (`spin` = n° de la roue vue par l'animateur). */
+  | { type: 'wheelSpin'; spin: number }
+  /** Case Relance : remet la roue au départ, prête à être relancée (ce tirage ne compte pas comme un tour). */
+  | { type: 'wheelRespin'; spin: number }
+  /** Applique au score la case tirée par la roue `spin` (une seule fois). */
+  | { type: 'wheelApply'; spin: number }
+  | { type: 'wheelClose' }
 
 async function load(d: Deps, code: string): Promise<GameRow> {
   const g = await d.store.getGameByCode(code)
@@ -92,6 +127,31 @@ export async function createGame(d: Deps, input: { quizId: string; teams: { name
   throw new Error('Impossible de générer un code de partie')
 }
 
+/**
+ * Enchaîner sur un autre quiz depuis une partie terminée : mêmes équipes (noms, couleurs, ordre) et mêmes joueurs,
+ * déjà placés (leur jeton reste valable). La partie terminée retient le code de la suivante : la télé et les
+ * téléphones y passent d'eux-mêmes. Un second appel renvoie la même partie.
+ */
+export async function startNextGame(d: Deps, code: string, quizId: string): Promise<{ code: string }> {
+  const g = await load(d, code)
+  if (g.state.phase !== 'ended') throw new ValidationError('La partie n’est pas terminée')
+  if (g.state.nextCode) return { code: g.state.nextCode }
+  const teams = await d.store.listTeams(g.id)
+  const created = await createGame(d, { quizId, teams: teams.map((t) => ({ name: t.name, color: t.color })) })
+  const ng = await load(d, created.code)
+  const fresh = await d.store.listTeams(ng.id)
+  const teamOf = new Map(teams.map((t, i) => [t.id, fresh[i]?.id ?? null]))
+  for (const p of await d.store.listPlayers(g.id)) {
+    await d.store.createPlayer({ gameId: ng.id, teamId: p.teamId ? (teamOf.get(p.teamId) ?? null) : null, nickname: p.nickname, tokenHash: p.tokenHash })
+  }
+  let next = created.code
+  await commitIfChanged(d, code, async (cur) => {
+    if (cur.state.nextCode) { next = cur.state.nextCode; return null }
+    return { ...cur.state, nextCode: created.code }
+  })
+  return { code: next }
+}
+
 export class GameStartedError extends Error {}
 
 /**
@@ -109,6 +169,79 @@ export async function joinGame(d: Deps, code: string, input: { nickname: string;
   const p = await d.store.createPlayer({ gameId: g.id, teamId: null, nickname, tokenHash: hashToken(token) })
   await touch(d, code)
   return { playerId: p.id, teamId: p.teamId, token }
+}
+
+/**
+ * Invité de test, pour le simulateur de l'animateur (route réservée à l'animateur) : peut entrer à tout moment
+ * sauf partie terminée. En jeu, il est placé tout de suite dans l'équipe la moins remplie ; au salon, il arrive
+ * sans équipe comme un vrai joueur.
+ */
+export async function addTestPlayer(d: Deps, code: string, nickname: string) {
+  const g = await load(d, code)
+  const name = nickname.trim()
+  if (name.length < 1 || name.length > 20) throw new ValidationError('Le pseudo doit faire de 1 à 20 caractères')
+  if (g.state.phase === 'ended') throw new GameStartedError('La partie est terminée')
+  const token = generatePlayerToken()
+  const p = await d.store.createPlayer({ gameId: g.id, teamId: null, nickname: name, tokenHash: hashToken(token) })
+  let teamId: string | null = null
+  if (g.state.phase === 'playing') {
+    const [teams, players] = await Promise.all([d.store.listTeams(g.id), d.store.listPlayers(g.id)])
+    const counts = teams.map((t) => ({ id: t.id, count: players.filter((x) => x.teamId === t.id).length }))
+    teamId = balanceTeams(counts, [p.id])[0]?.teamId ?? null
+    if (teamId) await d.store.updatePlayerTeam(p.id, teamId)
+  }
+  await touch(d, code)
+  return { playerId: p.id, teamId, token }
+}
+
+/**
+ * Simulateur : chaque équipe qui n'a pas encore voté répond au hasard (réponse plausible du format).
+ * Une équipe sans joueur reçoit un invité de test. Renvoie le nombre de réponses ajoutées.
+ */
+export async function simulateTeamAnswers(d: Deps, code: string, rand: () => number = Math.random): Promise<number> {
+  const g = await load(d, code)
+  const s = g.state
+  const team = s.phase === 'playing' && s.round?.status === 'open' ? s.round.team : undefined
+  if (!s.round || !team) throw new ValidationError('Aucun vote d’équipe en cours')
+  const rows = await quizRows(d, g.quizId)
+  const q = rows[s.index]?.question
+  const sample = q ? getFormat(q.format).team?.sample : undefined
+  if (!q || !sample) throw new ValidationError('Ce jeu ne sait pas simuler de réponse')
+  const [teams, players] = await Promise.all([d.store.listTeams(g.id), d.store.listPlayers(g.id)])
+  const done = await latestTeamAnswers(d.store, g.id, s.round.key, teams.map((t) => t.id))
+  let added = 0
+  for (const t of teams) {
+    if (done.has(t.id)) continue
+    const player = players.find((p) => p.teamId === t.id)
+      ?? await d.store.createPlayer({ gameId: g.id, teamId: t.id, nickname: `Robot ${t.name}`.slice(0, 20), tokenHash: hashToken(generatePlayerToken()) })
+    await d.store.insertAttempt({ gameId: g.id, roundKey: s.round.key, playerId: player.id, teamId: t.id, text: sample(q.content, team.index, rand), accepted: false })
+    added++
+  }
+  if (added) await touch(d, code)
+  return added
+}
+
+/**
+ * Test du Juste Prix : l'équipe qui a la main propose un prix plausible (par un de ses joueurs, ou un robot).
+ * Renvoie le résultat de la proposition, comme pour un vrai joueur.
+ */
+export async function simulateTurnGuess(d: Deps, code: string, rand: () => number = Math.random): Promise<AnswerResult> {
+  const g = await load(d, code)
+  const s = g.state
+  const turn = s.phase === 'playing' && s.round?.status === 'open' ? s.round.turn : undefined
+  if (!s.round || !turn) throw new ValidationError('Aucune manche tour par tour en cours')
+  const rows = await quizRows(d, g.quizId)
+  const q = rows[s.index]?.question
+  const tc = q ? getFormat(q.format).turns : undefined
+  if (!q || !tc?.sample) throw new ValidationError('Ce jeu ne sait pas simuler de proposition')
+  const [teams, players] = await Promise.all([d.store.listTeams(g.id), d.store.listPlayers(g.id)])
+  if (teams.length === 0) throw new ValidationError('Aucune équipe')
+  const teamId = turnTeamId(teams.map((t) => t.id), s.index, turn.n)
+  const team = teams.find((t) => t.id === teamId)!
+  const player = players.find((p) => p.teamId === teamId)
+    ?? await d.store.createPlayer({ gameId: g.id, teamId, nickname: `Robot ${team.name}`.slice(0, 20), tokenHash: hashToken(generatePlayerToken()) })
+  const history = (s.guesses?.[s.round.key] ?? []).map((x) => ({ value: x.value, verdict: tc.judge(q.content, x.value) }))
+  return submitTurnGuess(d, code, g, { ...player, teamId }, rows, tc.sample(q.content, history, rand))
 }
 
 /** Place au hasard (en équilibrant) les joueurs sans équipe ; true si au moins un a été placé. */
@@ -134,14 +267,14 @@ async function assignPlayer(d: Deps, code: string, g: GameRow, cmd: Extract<Host
 
 export async function getPublicSnapshot(d: Deps, code: string): Promise<PublicSnapshot> {
   const g = await load(d, code)
-  return buildPublic(d.store, g, await d.store.getQuizItems(g.quizId))
+  return buildPublic(d.store, g, await quizRows(d, g.quizId))
 }
 
 export async function getPlayerSnapshot(d: Deps, code: string, token: string): Promise<PlayerSnapshot> {
   const g = await load(d, code)
   const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
   if (!p) throw new NotFoundError('Joueur introuvable')
-  const snap = await buildPublic(d.store, g, await d.store.getQuizItems(g.quizId))
+  const snap = await buildPublic(d.store, g, await quizRows(d, g.quizId))
   const key = g.state.round?.team ? g.state.round.key : null
   const myTeamAnswer = key && p.teamId ? ((await latestTeamAnswers(d.store, g.id, key, [p.teamId])).get(p.teamId) ?? null) : null
   return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer }
@@ -149,7 +282,7 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
 
 export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapshot> {
   const g = await load(d, code)
-  const rows = await d.store.getQuizItems(g.quizId)
+  const rows = await quizRows(d, g.quizId)
   const snap = await buildPublic(d.store, g, rows)
   const row = g.state.phase === 'playing' ? rows[g.state.index] : undefined
   const host = row?.question ? getFormat(row.question.format).hostView(row.question.content, g.state.step) : null
@@ -168,14 +301,31 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
     const { cfg, content, history, status } = dc
     const faces = cfg.kind(content) === 'faces'
     duel = {
+      kind: cfg.kind(content),
       prompt: !faces && !status.winnerTeamId && status.nextItem !== null ? cfg.prompt(content, status.nextItem) : null,
       expected: history.length,
       ...(faces
-        ? { faces: Array.from({ length: cfg.itemCount(content) }, (_, index) => ({ index, name: cfg.reveal(content, index).text, cited: status.cited.includes(index) })) }
+        ? {
+            faces: Array.from({ length: cfg.itemCount(content) }, (_, index) => ({ index, name: cfg.reveal(content, index).text, cited: status.cited.includes(index) })),
+            lastFace: history.length > 0 && history[history.length - 1].ok ? (history[history.length - 1].face ?? null) : null,
+          }
+        : {}),
+      ...(cfg.kind(content) === 'list'
+        ? {
+            words: cfg.itemCount(content),
+            played: turnLog(snap.teams.map((t) => t.id), g.state.index, cfg.lives(content), 'list', cfg.itemCount(content), history)
+              .map((e, i) => ({ text: cfg.reveal(content, i).text, ...e })),
+            hint: status.nextItem === null ? null : (cfg.hint?.(content, status.nextItem) ?? null),
+            upcoming: status.nextItem === null ? []
+              : Array.from({ length: Math.max(0, Math.min(3, cfg.itemCount(content) - status.nextItem - 1)) }, (_, k) => cfg.reveal(content, status.nextItem! + 1 + k).text),
+          }
         : {}),
     }
   }
-  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), duel,
+  const wins = await d.store.listWins(g.id)
+  const nextTimer = nextTimerOf(g.state, buildMetas(rows), new Set([...wins.map((w) => w.roundKey), ...(g.state.scored ?? [])]), Date.now())
+  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
+    outline: buildOutline(rows), furthest: Math.max(g.state.furthest ?? -1, g.state.index),
     players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId })) }
 }
 
@@ -233,7 +383,7 @@ async function submitTurnGuess(
       return null
     }
     outcome = verdict === 'exact' ? 'won' : 'recorded'
-    return applyGuess(st, key, p.teamId, value, verdict, now, seconds)
+    return applyGuess(st, key, p.teamId, value, verdict, now, seconds, tc.revealStep)
   })
   if (outcome !== 'won' && outcome !== 'recorded') return outcome
   // Victoire : points d'abord (la manche est déjà fermée par le commit), tentative ensuite.
@@ -256,7 +406,7 @@ export async function tickGame(d: Deps, code: string): Promise<boolean> {
   const r = g.state.round
   // Appel bon marché : rien à faire sans tour ouvert à l'échéance dépassée.
   if (g.state.phase !== 'playing' || r?.status !== 'open' || !r.turn || r.turn.deadline === null || Date.now() <= r.turn.deadline) return false
-  const metas = buildMetas(await d.store.getQuizItems(g.quizId))
+  const metas = buildMetas(await quizRows(d, g.quizId))
   return commitIfChanged(d, code, async (cur) => {
     const seconds = metas[cur.state.index]?.turns?.seconds
     if (seconds === undefined) return null
@@ -273,7 +423,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   const p = { ...found, teamId: found.teamId }
   const s = g.state
   if (s.phase !== 'playing' || s.round?.status !== 'open') return 'closed'
-  const rows = await d.store.getQuizItems(g.quizId)
+  const rows = await quizRows(d, g.quizId)
   const q = rows[s.index]?.question
   if (s.round.turn) return submitTurnGuess(d, code, g, p, rows, text)
   if (s.round.team) {
@@ -287,7 +437,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   }
   const speed = q ? getFormat(q.format).speed : undefined
   if (!q || !speed || rows[s.index].id !== s.round.key) return 'closed'
-  const accepted = !speed.rejects?.(q.content, text) && matchesAnswer(text, speed.acceptedAnswers(q.content))
+  const accepted = matchesAnswer(text, speed.acceptedAnswers(q.content), { anyOrder: speed.anyOrder })
   const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: s.round.key, playerId: p.id, teamId: p.teamId, text, accepted })
   if (!accepted) {
     await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
@@ -302,8 +452,8 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
 }
 
 /** Jugement ou annulation d'un duel : atomique (dans `commit`), ignoré si `expected` est périmé. */
-async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'duelJudge' | 'duelUndo' }>): Promise<void> {
-  const rows = await d.store.getQuizItems(g.quizId)
+async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'duelJudge' | 'duelUndo' | 'duelTimer' }>): Promise<void> {
+  const rows = await quizRows(d, g.quizId)
   const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
   const idx = g.state.index
   const row = rows[idx]
@@ -315,17 +465,23 @@ async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostC
     if (!dc || st.phase !== 'playing' || st.index !== idx || st.round?.key !== dc.key || st.round.status !== 'open') return null
     const { cfg, content, key, history, status } = dc
     if (cmd.expected !== history.length) return null
+    if (cmd.type === 'duelTimer') {
+      if (status.winnerTeamId) return null
+      if (!cmd.on) return st.duelTimer ? { ...st, duelTimer: undefined } : null
+      return { ...st, duelTimer: { key, expected: history.length, deadline: Date.now() + DUEL_TIMER_SECONDS * 1000 } }
+    }
     let next: typeof history
     if (cmd.type === 'duelUndo') {
       if (history.length === 0 || status.winnerTeamId) return null
       next = history.slice(0, -1)
     } else {
-      const j = { ok: cmd.ok, ...(cmd.face !== undefined ? { face: cmd.face } : {}) }
+      const j = { ok: cmd.ok, ...(cmd.face !== undefined ? { face: cmd.face } : {}), ...(cmd.teamId !== undefined ? { teamId: cmd.teamId } : {}) }
       if (!canJudge(status, cfg.kind(content), j, cfg.itemCount(content))) return null
       next = [...history, j]
     }
     const after = duelContext(row, st, teamIds, next)!.status
-    const state: GameState = { ...st, duels: { ...(st.duels ?? {}), [key]: next } }
+    // Tout jugement (ou annulation) arrête le chrono en cours.
+    const state: GameState = { ...st, duels: { ...(st.duels ?? {}), [key]: next }, duelTimer: undefined }
     if (!after.winnerTeamId) return state
     winner = after.winnerTeamId
     return {
@@ -342,16 +498,119 @@ async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostC
   await touch(d, code)
 }
 
+/** Mots d'un duel orthographe : 60 au plus (limite du format). */
+const MAX_DUEL_WORDS = 60
+const ADD_WORDS = 5
+
+/**
+ * Égalité au duel orthographe : ajoute jusqu'à 5 mots plus difficiles que le dernier, à la fin de la liste
+ * (l'historique des jugements reste valide). Les mots restent ensuite dans la question.
+ */
+async function addDuelWords(d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'duelAddWords' }>): Promise<void> {
+  const rows = await quizRows(d, g.quizId)
+  const st = g.state
+  const row = rows[st.index]
+  const q = row?.question
+  const c = q?.content as DuelContent | undefined
+  if (!q || q.format !== 'duel' || c?.variant !== 'orthographe') return
+  const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
+  const dc = duelContext(row, st, teamIds)
+  if (!dc || st.phase !== 'playing' || st.round?.key !== dc.key || st.round.status !== 'open' || dc.status.winnerTeamId) return
+  if (cmd.expected !== dc.history.length || cmd.words !== c.words.length) return
+  const room = MAX_DUEL_WORDS - c.words.length
+  if (room <= 0) throw new ValidationError('Plus de mots disponibles (60 au plus).')
+  const ref = (d.reference ?? loadReference()).words
+  const last = normalizeAnswer(c.words[c.words.length - 1] ?? '')
+  const fromLevel = ref.find((w) => normalizeAnswer(w.word) === last)?.level ?? 5
+  let added
+  try {
+    added = pickHarderWords(ref, { fromLevel, count: Math.min(ADD_WORDS, room), exclude: new Set(c.words.map(normalizeAnswer)) }, Math.random)
+  } catch (e) {
+    if (e instanceof NotEnoughError) throw new ValidationError('Plus de mots disponibles.')
+    throw e
+  }
+  const defs = c.words.map((_, i) => c.defs?.[i] ?? '')
+  const next: DuelContent = { ...c, words: [...c.words, ...added.map((w) => w.word)], defs: [...defs, ...added.map((w) => w.def)] }
+  if (!validateQuestionContent('duel', next).ok) throw new ValidationError('Mots invalides.')
+  await d.store.updateQuestionContent(q.id, next)
+  await touch(d, code)
+}
+
+type WheelCmd = Extract<HostCommand, { type: 'wheelOpen' | 'wheelSpin' | 'wheelRespin' | 'wheelApply' | 'wheelClose' }>
+
+/** Nouvel état après une commande de roue (null : rien à faire). Le tirage se fait ici, au serveur : tous les écrans voient la même case. */
+export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheelApply' }>, now: number, rand: () => number = Math.random): GameState | null {
+  const w = st.wheel
+  if (cmd.type === 'wheelClose') return w ? { ...st, wheel: undefined } : null
+  if (cmd.type === 'wheelOpen') {
+    if (st.phase !== 'playing') throw new ValidationError('La roue tourne pendant la partie')
+    // Toujours toutes les cases, dans le même ordre : la roue est la même d'un tirage à l'autre.
+    const pool = WHEEL_SEGMENTS.map((_, i) => i)
+    return { ...st, wheel: { spin: (w?.spin ?? 0) + 1, teamId: cmd.teamId, pool, segment: null, startedAt: null } }
+  }
+  if (!w || w.spin !== cmd.spin) return null
+  if (cmd.type === 'wheelSpin') {
+    if (w.segment !== null || w.pool.length === 0) return null
+    const segment = w.pool[pickSegment(rand, w.pool.length)]
+    const spins = st.wheelSpins ?? {}
+    return {
+      ...st,
+      wheel: { ...w, segment, startedAt: now },
+      wheelSpins: w.respin ? spins : { ...spins, [w.teamId]: (spins[w.teamId] ?? 0) + 1 },
+    }
+  }
+  // Relance : seulement sur une case Relance tirée ; la même roue revient, prête à tourner.
+  if (w.segment === null || WHEEL_SEGMENTS[w.segment]?.effect.kind !== 'respin') return null
+  return { ...st, wheel: { spin: w.spin + 1, teamId: w.teamId, pool: w.pool, segment: null, startedAt: null, respin: true } }
+}
+
+async function wheelCommand(d: Deps, code: string, g: GameRow, cmd: WheelCmd): Promise<void> {
+  if (cmd.type === 'wheelOpen' && !(await d.store.listTeams(g.id)).some((t) => t.id === cmd.teamId)) throw new ValidationError('Équipe inconnue')
+  if (cmd.type === 'wheelApply') {
+    await applyWheel(d, code, g, cmd.spin)
+    return
+  }
+  // Une case tirée mais pas encore comptée (télécommande fermée pendant la rotation) l'est avant de ranger la roue.
+  if ((cmd.type === 'wheelClose' || cmd.type === 'wheelOpen') && g.state.wheel) await applyWheel(d, code, g, g.state.wheel.spin)
+  await commitIfChanged(d, code, async (cur) => wheelReduce(cur.state, cmd, Date.now()))
+}
+
+/**
+ * Compte les points de la case tirée par la roue `spin` : l'appli compte, l'animateur corrige à la main au besoin.
+ * Marquée dans l'état d'abord (une seule fois, même en double envoi), points ensuite.
+ */
+async function applyWheel(d: Deps, code: string, g: GameRow, spin: number): Promise<void> {
+  let applied: NonNullable<GameState['wheel']> | null = null
+  await commitIfChanged(d, code, async (cur) => {
+    const w = cur.state.wheel
+    if (!w || w.spin !== spin || w.segment === null || w.applied) return null
+    applied = w
+    return { ...cur.state, wheel: { ...w, applied: true } }
+  })
+  const w = applied as NonNullable<GameState['wheel']> | null
+  const segment = w && w.segment !== null ? WHEEL_SEGMENTS[w.segment] : undefined
+  if (!w || !segment) return
+  const scores = (await buildPublic(d.store, g, [])).teams.map((t) => ({ id: t.id, score: t.score }))
+  for (const c of wheelScoreChanges(segment, w.teamId, scores)) {
+    await d.store.addScoreEvent({ gameId: g.id, teamId: c.teamId, points: c.points, reason: c.points >= 0 ? 'bonus' : 'correction', roundKey: null })
+  }
+  await touch(d, code)
+}
+
 export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promise<void> {
   const g = await load(d, code)
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
     if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.turn || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
-    await winRound(d, code, g, await d.store.getQuizItems(g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
+    await winRound(d, code, g, await quizRows(d, g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
     return
   }
-  if (cmd.type === 'duelJudge' || cmd.type === 'duelUndo') {
+  if (cmd.type === 'duelJudge' || cmd.type === 'duelUndo' || cmd.type === 'duelTimer') {
     await duelCommand(d, code, g, cmd)
+    return
+  }
+  if (cmd.type === 'duelAddWords') {
+    await addDuelWords(d, code, g, cmd)
     return
   }
   if (cmd.type === 'assignPlayer') {
@@ -384,12 +643,20 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     // Personne ne joue sans équipe : les joueurs restants sont répartis au lancement.
     await placeUnassigned(d, g.id)
   }
+  if (cmd.type === 'wheelOpen' || cmd.type === 'wheelSpin' || cmd.type === 'wheelRespin' || cmd.type === 'wheelApply' || cmd.type === 'wheelClose') {
+    await wheelCommand(d, code, g, cmd)
+    return
+  }
   if (cmd.type === 'adjustScore') {
     await d.store.addScoreEvent({ gameId: g.id, teamId: cmd.teamId, points: cmd.points, reason: cmd.reason, roundKey: null })
     await touch(d, code)
     return
   }
-  const rows = await d.store.getQuizItems(g.quizId)
+  // Passage automatique déjà fait (ou l'animateur a bougé entre-temps) : rien à faire.
+  if (cmd.type === 'nextFrom' && (g.state.phase !== 'playing' || g.state.index !== cmd.index || g.state.step !== cmd.step)) return
+  // Changer d'écran range la roue : sa case est comptée avant.
+  if (g.state.wheel) await applyWheel(d, code, g, g.state.wheel.spin)
+  const rows = await quizRows(d, g.quizId)
   const metas = buildMetas(rows)
   if (cmd.type === 'end') {
     const ids = rows.slice(0, g.state.index + 1).flatMap((r) => (r.question ? [r.question.id] : []))
@@ -397,13 +664,16 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   }
   const { before, after } = await commit(d, code, async (cur) => {
     const wins = await d.store.listWins(cur.id)
-    return reduceHost(
+    const next = reduceHost(
       cur.state,
       cmd,
       metas,
       new Set([...wins.map((w) => w.roundKey), ...(cur.state.scored ?? [])]),
       Date.now(),
     )
+    // Changer d'écran range la roue.
+    const moved = next.index !== cur.state.index || next.step !== cur.state.step || next.phase !== cur.state.phase
+    return moved && next.wheel ? { ...next, wheel: undefined } : next
   })
   const done = new Set(before.scored ?? [])
   const fresh = (after.scored ?? []).filter((k) => !done.has(k))

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryGameStore } from '@/server/memory-store'
 import { RecordingBroadcaster } from '@/server/broadcaster'
 import {
-  createGame, getPublicSnapshot, hostAction, joinGame, submitAnswer, tickGame, type Deps,
+  createGame, getPublicSnapshot, hostAction, joinGame, simulateTurnGuess, submitAnswer, tickGame, type Deps,
 } from '@/server/game-service'
 import type { QuizItemRow } from '@/server/store'
 
@@ -53,6 +53,16 @@ afterEach(() => vi.useRealTimers())
 const turn = async () => (await getPublicSnapshot(c.d, c.code)).current!.round!.turn!
 
 describe('service tour par tour', () => {
+  it('test : l’équipe qui a la main propose un prix, en resserrant après chaque verdict', async () => {
+    expect(await simulateTurnGuess(c.d, c.code, () => 0)).toBe('recorded') // 300 (moitié du total) : c'est plus
+    let t = await turn()
+    expect(t.history).toEqual([{ teamId: c.teamA, value: 300, verdict: 'plus' }])
+    expect(t.teamId).toBe(c.teamB)
+    expect(await simulateTurnGuess(c.d, c.code, () => 1)).toBe('recorded') // 900 : c'est moins
+    expect(await simulateTurnGuess(c.d, c.code, () => 0.5)).toBe('won') // entre 301 et 899 : 600
+    t = await turn()
+    expect(t.history.map((h) => h.value)).toEqual([300, 900, 600])
+  })
   it('deux propositions concurrentes de la même équipe : une seule comptée', async () => {
     const r = await Promise.all([submitAnswer(c.d, c.code, c.a1, '100'), submitAnswer(c.d, c.code, c.a2, '200')])
     expect(r.filter((x) => x === 'recorded')).toHaveLength(1)

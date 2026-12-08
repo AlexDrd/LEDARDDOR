@@ -55,6 +55,7 @@ export const comparaison: FormatDef<ComparaisonContent> = {
       const w = pairWinner(c, i)
       return w === 'both' || text === w ? 1 : 0
     },
+    sample: (_c, _i, rand) => (rand() < 0.5 ? 'A' : 'B'),
   },
   // Allow-list explicite par étape : ne jamais étaler `content` (ni source, ni note, ni valeurs avant la révélation).
   publicView(c, step) {
@@ -80,10 +81,8 @@ export const comparaison: FormatDef<ComparaisonContent> = {
     const w = pairWinner(c, i)
     return {
       answer: `Paire ${i + 1}/${c.pairs.length} : ${w === 'both' ? 'Égalité' : w} — ${fmt(p.a, c.unit)} / ${fmt(p.b, c.unit)}`,
-      notes: [c.note, p.a.source, p.b.source]
-        .filter((x): x is string => !!x && x.trim() !== '')
-        .map((x) => x.trim())
-        .join('\n'),
+      // Les sources restent dans l'atelier : à l'animateur, seulement la note.
+      notes: c.note?.trim() ?? '',
     }
   },
   summary: (c) => `${c.prompt} (${c.pairs.length} paire${c.pairs.length > 1 ? 's' : ''})`,

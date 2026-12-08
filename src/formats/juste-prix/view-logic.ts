@@ -47,6 +47,16 @@ export function effectiveWinnerId(round: { winner: { teamId: string } | null; tu
   return last?.verdict === 'exact' ? last.teamId : undefined
 }
 
+/** Proposition la plus proche du total (la première en cas d'égalité) et son écart ; null sans proposition. */
+export function closestGuess(history: Guess[], total: number): { guess: Guess; gap: number } | null {
+  let best: { guess: Guess; gap: number } | null = null
+  for (const guess of history) {
+    const gap = Math.abs(guess.value - total)
+    if (!best || gap < best.gap) best = { guess, gap }
+  }
+  return best
+}
+
 /** Saisie : retire « € » et les espaces (y compris insécables) pour accepter « 1 234 € » collé. */
 export function cleanGuessInput(text: string): string {
   return text.replace(/[€\s]/g, '')

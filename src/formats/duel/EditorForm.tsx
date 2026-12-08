@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { requestReplace } from '@/client/generate'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
@@ -35,12 +36,15 @@ const times = <T,>(n: number, make: () => T): T[] => Array.from({ length: n }, m
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<DuelContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<DuelContent>) {
   const router = useRouter()
   const [variant, setVariant] = useState<Variant>(initial?.variant ?? 'orthographe')
   const [livesText, setLivesText] = useState(String(initial?.lives ?? 3))
   // Un brouillon par variante : changer de variante ne perd rien, seule la variante active est enregistrée.
-  const [wordsText, setWordsText] = useState(initial?.variant === 'orthographe' ? initial.words.join('\n') : '')
+  // Une ligne par mot, « mot | définition » (la définition est facultative).
+  const [wordsText, setWordsText] = useState(initial?.variant === 'orthographe'
+    ? initial.words.map((w, i) => (initial.defs?.[i]?.trim() ? `${w} | ${initial.defs[i].trim()}` : w)).join('\n')
+    : '')
   const [calcs, setCalcs] = useState<CalcState[]>(() =>
     initial?.variant === 'calcul' && initial.calcs.length
       ? initial.calcs.map((c) => ({ rowId: rowId(), q: c.q, a: c.a }))
@@ -55,8 +59,14 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
+  // Aussi verrou des « ↻ Changer » : un seul remplacement à la fois (deux tirages simultanés s'ignoreraient).
   const anyBusy = faces.some((f) => f.busy || f.fetching)
-  const words = wordsText.split('\n').map((w) => w.trim()).filter(Boolean)
+  const lines = wordsText.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const bar = l.indexOf('|')
+    return bar < 0 ? { word: l, def: '' } : { word: l.slice(0, bar).trim(), def: l.slice(bar + 1).trim() }
+  })
+  const words = lines.map((l) => l.word)
+  const defs = lines.map((l) => l.def)
   const filledCalcs = calcs
     .map((c) => ({ q: c.q.trim(), a: c.a.trim() }))
     .filter((c) => c.q !== '' || c.a !== '')
@@ -64,7 +74,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
 
   const common = { lives: Number(livesText.trim()), ...(note.trim() ? { note: note.trim() } : {}) }
   const content: DuelContent =
-    variant === 'orthographe' ? { variant, ...common, words }
+    variant === 'orthographe' ? { variant, ...common, words, ...(defs.some(Boolean) ? { defs } : {}) }
     : variant === 'calcul' ? { variant, ...common, calcs: filledCalcs }
     : { variant, ...common, seconds: Number(secondsText.trim()), faces: filledFaces.map((f) => ({ name: f.name.trim(), image: f.image })) }
 
@@ -85,6 +95,22 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     }
   }
 
+  /** « Changer » (contenu généré) : un autre visage connu, jamais déjà présent dans la grille. */
+  async function replaceFace(id: string) {
+    if (origin?.kind !== 'visages') return
+    const replaced = faces.find((f) => f.rowId === id)?.name.trim() ?? ''
+    patchFace(id, { fetching: true, error: null })
+    try {
+      const item = await requestReplace({
+        kind: 'visages', categories: origin.categories, current: faces.map((f) => f.name.trim()).filter(Boolean), ...(replaced ? { replace: replaced } : {}),
+      })
+      if ('image' in item && 'name' in item) patchFace(id, { name: item.name, image: item.image, fetching: false })
+      else patchFace(id, { fetching: false, error: 'Aucun autre visage disponible.' })
+    } catch (e) {
+      patchFace(id, { fetching: false, error: userMessage(e, 'Aucun autre visage disponible.') })
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     const points = Number(pointsText.trim())
@@ -92,7 +118,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     if (livesText.trim() === '' || !Number.isInteger(content.lives) || content.lives < 1 || content.lives > 5) errs.push('Vies : entier entre 1 et 5.')
     if (variant === 'orthographe') {
       if (words.length < 1 || words.length > 60) errs.push('Mots : de 1 à 60 attendus.')
-      words.forEach((w, i) => { if (w.length > 60) errs.push(`Mot ${i + 1} : 60 caractères au plus.`) })
+      words.forEach((w, i) => { if (w.length < 1 || w.length > 60) errs.push(`Mot ${i + 1} : de 1 à 60 caractères.`) })
+      defs.forEach((d, i) => { if (d.length > 200) errs.push(`Définition ${i + 1} : 200 caractères au plus.`) })
     } else if (variant === 'calcul') {
       calcs.forEach((c, i) => {
         const q = c.q.trim(), a = c.a.trim()
@@ -136,19 +163,23 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
           </select>
         </label>
         <p className="text-sm text-cream/70">Changer de variante garde vos saisies en mémoire, mais seule la variante choisie est enregistrée.</p>
-        <label className="flex flex-col gap-1">Vies par équipe
-          <input type="number" min={1} max={5} value={livesText} onChange={(e) => setLivesText(e.target.value)} className={`${field} w-28`} />
-        </label>
+        {variant === 'visages' ? (
+          <p className="text-sm text-cream/70">Une seule vie : la première équipe qui se trompe (ou ne répond pas dans le temps) a perdu.</p>
+        ) : (
+          <label className="flex flex-col gap-1">Vies par équipe
+            <input type="number" min={1} max={5} value={livesText} onChange={(e) => setLivesText(e.target.value)} className={`${field} w-28`} />
+          </label>
+        )}
       </section>
 
       <section className="flex flex-col gap-4">
         <h2 className={h2}>2. Le contenu</h2>
         {variant === 'orthographe' ? (
           <>
-            <label className="flex flex-col gap-1">Mots (un par ligne)
+            <label className="flex flex-col gap-1">Mots (un par ligne ; définition facultative après une barre : « cirrhose | maladie du foie »)
               <textarea value={wordsText} onChange={(e) => setWordsText(e.target.value)} className={field} rows={10} />
             </label>
-            <p className="text-sm text-cream/70" aria-live="polite">{words.length} {words.length > 1 ? 'mots' : 'mot'}</p>
+            <p className="text-sm text-cream/70" aria-live="polite">{words.length} {words.length > 1 ? 'mots' : 'mot'} · {defs.filter(Boolean).length} définition{defs.filter(Boolean).length > 1 ? 's' : ''}</p>
           </>
         ) : null}
 
@@ -185,7 +216,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
                 </label>
                 {f.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={mediaUrl(f.image)} alt={f.name || `Visage ${i + 1}`} className="h-32 w-32 rounded-2xl object-cover" />
+                  <img src={mediaUrl(f.image)} alt={f.name || `Visage ${i + 1}`} className="h-32 w-32 rounded-2xl object-cover object-[50%_15%]" />
                 ) : null}
                 <ItemPhoto
                   name={f.name.trim()}
@@ -196,8 +227,15 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
                 />
                 {f.busy ? <p role="status" className="text-sm">Envoi de l&apos;image…</p> : null}
                 {f.error ? <p role="alert" className="text-sm text-red-300">{f.error}</p> : null}
-                <button type="button" className={`${small} w-fit`} disabled={faces.length <= MIN_FACES}
-                  onClick={() => setFaces((xs) => xs.filter((x) => x.rowId !== f.rowId))}>Retirer</button>
+                <div className="flex flex-wrap gap-2">
+                  {origin?.kind === 'visages' ? (
+                    <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceFace(f.rowId)}>
+                      {f.fetching ? 'Recherche…' : '↻ Changer'}
+                    </button>
+                  ) : null}
+                  <button type="button" className={small} disabled={faces.length <= MIN_FACES}
+                    onClick={() => setFaces((xs) => xs.filter((x) => x.rowId !== f.rowId))}>Retirer</button>
+                </div>
               </fieldset>
             ))}
             <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={faces.length >= MAX_FACES}

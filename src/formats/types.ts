@@ -1,3 +1,4 @@
+import type { GenerateRequest } from '@/server/generate'
 import type { z } from 'zod'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 
@@ -8,14 +9,16 @@ export interface SpeedConfig<C> {
   openStep: number
   revealStep: number
   acceptedAnswers(content: C): string[]
-  /** Vrai si la saisie doit être refusée même si la tolérance aux fautes l'accepterait (ex. un pays voisin). */
-  rejects?(content: C, input: string): boolean
+  /** Ordre des mots libre (prénom et nom inversés). Aucune faute de frappe n'est jamais tolérée. */
+  anyOrder?: boolean
 }
 export interface TeamConfig<C> {
   rounds(c: C): { openStep: number; revealStep: number }[]
   seconds(c: C): number
   isValid(c: C, index: number, text: string): boolean
   score(c: C, index: number, text: string): number
+  /** Réponse plausible (valide) pour le simulateur de l'animateur. `rand` : aléatoire dans [0, 1[. */
+  sample?(c: C, index: number, rand: () => number): string
 }
 export type TurnVerdict = 'plus' | 'moins' | 'exact'
 export interface TurnConfig<C> {
@@ -25,17 +28,23 @@ export interface TurnConfig<C> {
   /** Proposition saisie ; `null` si illisible. */
   parse(text: string): number | null
   judge(c: C, value: number): TurnVerdict
+  /** Test : une proposition plausible, qui tient compte des « plus » / « moins » déjà donnés. */
+  sample?(c: C, history: { value: number; verdict: TurnVerdict }[], rand: () => number): string
 }
 export interface DuelConfig<C> {
   playStep(c: C): number
   resultStep(c: C): number
   lives(c: C): number
-  kind(c: C): 'list' | 'faces'
+  kind(c: C): 'list' | 'faces' | 'race'
   itemCount(c: C): number
   /** Public, après jugement. */
   reveal(c: C, index: number): { text: string; image?: string }
   /** Animateur seulement. */
   prompt(c: C, index: number): string
+  /** Course : l'énoncé public de l'item en jeu, sans la réponse. */
+  ask?(c: C, index: number): string
+  /** Aide pour l'animateur seul (ex. définition du mot), si elle existe. */
+  hint?(c: C, index: number): string | undefined
 }
 export interface FormatDef<C> {
   id: FormatId
@@ -77,4 +86,6 @@ export interface EditorProps<C = unknown> {
   questionId?: string
   initial?: C
   initialPoints?: number
+  /** Contenu issu de « Générer » : la demande d'origine (affiche les boutons « Changer » de chaque élément). */
+  origin?: GenerateRequest
 }

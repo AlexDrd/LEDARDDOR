@@ -110,12 +110,21 @@ describe('service duel', () => {
     const pub = JSON.stringify(await getPublicSnapshot(d, code))
     expect(pub).not.toContain('SECRET')
     const host = await getHostSnapshot(d, code)
-    expect(host.duel).toEqual({ prompt: 'SECRETUN', expected: 0 })
+    expect(host.duel).toEqual({ kind: 'list', prompt: 'SECRETUN', expected: 0, played: [], hint: null, upcoming: ['SECRETDEUX', 'SECRETTROIS', 'SECRETQUATRE'], words: 5 })
     await judge(true, 0)
     const pub2 = await getPublicSnapshot(d, code)
     expect(pub2.current?.round?.duel?.last).toEqual({ teamId: teamA, ok: true, text: 'SECRETUN' })
     expect(JSON.stringify(pub2)).not.toContain('SECRETDEUX')
-    expect((await getHostSnapshot(d, code)).duel).toEqual({ prompt: 'SECRETDEUX', expected: 1 })
+    expect((await getHostSnapshot(d, code)).duel).toMatchObject({ kind: 'list', prompt: 'SECRETDEUX', expected: 1, played: [{ text: 'SECRETUN', teamId: teamA, ok: true }] })
+    await judge(false, 1) // B se trompe
+    expect((await getPublicSnapshot(d, code)).current?.round?.duel?.log).toEqual([
+      { text: 'SECRETUN', teamId: teamA, ok: true },
+      { text: 'SECRETDEUX', teamId: teamB, ok: false },
+    ])
+    expect((await getHostSnapshot(d, code)).duel?.played).toEqual([
+      { text: 'SECRETUN', teamId: teamA, ok: true },
+      { text: 'SECRETDEUX', teamId: teamB, ok: false },
+    ])
   })
   it('hors duel : host.duel est null', async () => {
     await hostAction(d, code, { type: 'prev' })
@@ -138,11 +147,128 @@ describe('service duel', () => {
     await hostAction(d, code, { type: 'duelJudge', ok: true, expected: 1, face: 2 }) // déjà cité
     expect((await state()).duels?.[key]).toHaveLength(1)
     const pub = (await getPublicSnapshot(d, code)).current!.round!.duel!
-    expect(pub.cited).toEqual([{ index: 2, name: 'VISAGE2', image: 'i2.jpg' }])
+    expect(pub.cited).toEqual([{ index: 2, name: 'VISAGE2', image: 'i2.jpg', teamId: teamB }])
+    expect(pub.missed).toBeUndefined()
     expect(JSON.stringify(pub)).not.toContain('VISAGE3')
     await hostAction(d, code, { type: 'duelJudge', ok: false, expected: 1 })
     expect((await getPublicSnapshot(d, code)).current!.round!.duel!.last).toEqual({ teamId: teamA, ok: false, text: 'Raté' })
     expect((await getPublicSnapshot(d, code)).current!.round!.duel!.winnerTeamId).toBe(teamB) // départ décalé : B joue le 2e élément
+    // Duel fini : les visages manqués sont révélés (toute la grille sur la télé).
+    expect((await getPublicSnapshot(d, code)).current!.round!.duel!.missed?.map((m) => m.name)).toEqual(['VISAGE0', 'VISAGE1', 'VISAGE3'])
     expect((await roundEvents())).toHaveLength(1)
+  })
+  it('visages : nextFrom passe la mémorisation une seule fois', async () => {
+    for (let i = 0; i < 3; i++) await hostAction(d, code, { type: 'next' }) // visages, mémorisation (étape 1)
+    const at = await state()
+    expect(at.step).toBe(1)
+    await hostAction(d, code, { type: 'nextFrom', index: at.index, step: 1 })
+    expect(await state()).toMatchObject({ index: at.index, step: 2 })
+    const v = (await store.getGameByCode(code))!.version
+    await hostAction(d, code, { type: 'nextFrom', index: at.index, step: 1 }) // deuxième envoi : ignoré
+    expect(await state()).toMatchObject({ index: at.index, step: 2 })
+    expect((await store.getGameByCode(code))!.version).toBe(v)
+  })
+  it('goTo fresh : le duel repart de zéro', async () => {
+    await judge(false, 0)
+    await judge(false, 1) // A puis B perdent une vie
+    await hostAction(d, code, { type: 'next' }) // résultat : points comptés
+    await hostAction(d, code, { type: 'goTo', index: 0, end: 0, fresh: true })
+    expect(await hist()).toEqual([])
+    expect((await state()).scored ?? []).not.toContain(itemId)
+    await hostAction(d, code, { type: 'next' })
+    expect((await getPublicSnapshot(d, code)).current!.round!.status).toBe('open')
+    expect((await getHostSnapshot(d, code)).furthest).toBe(0)
+  })
+  it('visages : « Annuler » sur la ligne du dernier visage validé le dé-grise', async () => {
+    for (let i = 0; i < 4; i++) await hostAction(d, code, { type: 'next' }) // jeu des visages
+    expect((await getHostSnapshot(d, code)).duel?.lastFace).toBeNull()
+    await hostAction(d, code, { type: 'duelJudge', ok: true, expected: 0, face: 1 })
+    await hostAction(d, code, { type: 'duelJudge', ok: true, expected: 1, face: 3 })
+    expect((await getHostSnapshot(d, code)).duel?.lastFace).toBe(3)
+    await hostAction(d, code, { type: 'duelUndo', expected: 2 })
+    const host = (await getHostSnapshot(d, code)).duel!
+    expect(host.lastFace).toBe(1)
+    expect(host.faces?.find((f) => f.index === 3)?.cited).toBe(false)
+    expect((await getPublicSnapshot(d, code)).current!.round!.duel!.cited.map((c) => c.index)).toEqual([1])
+  })
+})
+
+describe('service duel — calcul mental (course)', () => {
+  const calcId = crypto.randomUUID()
+  let rd: Deps
+  let rcode: string
+  let ta: string
+  let tb: string
+  beforeEach(async () => {
+    const s = new MemoryGameStore()
+    const qid = crypto.randomUUID()
+    s.seedQuiz(qid, [{
+      id: calcId, position: 0, kind: 'question', label: null,
+      question: { id: crypto.randomUUID(), format: 'duel', points: 3, content: { variant: 'calcul', lives: 2, calcs: [{ q: '12 × 7 + 5', a: '89' }, { q: '9 × 9', a: '81' }, { q: '6 × 7', a: '42' }] } },
+    }])
+    rd = { store: s, broadcaster: new RecordingBroadcaster() }
+    ;({ code: rcode } = await createGame(rd, { quizId: qid, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] }))
+    ;[ta, tb] = (await s.listTeams((await s.getGameByCode(rcode))!.id)).map((t) => t.id)
+    await hostAction(rd, rcode, { type: 'start' })
+    await hostAction(rd, rcode, { type: 'next' })
+  })
+  const duelView = async () => (await getPublicSnapshot(rd, rcode)).current?.round?.duel
+
+  it('le calcul s’affiche sans résultat ; l’animateur voit la réponse', async () => {
+    expect(await duelView()).toMatchObject({ current: '12 × 7 + 5', log: [], turnTeamId: null })
+    const pub = JSON.stringify((await getPublicSnapshot(rd, rcode)).current)
+    expect(pub).not.toContain('= 89')
+    expect(pub).not.toContain('"89"')
+    expect((await getHostSnapshot(rd, rcode)).duel).toMatchObject({ kind: 'race', prompt: '12 × 7 + 5 → 89' })
+  })
+  it('B trouve : A perd une vie, le calcul reste dans l’historique, le suivant s’affiche', async () => {
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 0 })
+    const v = await duelView()
+    expect(v?.teams.find((t) => t.teamId === ta)?.lives).toBe(1)
+    expect(v?.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: tb }])
+    expect(v?.current).toBe('9 × 9')
+  })
+  it('personne : aucune vie perdue ; deux fois B : B remporte le duel', async () => {
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: false, expected: 0 })
+    expect((await duelView())?.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: null }])
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 1 })
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 2 })
+    const v = await duelView()
+    expect(v?.winnerTeamId).toBe(tb)
+    expect(v?.current).toBeNull()
+  })
+})
+
+describe('service duel — chrono de 10 s', () => {
+  const timer = async () => (await getPublicSnapshot(d, code)).current?.round?.duel?.timer ?? null
+  it('l’animateur lance le chrono : l’écran reçoit l’échéance (10 s)', async () => {
+    const before = Date.now()
+    await hostAction(d, code, { type: 'duelTimer', expected: 0, on: true })
+    const t = await timer()
+    expect(t).not.toBeNull()
+    expect(t! - before).toBeGreaterThanOrEqual(10_000)
+    expect(t! - before).toBeLessThan(11_000)
+  })
+  it('un jugement arrête le chrono', async () => {
+    await hostAction(d, code, { type: 'duelTimer', expected: 0, on: true })
+    await judge(true, 0)
+    expect(await timer()).toBeNull()
+  })
+  it('« réponse donnée à temps » : l’animateur arrête le chrono sans juger', async () => {
+    await hostAction(d, code, { type: 'duelTimer', expected: 0, on: true })
+    await hostAction(d, code, { type: 'duelTimer', expected: 0, on: false })
+    expect(await timer()).toBeNull()
+    expect(await hist()).toEqual([])
+  })
+  it('expected périmé : chrono ignoré', async () => {
+    await judge(true, 0)
+    await hostAction(d, code, { type: 'duelTimer', expected: 0, on: true })
+    expect(await timer()).toBeNull()
+  })
+  it('annuler le dernier jugement ne relance pas un ancien chrono', async () => {
+    await hostAction(d, code, { type: 'duelTimer', expected: 0, on: true })
+    await judge(true, 0)
+    await hostAction(d, code, { type: 'duelUndo', expected: 1 })
+    expect(await timer()).toBeNull()
   })
 })

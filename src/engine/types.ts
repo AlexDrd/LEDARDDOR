@@ -1,4 +1,5 @@
-export type ItemKind = 'question' | 'scores' | 'title'
+/** 'intro' : écran d'annonce d'un jeu, inséré automatiquement avant chaque série (jamais stocké). */
+export type ItemKind = 'question' | 'scores' | 'title' | 'intro'
 export interface ItemMeta {
   id: string
   kind: ItemKind
@@ -26,14 +27,35 @@ export interface GameState {
   /** Propositions des manches tour par tour, indexées par clé de manche (= id de l'élément). */
   guesses?: Record<string, { teamId: string; value: number }[]>
   /** Historique des jugements des duels, par clé de manche (= id de l'élément). Tout le reste en est dérivé. */
-  duels?: Record<string, { ok: boolean; face?: number }[]>
+  duels?: Record<string, { ok: boolean; face?: number; teamId?: string }[]>
+  /** Chrono de duel lancé par l'animateur : valable pour la manche `key` tant que l'historique a `expected` jugements. */
+  duelTimer?: { key: string; expected: number; deadline: number }
+  /**
+   * Roue des jokers à l'écran pour l'équipe : `pool` = cases sur le disque (indices de WHEEL_SEGMENTS),
+   * `segment`/`startedAt` = case tirée et début de la rotation (null tant que l'animateur n'a pas lancé).
+   * `respin` : roue rouverte par une Relance (le tirage ne compte pas comme un tour).
+   */
+  wheel?: { spin: number; teamId: string; pool: number[]; segment: number | null; startedAt: number | null; applied?: boolean; respin?: boolean }
+  /** Tours de roue utilisés par équipe (les relances ne comptent pas). */
+  wheelSpins?: Record<string, number>
   /** Date.now() du dernier déplacement (compte à rebours de mémorisation). */
   stepStartedAt?: number
+  /** Élément le plus loin atteint dans la partie (pour « Revenir à jour » après un retour en arrière). */
+  furthest?: number
+  /** Partie suivante lancée depuis cette partie terminée : la télé et les téléphones la rejoignent d'eux-mêmes. */
+  nextCode?: string
 }
 export type HostAction =
   | { type: 'start' }
   | { type: 'next' }
+  /** Suivant, seulement si la partie est encore à cet élément et cette étape (passage automatique, jamais deux fois). */
+  | { type: 'nextFrom'; index: number; step: number }
   | { type: 'prev' }
+  /**
+   * Saut direct à l'élément `index` (étape 0). `fresh` : rejoue à neuf les éléments `index`..`end`
+   * (efface jugements de duel, propositions et manches déjà comptées ; les points déjà donnés restent).
+   */
+  | { type: 'goTo'; index: number; end?: number; fresh?: boolean }
   | { type: 'toggleScores' }
   | { type: 'end' }
   | { type: 'skipTurn'; deadline: number }

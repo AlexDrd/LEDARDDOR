@@ -19,7 +19,7 @@ export function TeamsEditor({ teams, busy, onUpdate }: {
 }) {
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-gold/40 bg-black/20 p-4" aria-label="Équipes">
+    <section className="flex flex-col gap-3 rounded-2xl border border-gold/30 bg-black/25 p-4" aria-label="Équipes">
       <h2 className="font-display text-lg font-bold tracking-[0.1em] text-gold-light">LES ÉQUIPES</h2>
       <p className="-mt-2 text-sm text-cream/70">Touchez une équipe pour changer son nom ou sa couleur.</p>
       <ul className="flex flex-col gap-2">
