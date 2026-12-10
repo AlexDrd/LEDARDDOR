@@ -1,4 +1,5 @@
-import type { GenerateRequest, ReplaceRequest, ReplaceResult } from '@/server/generate'
+import type { GenerateRequest, MeasureScope, ReplaceRequest, ReplaceResult, ReserveRequest, SearchKind, SearchResult } from '@/server/generate'
+import type { FormatId } from '@/formats/types'
 
 async function post<T>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -21,7 +22,27 @@ export async function requestReplace(request: ReplaceRequest): Promise<ReplaceRe
   return (await post<{ item: ReplaceResult }>('/api/host/generate', { mode: 'replace', request })).item
 }
 
-/** Éditeur de quiz : crée 6 questions Drapeaux, renvoie leurs identifiants et leurs pays. */
-export async function requestDrapeauxPage(): Promise<{ questionIds: string[]; countries: string[] }> {
-  return post<{ questionIds: string[]; countries: string[] }>('/api/host/generate/drapeaux')
+
+
+/** Page d'un thème : « Remplir la réserve » ; renvoie le nombre de questions créées (et pourquoi on s'est arrêté avant, le cas échéant). */
+export async function requestReserve(body: { themeId: string; count: number; request: ReserveRequest }): Promise<{ created: number; stopped?: string }> {
+  return post<{ created: number; stopped?: string }>('/api/host/generate/reserve', body)
+}
+
+/** Éditeur de quiz : pioche au hasard des questions jamais utilisées (et complète la réserve des drapeaux et des têtes). */
+export async function requestDraw(body: { format: FormatId; count: number; themeId?: string; quizId: string; exclude: string[] }): Promise<{
+  choices: { id: string; theme: string; label: string; format: FormatId; usedIn: string[] }[]
+  missing: number
+}> {
+  return post('/api/host/quiz/draw', body)
+}
+
+/** Recherche par nom dans la base (suggestions des champs « Nom ») ; `signal` annule une recherche dépassée. */
+export async function searchBase(kind: SearchKind, q: string, scope: MeasureScope = {}, signal?: AbortSignal): Promise<SearchResult[]> {
+  const params = new URLSearchParams({ kind, q })
+  for (const [k, v] of Object.entries(scope)) if (v) params.set(k, String(v))
+  const res = await fetch(`/api/host/search?${params}`, { cache: 'no-store', signal })
+  const data = (await res.json().catch(() => ({}))) as { results?: SearchResult[]; error?: string }
+  if (!res.ok) throw new Error(data.error ?? 'Recherche impossible.')
+  return data.results ?? []
 }

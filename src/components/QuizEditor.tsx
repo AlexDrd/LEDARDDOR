@@ -2,24 +2,55 @@
 
 import { useState } from 'react'
 import { setQuizItems } from '@/app/atelier/actions'
-import { requestDrapeauxPage } from '@/client/generate'
+import { requestDraw } from '@/client/generate'
 import type { ItemKind } from '@/engine/types'
+import type { FormatId } from '@/formats/types'
 import { btn, field } from './AtelierShell'
 
-export interface QuestionChoice { id: string; theme: string; label: string }
+/** `usedIn` : titres des autres quiz qui contiennent déjà la question (vide = jamais utilisée ailleurs). */
+export interface QuestionChoice { id: string; theme: string; label: string; format: FormatId; usedIn: string[] }
 type Item = { kind: ItemKind; questionId?: string; label?: string }
 
-export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; initialItems: Item[]; choices: QuestionChoice[] }) {
+/** Boutons « Piocher » : un tableau entier pour les jeux en tableau, une question pour les autres. */
+const DRAW_BUTTONS: { format: FormatId; count: number; label: string }[] = [
+  { format: 'drapeaux', count: 6, label: '+ 6 drapeaux' },
+  { format: 'raciste', count: 3, label: '+ 3 têtes (Le jeu du raciste)' },
+  { format: 'juste-prix', count: 1, label: '+ 1 Juste Prix' },
+  { format: 'classement', count: 1, label: '+ 1 Classement' },
+  { format: 'comparaison', count: 1, label: '+ 1 Comparaison' },
+  { format: 'duel', count: 1, label: '+ 1 Duel' },
+  { format: 'swap-face', count: 1, label: '+ 1 Swap Face' },
+]
+const small = 'min-h-10 rounded-xl bg-white/10 px-3 text-sm disabled:opacity-30'
+
+export function QuizEditor({ quizId, initialItems, choices, themes }: {
+  quizId: string
+  initialItems: Item[]
+  choices: QuestionChoice[]
+  themes: { id: string; name: string }[]
+}) {
   const [items, setItems] = useState<Item[]>(initialItems)
-  const [pick, setPick] = useState(choices[0]?.id ?? '')
+  const [pick, setPick] = useState('')
+  const [showUsed, setShowUsed] = useState(false)
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // Questions créées ici (page de drapeaux) : absentes de `choices`, venu du serveur au chargement.
+  // Questions piochées ou créées ici : absentes de `choices`, venu du serveur au chargement.
   const [created, setCreated] = useState<QuestionChoice[]>([])
-  const [flagBusy, setFlagBusy] = useState(false)
-  const [flagError, setFlagError] = useState<string | null>(null)
-  const byId = new Map([...choices, ...created].map((c) => [c.id, c]))
+  const [drawTheme, setDrawTheme] = useState('')
+  const [drawing, setDrawing] = useState<string | null>(null)
+  const [drawMessage, setDrawMessage] = useState<string | null>(null)
+  /** Ligne du quiz dont on choisit la question à la main (« Choisir »). */
+  const [choosing, setChoosing] = useState<number | null>(null)
+
+  const all = [...choices, ...created.filter((c) => !choices.some((x) => x.id === c.id))]
+  const byId = new Map(all.map((c) => [c.id, c]))
+  // Proposées : pas déjà dans ce quiz, et par défaut jamais utilisées dans un autre.
+  const inQuiz = new Set(items.flatMap((it) => (it.questionId ? [it.questionId] : [])))
+  const available = (c: QuestionChoice) => !inQuiz.has(c.id) && (showUsed || c.usedIn.length === 0)
+  const offered = all.filter(available)
+  const hiddenUsed = all.filter((c) => !inQuiz.has(c.id) && c.usedIn.length > 0).length
+  const picked = offered.some((c) => c.id === pick) ? pick : (offered[0]?.id ?? '')
 
   const edit = (next: Item[]) => { setItems(next); setStatus(null) }
   function move(i: number, d: -1 | 1) {
@@ -30,20 +61,28 @@ export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; 
     edit(next)
   }
 
-  /** Crée 6 questions Drapeaux inédites et les ajoute à la fin (à enregistrer comme le reste). */
-  async function addFlagPage() {
-    setFlagBusy(true)
-    setFlagError(null)
+  /** Pioche au hasard (jamais utilisées ailleurs) ; `at` : remplace la question de cette ligne au lieu d'ajouter à la fin. */
+  async function draw(format: FormatId, count: number, at?: number) {
+    setDrawing(at === undefined ? format : `row:${at}`)
+    setDrawMessage(null)
     try {
-      const { questionIds, countries } = await requestDrapeauxPage()
-      setCreated((xs) => [...xs, ...questionIds.map((id, k) => ({ id, theme: 'Drapeaux', label: `Drapeaux : ${countries[k] ?? ''}` }))])
-      // Mise à jour fonctionnelle : ce que l'animateur a modifié pendant la génération est conservé.
-      setItems((xs) => [...xs, ...questionIds.map((questionId) => ({ kind: 'question' as const, questionId }))])
+      const { choices: drawn, missing } = await requestDraw({
+        format, count, quizId, exclude: [...inQuiz], ...(drawTheme ? { themeId: drawTheme } : {}),
+      })
+      setCreated((xs) => [...xs, ...drawn.filter((d) => !byId.has(d.id))])
+      // Mise à jour fonctionnelle : ce que l'animateur a modifié pendant le tirage est conservé.
+      if (at !== undefined && drawn[0]) {
+        setItems((xs) => xs.map((x, k) => (k === at ? { kind: 'question', questionId: drawn[0].id } : x)))
+      } else {
+        setItems((xs) => [...xs, ...drawn.map((d) => ({ kind: 'question' as const, questionId: d.id }))])
+      }
       setStatus(null)
+      if (drawn.length === 0) setDrawMessage('Plus aucune question inédite de ce jeu : remplis la réserve depuis la page d’un thème.')
+      else if (missing > 0) setDrawMessage(`Seulement ${drawn.length} question${drawn.length > 1 ? 's' : ''} inédite${drawn.length > 1 ? 's' : ''} : remplis la réserve depuis la page d’un thème.`)
     } catch (e) {
-      setFlagError(e instanceof Error ? e.message : 'Génération impossible, réessaie.')
+      setDrawMessage(e instanceof Error ? e.message : 'Pioche impossible, réessaie.')
     } finally {
-      setFlagBusy(false)
+      setDrawing(null)
     }
   }
 
@@ -63,39 +102,90 @@ export function QuizEditor({ quizId, initialItems, choices }: { quizId: string; 
   const describe = (it: Item) =>
     it.kind === 'question' ? (byId.get(it.questionId ?? '')?.label ?? 'Question supprimée')
       : it.kind === 'scores' ? 'Pause Scores' : `Titre : ${it.label ?? ''}`
+  const usedNote = (c: QuestionChoice) => (c.usedIn.length ? ` (déjà dans : ${c.usedIn.join(', ')})` : '')
 
   return (
     <div className="flex flex-col gap-5">
       <ol className="flex flex-col gap-2">
-        {items.map((it, i) => (
-          <li key={i} className="flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-3">
-            <span className="w-8 text-gold">{i + 1}.</span>
-            <span className="flex-1">{describe(it)}</span>
-            <button type="button" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↑</button>
-            <button type="button" aria-label="Descendre" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↓</button>
-            <button type="button" aria-label="Retirer" onClick={() => edit(items.filter((_, k) => k !== i))} className="min-h-10 min-w-10 rounded-xl bg-red-500/30">✕</button>
-          </li>
-        ))}
-        {items.length === 0 ? <li className="text-cream/70">Quiz vide : ajoutez des éléments ci-dessous.</li> : null}
+        {items.map((it, i) => {
+          const current = it.questionId ? byId.get(it.questionId) : undefined
+          return (
+            <li key={i} className="flex flex-col gap-2 rounded-2xl bg-white/10 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="w-8 shrink-0 text-gold">{i + 1}.</span>
+                <span className="min-w-0 flex-1">{describe(it)}</span>
+                {current ? (
+                  <>
+                    <button type="button" title="Une autre question du même jeu, au hasard" disabled={drawing !== null}
+                      onClick={() => void draw(current.format, 1, i)} className={small}>
+                      {drawing === `row:${i}` ? '…' : '↻'}
+                    </button>
+                    <button type="button" aria-expanded={choosing === i} onClick={() => setChoosing(choosing === i ? null : i)} className={small}>Choisir</button>
+                  </>
+                ) : null}
+                <button type="button" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↑</button>
+                <button type="button" aria-label="Descendre" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↓</button>
+                <button type="button" aria-label="Retirer" onClick={() => { setChoosing(null); edit(items.filter((_, k) => k !== i)) }} className="min-h-10 min-w-10 rounded-xl bg-red-500/30">✕</button>
+              </div>
+              {current && choosing === i ? (
+                <select aria-label="Remplacer par" value="" className={field}
+                  onChange={(e) => {
+                    const id = e.target.value
+                    if (!id) return
+                    edit(items.map((x, k) => (k === i ? { kind: 'question', questionId: id } : x)))
+                    setChoosing(null)
+                  }}>
+                  <option value="">Remplacer par… ({current.format === 'drapeaux' ? 'un autre drapeau' : 'une autre question du même jeu'})</option>
+                  {all.filter((c) => c.format === current.format && available(c)).map((c) => (
+                    <option key={c.id} value={c.id}>{c.theme} — {c.label}{usedNote(c)}</option>
+                  ))}
+                </select>
+              ) : null}
+            </li>
+          )
+        })}
+        {items.length === 0 ? <li className="text-cream/70">Quiz vide : piochez ou ajoutez des éléments ci-dessous.</li> : null}
       </ol>
+
+      <section className="flex flex-col gap-3 rounded-2xl border border-gold/40 bg-black/25 p-4" aria-label="Piocher">
+        <p className="text-sm tracking-[0.3em] text-gold-light">✨ PIOCHER AU HASARD</p>
+        <label className="flex flex-col gap-1">Dans
+          <select value={drawTheme} onChange={(e) => setDrawTheme(e.target.value)} className={field}>
+            <option value="">Tous les thèmes</option>
+            {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {DRAW_BUTTONS.map((b) => (
+            <button key={b.format} type="button" disabled={drawing !== null} onClick={() => void draw(b.format, b.count)} className={`${btn} disabled:opacity-50`}>
+              {drawing === b.format ? 'Pioche…' : b.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-cream/60">
+          Questions jamais utilisées dans un autre quiz. S&apos;il manque des drapeaux ou des têtes, ils sont créés à la volée.
+          Sur chaque question : ↻ pour une autre au hasard, « Choisir » pour en mettre une précise. Pensez à enregistrer le quiz.
+        </p>
+        {drawMessage ? <p role="status" className="text-sm text-gold-light">{drawMessage}</p> : null}
+      </section>
 
       <div className="flex flex-col gap-3 rounded-2xl bg-white/5 p-4">
         <div className="flex gap-2">
-          <select aria-label="Question" value={pick} onChange={(e) => setPick(e.target.value)} className={`${field} flex-1`}>
-            {choices.map((c) => <option key={c.id} value={c.id}>{c.theme} — {c.label}</option>)}
+          <select aria-label="Question" value={picked} onChange={(e) => setPick(e.target.value)} className={`${field} min-w-0 flex-1`}>
+            {offered.map((c) => <option key={c.id} value={c.id}>{c.theme} — {c.label}{usedNote(c)}</option>)}
+            {offered.length === 0 ? <option value="">{showUsed ? 'Aucune question à ajouter' : 'Plus de question jamais utilisée'}</option> : null}
           </select>
-          <button type="button" disabled={!pick} onClick={() => edit([...items, { kind: 'question', questionId: pick }])} className={btn}>Ajouter la question</button>
+          <button type="button" disabled={!picked} onClick={() => edit([...items, { kind: 'question', questionId: picked }])} className={btn}>Ajouter la question</button>
         </div>
+        <label className="flex items-center gap-2 text-sm text-cream/80">
+          <input type="checkbox" checked={showUsed} onChange={(e) => setShowUsed(e.target.checked)} className="h-5 w-5 accent-gold" />
+          Proposer aussi les questions déjà utilisées dans un autre quiz{hiddenUsed && !showUsed ? ` (${hiddenUsed} masquée${hiddenUsed > 1 ? 's' : ''})` : ''}
+        </label>
         <div className="flex gap-2">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Texte du titre" aria-label="Texte du titre" className={`${field} flex-1`} />
           <button type="button" disabled={!title.trim()} onClick={() => { edit([...items, { kind: 'title', label: title.trim() }]); setTitle('') }} className={btn}>Ajouter un titre</button>
         </div>
         <button type="button" onClick={() => edit([...items, { kind: 'scores', label: 'Scores' }])} className={`${btn} self-start`}>Ajouter une pause Scores</button>
-        <button type="button" disabled={flagBusy} onClick={() => void addFlagPage()} className={`${btn} self-start disabled:opacity-50`}>
-          {flagBusy ? 'Génération des drapeaux…' : '✨ Ajouter une page de 6 drapeaux'}
-        </button>
-        <p className="text-xs text-cream/60">6 pays absents de vos questions, rangés dans le thème « Drapeaux » ; pensez à enregistrer le quiz.</p>
-        {flagError ? <p role="alert" className="text-sm text-red-300">{flagError}</p> : null}
       </div>
 
       <div className="flex items-center gap-4">

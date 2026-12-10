@@ -11,6 +11,6 @@ export interface SeedPolitician { wiki: string; name?: string }
 import type { PriceTheme } from '../../src/data/reference/types'
 /** Objet ou prestation du Juste Prix : prix indicatif moyen en France (2025), en euros ; `wiki` = article fr.wikipedia dont on prend l'image. */
 export interface SeedPrice { name: string; price: number; theme: PriceTheme; wiki: string }
-import type { RecordSet } from '../../src/data/reference/types'
+import type { RecordKind, RecordSet } from '../../src/data/reference/types'
 /** Record chiffré ; `wiki` = article fr.wikipedia (image et source), `en` = article anglais si le français n'a pas d'image. */
-export interface SeedRecord { set: RecordSet; name: string; value: number; anecdote?: string; wiki: string; en?: string }
+export interface SeedRecord { set: RecordSet; kind?: RecordKind; name: string; value: number; anecdote?: string; wiki: string; en?: string }

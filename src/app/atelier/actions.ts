@@ -11,6 +11,11 @@ export async function createTheme(name: string): Promise<{ id: string }> {
   return atelier.createTheme(getSupabaseAdmin(), name)
 }
 
+export async function deleteTheme(id: string): Promise<void> {
+  await requireHost()
+  return atelier.deleteTheme(getSupabaseAdmin(), id)
+}
+
 export async function saveQuestion(input: {
   id?: string; themeId: string; format: FormatId; content: unknown; points: number
 }): Promise<{ id: string }> {
@@ -26,6 +31,11 @@ export async function deleteQuestion(id: string): Promise<void> {
 export async function createQuiz(title: string): Promise<{ id: string }> {
   await requireHost()
   return atelier.createQuiz(getSupabaseAdmin(), title)
+}
+
+export async function deleteQuiz(id: string): Promise<void> {
+  await requireHost()
+  return atelier.deleteQuiz(getSupabaseAdmin(), id)
 }
 
 export async function setQuizItems(

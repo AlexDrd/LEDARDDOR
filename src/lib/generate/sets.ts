@@ -1,6 +1,7 @@
 /** Sujets de classement et de comparaison générables (listes partagées par l'atelier et le serveur). */
 export const RANKING_SETS = [
-  { id: 'vitesses', label: 'Records de vitesse' },
+  { id: 'poids-wtf', label: 'WTF — poids : animaux contre machines et objets' },
+  { id: 'vitesses', label: 'WTF — vitesses : animaux, humains, machines' },
   { id: 'hauteurs', label: 'Records de hauteur et d’altitude' },
   { id: 'profondeurs', label: 'Records de profondeur' },
   { id: 'longevite', label: 'Records de longévité' },
@@ -18,12 +19,20 @@ export const RANKING_SET_IDS = RANKING_SETS.map((s) => s.id) as [RankingSet, ...
 export const PAIR_SETS = [
   { id: 'hauteurs', label: 'Hauteurs (monuments contre personnages fictifs)' },
   { id: 'poids', label: 'Poids (animaux)' },
-  { id: 'vitesses', label: 'Vitesses (records)' },
+  { id: 'poids-wtf', label: 'WTF — poids : animaux contre machines et objets' },
+  { id: 'vitesses', label: 'WTF — vitesses : animaux, humains, machines' },
   { id: 'population', label: 'Population des pays' },
   { id: 'prix', label: 'Prix (objets du Juste Prix)' },
 ] as const
 export type PairSet = (typeof PAIR_SETS)[number]['id']
 export const PAIR_SET_IDS = PAIR_SETS.map((s) => s.id) as [PairSet, ...PairSet[]]
+
+/** Écarts entre les valeurs d'un classement généré. */
+export const SPREADS = [
+  { id: 'surprise', label: 'Surprise : tantôt serrés, tantôt très éloignés' },
+  { id: 'serre', label: 'Serrés : valeurs proches, pour piéger' },
+  { id: 'large', label: 'Très éloignés : des ordres de grandeur d’écart' },
+] as const
 
 /** Nombre d'éléments d'un classement généré : 8 remplissent l'écran (2 colonnes de 4). */
 export const RANKING_COUNT = 8

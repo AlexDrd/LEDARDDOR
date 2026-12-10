@@ -7,7 +7,7 @@ import type { PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
 import type { DuelConfig } from '@/formats/types'
 import type { GameRow, GameStore, QuizItemRow } from './store'
-import { drapeauxPage } from './quiz-rows'
+import { boardPage } from './quiz-rows'
 
 /** Réponse d'une équipe = sa tentative la plus récente, quel que soit le nombre de tentatives de la manche. */
 export async function latestTeamAnswers(store: GameStore, gameId: string, key: string, teamIds: string[]): Promise<Map<string, string>> {
@@ -80,8 +80,8 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     let view = null
     if (row.kind === 'question' && row.question) {
       const data = getFormat(row.question.format).publicView(row.question.content, s.step)
-      // Drapeaux : la page de 6 en cours (drapeaux déjà trouvés de la page et case du drapeau courant).
-      const page = drapeauxPage(rows, s.index)
+      // Jeux en tableau (drapeaux, têtes) : le tableau en cours (cases déjà jouées, case de la question courante).
+      const page = boardPage(rows, s.index)
       view = { format: row.question.format, step: s.step, data: page ? { ...data, page } : data }
     }
     let round: NonNullable<PublicSnapshot['current']>['round'] = null

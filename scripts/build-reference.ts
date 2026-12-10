@@ -3,11 +3,11 @@
  * manuelles de scripts/reference-seeds. Lancer : npm run build:reference (plusieurs minutes, relançable :
  * les requêtes Wikidata sont mises en cache dans scripts/.cache). N'écrit rien dans Supabase.
  */
-import { writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MIN_COUNTS, refSchemas, type RefAnimal, type RefDatasets, type RefFictional, type RefMonument, type RefPerson, type RefPrice, type RefRecord } from '../src/data/reference/types'
+import { MIN_COUNTS, refSchemas, type RefAnimal, type RefDatasets, type RefFictional, type RefMonument, type RefPerson, type RefPongiste, type RefPrice, type RefRecord } from '../src/data/reference/types'
 import { normalizeAnswer } from '../src/lib/matching'
-import { dominant, sparql, toMeters } from './reference/wikidata'
+import { USER_AGENT, dominant, sparql, toMeters } from './reference/wikidata'
 import { pageImages, thumbUrls } from './reference/wikipedia'
 import { ANIMALS } from './reference-seeds/animals'
 import { CHARACTERS } from './reference-seeds/characters'
@@ -18,6 +18,8 @@ import { PRICE_EN_FALLBACK, PRICES as PRICES_BASE } from './reference-seeds/pric
 import { PRICE_EXTRA_EN_FALLBACK, PRICES_EXTRA } from './reference-seeds/prices-extra'
 import { RECORDS } from './reference-seeds/records'
 import { COUNTRIES } from '../src/lib/countries'
+import { EAST_ASIA_TEAMS, teamCountry } from '../src/lib/pongistes'
+import { PONGISTES_ABROAD, PONGISTES_LOCAL } from './reference-seeds/pongistes'
 
 const PRICES = [...PRICES_BASE, ...PRICES_EXTRA]
 const PRICE_EN: Record<string, string> = { ...PRICE_EN_FALLBACK, ...PRICE_EXTRA_EN_FALLBACK }
@@ -237,7 +239,7 @@ async function buildRecords(): Promise<RefRecord[]> {
   for (const x of RECORDS) {
     const image = lang(x) === 'en' ? en.get(title(x)) : imgs.get(x.wiki) ?? (x.en ? en.get(x.en) : undefined)
     if (!image) { log(`  record sans image : ${x.name} (${x.wiki})`); continue }
-    out.push({ id: `seed:${slug(`${x.set}-${x.name}`)}`, set: x.set, name: x.name, value: x.value, ...(x.anecdote ? { anecdote: x.anecdote } : {}), source: wikiUrl(lang(x), title(x)), image })
+    out.push({ id: `seed:${slug(`${x.set}-${x.name}`)}`, set: x.set, ...(x.kind ? { kind: x.kind } : {}), name: x.name, value: x.value, ...(x.anecdote ? { anecdote: x.anecdote } : {}), source: wikiUrl(lang(x), title(x)), image })
   }
 
   // Pays (États de la liste des drapeaux) : population et superficie (km²) de rang préféré, drapeau en image.
@@ -299,6 +301,176 @@ async function buildRecords(): Promise<RefRecord[]> {
   return out.filter((x) => { const k = `${x.set}|${normalizeAnswer(x.name)}`; if (seen.has(k)) return false; seen.add(k); return true })
 }
 
+// ———————————————————————————— Le jeu du raciste ————————————————————————————
+
+interface IttfRow { IttfId: string; PlayerName: string; CountryCode: string; CurrentRank: string }
+const ITTF_URL = (sub: 'MS' | 'WS') =>
+  `https://wttcmsapigateway-new.azure-api.net/internalttu/RankingsCurrentWeek/CurrentWeek/GetRankingIndividuals?CategoryCode=SEN&SubEventCode=${sub}&StartRank=1&EndRank=200`
+
+/** Semaine ISO (« 2026-W50 ») : le classement ITTF est mis en cache une semaine. */
+function isoWeek(d: Date): string {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  const day = t.getUTCDay() || 7
+  t.setUTCDate(t.getUTCDate() + 4 - day)
+  const week = Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7)
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
+}
+
+/** Top 200 mondial ITTF (simple messieurs ou dames) de la semaine. */
+async function ittfTop(sub: 'MS' | 'WS'): Promise<IttfRow[]> {
+  const file = join(process.cwd(), 'scripts', '.cache', `ittf-${sub}-${isoWeek(new Date())}.json`)
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as IttfRow[]
+  const res = await fetch(ITTF_URL(sub), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30_000) })
+  if (!res.ok) throw new Error(`Classement ITTF ${sub} indisponible (HTTP ${res.status})`)
+  const rows = ((await res.json()) as { Result?: IttfRow[] }).Result ?? []
+  if (rows.length < 100) throw new Error(`Classement ITTF ${sub} incomplet (${rows.length} joueurs)`)
+  mkdirSync(join(process.cwd(), 'scripts', '.cache'), { recursive: true })
+  writeFileSync(file, JSON.stringify(rows))
+  return rows
+}
+
+/** Associations ITTF hors norme ISO : nations britanniques. */
+const IOC_EXTRA: Record<string, string> = { ENG: 'gb-eng', WAL: 'gb-wls', SCO: 'gb-sct' }
+/** Pays historiques sans code ISO : République de Chine (1912-1949), URSS… ramenés au pays actuel quand c'est sans ambiguïté. */
+const HISTORIC_ISO: Record<string, string> = { Q13426199: 'cn' }
+const qids = (v: string | undefined) => (v ?? '').match(/Q\d+/g) ?? []
+/** Clés de comparaison d'un nom : mots triés, puis mots triés collés (« Jia Nan YUAN » = « Yuan Jianan »). */
+const nameKeys = (s: string) => {
+  const words = normalizeAnswer(s).replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(Boolean).sort()
+  return [words.join(' '), words.join('')]
+}
+
+async function buildPongistes(): Promise<RefPongiste[]> {
+  const countries = await sparql(`
+    SELECT ?c ?iso ?ioc ?label WHERE {
+      ?c wdt:P297 ?iso .
+      OPTIONAL { ?c wdt:P984 ?ioc }
+      OPTIONAL { ?c rdfs:label ?label FILTER(LANG(?label) = "fr") }
+    }`, { cacheKey: 'pongistes-pays' })
+  const isoOf = new Map<string, string>(Object.entries(HISTORIC_ISO))
+  const iocToIso = new Map<string, string>(Object.entries(IOC_EXTRA))
+  const labelOf = new Map<string, string>()
+  for (const c of countries) {
+    const iso = c.iso.toLowerCase()
+    if (!isoOf.has(c.c)) isoOf.set(c.c, iso)
+    if (c.ioc && !iocToIso.has(c.ioc)) iocToIso.set(c.ioc, iso)
+    if (c.label && !labelOf.has(iso)) labelOf.set(iso, c.label)
+  }
+  /** Nom français d'un pays : celui des Drapeaux (« Chine »), sinon le libellé Wikidata. */
+  const frName = (iso: string) => teamCountry(iso)?.name ?? labelOf.get(iso) ?? iso.toUpperCase()
+
+  const players = await sparql(`
+    SELECT ?item ?en ?fr ?itf ?sex ?img ?links ?frArticle ?enArticle ?placeFr ?placeEn
+      (GROUP_CONCAT(DISTINCT ?bc; separator="|") AS ?born)
+      (GROUP_CONCAT(DISTINCT ?sport; separator="|") AS ?sports)
+      (GROUP_CONCAT(DISTINCT ?cit; separator="|") AS ?cits)
+    WHERE {
+      ?item wdt:P106 wd:Q13382519 ; wdt:P18 ?img ; wdt:P569 ?dob ; wikibase:sitelinks ?links .
+      FILTER(YEAR(?dob) >= 1955)
+      OPTIONAL { ?item rdfs:label ?en FILTER(LANG(?en) = "en") }
+      OPTIONAL { ?item rdfs:label ?fr FILTER(LANG(?fr) = "fr") }
+      OPTIONAL { ?item wdt:P1364 ?itf }
+      OPTIONAL { ?item wdt:P21 ?sex }
+      OPTIONAL { ?item wdt:P19 ?place .
+        OPTIONAL { ?place wdt:P17 ?bc }
+        OPTIONAL { ?place rdfs:label ?placeFr FILTER(LANG(?placeFr) = "fr") }
+        OPTIONAL { ?place rdfs:label ?placeEn FILTER(LANG(?placeEn) = "en") } }
+      OPTIONAL { ?item wdt:P1532 ?sport }
+      OPTIONAL { ?item wdt:P27 ?cit }
+      OPTIONAL { ?frArticle schema:about ?item ; schema:isPartOf <https://fr.wikipedia.org/> }
+      OPTIONAL { ?enArticle schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> }
+    } GROUP BY ?item ?en ?fr ?itf ?sex ?img ?links ?frArticle ?enArticle ?placeFr ?placeEn`, { cacheKey: 'pongistes' })
+
+  // Une ligne par joueur (les libellés en double d'un lieu de naissance donnent plusieurs lignes).
+  const byQid = new Map<string, Record<string, string>>()
+  for (const r of players) if (!byQid.has(r.item)) byQid.set(r.item, r)
+  const all = [...byQid.values()]
+  const byItf = new Map(all.filter((r) => r.itf).map((r) => [r.itf, r]))
+  const byName = new Map<string, Record<string, string>[]>()
+  for (const r of all) {
+    for (const k of new Set([r.en, r.fr].filter(Boolean).flatMap(nameKeys))) byName.set(k, [...(byName.get(k) ?? []), r])
+  }
+  const findByName = (name: string) => {
+    for (const k of nameKeys(name)) {
+      const hits = [...new Set(byName.get(k) ?? [])]
+      if (hits.length === 1) return hits[0]
+      if (hits.length > 1) return null // homonymes : on ne devine pas
+    }
+    return null
+  }
+  const bornIso = (r: Record<string, string>) => qids(r.born).map((q) => isoOf.get(q)).find(Boolean)
+  const isos = (v: string) => [...new Set(qids(v).flatMap((q) => isoOf.get(q) ?? []))]
+
+  const files = new Map<string, string>()
+  const pick = new Map<string, { r: Record<string, string>; countryCode: string; rank?: number; sex?: 'F' | 'M' }>()
+  const add = (r: Record<string, string>, countryCode: string, why: string, extra: { rank?: number; sex?: 'F' | 'M' } = {}) => {
+    if (pick.has(r.item)) return
+    if (!r.frArticle && !r.enArticle) { log(`  pongiste sans article Wikipédia : ${r.en ?? r.item}`); return }
+    pick.set(r.item, { r, countryCode, ...extra })
+    files.set(r.item, fileOf(r.img))
+    log(`  + ${r.fr ?? r.en} → ${frName(countryCode)} (né·e en ${frName(bornIso(r) ?? '?')}, ${why})`)
+  }
+
+  // 1. Le top 200 mondial actuel, en priorité.
+  const local = new Map(PONGISTES_LOCAL.map(([n, c]) => [nameKeys(n)[0], c]))
+  let unmatched = 0
+  for (const [sub, sex] of [['MS', 'M'], ['WS', 'F']] as const) {
+    for (const x of await ittfTop(sub)) {
+      const iso = iocToIso.get(x.CountryCode)
+      const r = byItf.get(x.IttfId) ?? findByName(x.PlayerName)
+      if (!r) { unmatched++; continue }
+      if (!iso || EAST_ASIA_TEAMS.has(iso)) continue
+      const born = bornIso(r)
+      const isLocal = local.get(nameKeys(r.en ?? '')[0]) === iso || local.get(nameKeys(x.PlayerName)[0]) === iso
+      if ((born && EAST_ASIA_TEAMS.has(born)) || (isLocal && born === iso)) add(r, iso, `n° ${x.CurrentRank} mondial`, { rank: Number(x.CurrentRank), sex })
+    }
+  }
+  log(`  classement ITTF : ${unmatched} joueurs sans photo ni fiche Wikidata`)
+
+  // 2. Les listes manuelles (anciens pros, joueurs d'origine asiatique nés sur place), vérifiées sur Wikidata.
+  for (const [name, iso] of PONGISTES_ABROAD) {
+    const r = findByName(name)
+    const born = r && bornIso(r)
+    const declared = r ? isos(r.sports).length ? isos(r.sports) : isos(r.cits) : []
+    if (!r) log(`  liste manuelle, introuvable (ou sans photo) : ${name}`)
+    else if (!born || !EAST_ASIA_TEAMS.has(born)) log(`  liste manuelle, pas née en Asie de l'Est d'après Wikidata : ${name}`)
+    else if (declared.length && !declared.includes(iso)) log(`  liste manuelle, pays contredit par Wikidata (${declared.join(', ')}) : ${name}`)
+    else add(r, iso, 'liste manuelle')
+  }
+  for (const [name, iso] of PONGISTES_LOCAL) {
+    const r = findByName(name)
+    if (!r) log(`  liste manuelle, introuvable (ou sans photo) : ${name}`)
+    else if (bornIso(r) !== iso) log(`  liste manuelle, née ailleurs que dans le pays de jeu : ${name}`)
+    else add(r, iso, 'liste manuelle, née sur place')
+  }
+
+  // 3. Ce que Wikidata trouve seul : né·e en Asie de l'Est, un seul pays de jeu hors d'Asie de l'Est.
+  for (const r of all) {
+    const born = bornIso(r)
+    if (!born || !EAST_ASIA_TEAMS.has(born) || Number(r.links) < 3) continue
+    const sports = isos(r.sports).filter((i) => !EAST_ASIA_TEAMS.has(i))
+    const cits = isos(r.cits).filter((i) => !EAST_ASIA_TEAMS.has(i))
+    const options = sports.length ? sports : cits
+    if (options.length === 1) add(r, options[0], sports.length ? 'Wikidata : pays sportif' : 'Wikidata : nationalité')
+  }
+
+  const thumbs = await thumbUrls([...files.values()])
+  const out: RefPongiste[] = []
+  for (const [qid, { r, countryCode, rank, sex }] of pick) {
+    const image = thumbs.get(files.get(qid)!)
+    if (!image) { log(`  pongiste sans miniature : ${r.en ?? qid}`); continue }
+    const s = sex ?? (r.sex === 'Q6581072' ? 'F' : r.sex === 'Q6581097' ? 'M' : undefined)
+    if (!s) { log(`  pongiste sans sexe renseigné : ${r.en ?? qid}`); continue }
+    const place = r.placeFr ?? r.placeEn
+    out.push({
+      id: qid, name: stripParen(r.fr ?? r.en), sex: s, countryCode, bornIn: frName(bornIso(r)!),
+      ...(place ? { birthPlace: stripParen(place) } : {}), ...(rank ? { rank } : {}),
+      fame: Number(r.links), source: r.frArticle ?? r.enArticle, image,
+    })
+  }
+  return out.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999) || b.fame - a.fame)
+}
+
 async function main() {
   const only = process.argv[2]
   const steps: [keyof RefDatasets, () => Promise<RefDatasets[keyof RefDatasets]>][] = [
@@ -309,6 +481,7 @@ async function main() {
     ['people', buildPeople],
     ['prices', buildPrices],
     ['records', buildRecords],
+    ['pongistes', buildPongistes],
   ]
   let ok = true
   for (const [k, run] of steps) {

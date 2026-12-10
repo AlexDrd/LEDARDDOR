@@ -5,6 +5,10 @@ export const PEOPLE_CATEGORIES = [
   'cinema', 'musique', 'sport', 'tele', 'politique', 'histoire', 'aventure', 'manga', 'jeu-video', 'dessin-anime', 'autre',
 ] as const
 export type PeopleCategory = (typeof PEOPLE_CATEGORIES)[number]
+export const PEOPLE_CATEGORY_LABELS: Record<PeopleCategory, string> = {
+  cinema: 'Cinéma', musique: 'Musique', sport: 'Sport', tele: 'Télé et internet', politique: 'Politique', histoire: 'Histoire, sciences, arts', aventure: 'Explorateurs et aventuriers',
+  manga: 'Manga', 'jeu-video': 'Jeux vidéo', 'dessin-anime': 'Dessins animés', autre: 'Autres',
+}
 
 export interface RefPerson { id: string; name: string; category: PeopleCategory; fame: number; image: string }
 export interface RefAnimal { id: string; name: string; weightKg: number; source: string; image: string }
@@ -20,10 +24,23 @@ export type PriceTheme = (typeof PRICE_THEMES)[number]
 export interface RefPrice { id: string; name: string; price: number; theme: PriceTheme; source: string; image: string }
 
 /** Jeux de records et de chiffres pour les classements (une même unité par jeu). */
-export const RECORD_SETS = ['vitesses', 'hauteurs', 'profondeurs', 'longevite', 'pays-population', 'pays-superficie', 'montagnes'] as const
+export const RECORD_SETS = ['vitesses', 'poids', 'hauteurs', 'profondeurs', 'longevite', 'pays-population', 'pays-superficie', 'montagnes'] as const
 export type RecordSet = (typeof RECORD_SETS)[number]
+/** Familles d'éléments : un classement « WTF » en mélange au moins trois. */
+export const RECORD_KINDS = ['animal', 'vehicule', 'humain', 'objet', 'nature'] as const
+export type RecordKind = (typeof RECORD_KINDS)[number]
 /** Élément chiffré d'un jeu de records ; `anecdote` = détenteur, lieu, date ; `fame` = notoriété (1 par défaut). */
-export interface RefRecord { id: string; set: RecordSet; name: string; value: number; anecdote?: string; fame?: number; source: string; image: string }
+export interface RefRecord { id: string; set: RecordSet; kind?: RecordKind; name: string; value: number; anecdote?: string; fame?: number; source: string; image: string }
+
+/**
+ * Le jeu du raciste : pongiste d'origine asiatique qui joue pour un pays hors d'Asie de l'Est.
+ * `countryCode` : pays pour lequel il ou elle joue (src/lib/pongistes) ; `bornIn` : pays de naissance, en français ;
+ * `rank` : place au classement mondial ITTF au moment de la construction (absente pour un ancien pro) ;
+ * `fame` = nombre de langues Wikipédia.
+ */
+export interface RefPongiste {
+  id: string; name: string; sex: 'F' | 'M'; countryCode: string; bornIn: string; birthPlace?: string; rank?: number; fame: number; source: string; image: string
+}
 
 export interface RefDatasets {
   people: RefPerson[]
@@ -33,6 +50,7 @@ export interface RefDatasets {
   words: RefWord[]
   prices: RefPrice[]
   records: RefRecord[]
+  pongistes: RefPongiste[]
 }
 
 /** QID Wikidata, ou `seed:<slug>` pour une entrée des listes manuelles sans QID. */
@@ -55,9 +73,14 @@ export const refSchemas = {
   }).strict()),
   prices: z.array(z.object({ id, name, price: z.number().int().min(1).max(10_000_000), theme: z.enum(PRICE_THEMES), source, image }).strict()),
   records: z.array(z.object({
-    id, set: z.enum(RECORD_SETS), name, value: positive, anecdote: z.string().trim().min(1).max(120).optional(),
+    id, set: z.enum(RECORD_SETS), kind: z.enum(RECORD_KINDS).optional(), name, value: positive, anecdote: z.string().trim().min(1).max(120).optional(),
     fame: z.number().int().min(0).optional(), source, image,
+  }).strict()),
+  pongistes: z.array(z.object({
+    id, name, sex: z.enum(['F', 'M']), countryCode: z.string().regex(/^([a-z]{2}|gb-(eng|wls|sct))$/),
+    bornIn: z.string().trim().min(1).max(80), birthPlace: z.string().trim().min(1).max(80).optional(),
+    rank: z.number().int().min(1).max(200).optional(), fame: z.number().int().min(0), source, image,
   }).strict()),
 } satisfies { [K in keyof RefDatasets]: z.ZodType<RefDatasets[K]> }
 
-export const MIN_COUNTS: Record<keyof RefDatasets, number> = { people: 3000, animals: 300, monuments: 300, fictional: 200, words: 600, prices: 500, records: 300 }
+export const MIN_COUNTS: Record<keyof RefDatasets, number> = { people: 3000, animals: 300, monuments: 300, fictional: 200, words: 600, prices: 500, records: 300, pongistes: 25 }

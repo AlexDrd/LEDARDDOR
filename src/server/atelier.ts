@@ -58,9 +58,38 @@ export async function deleteQuestion(db: SupabaseClient, id: string): Promise<vo
   check(await db.from('questions').delete().eq('id', id), 'deleteQuestion')
 }
 
+/** Supprime le thème et toutes ses questions ; comme `deleteQuestion`, elles sont d'abord retirées des quiz. */
+export async function deleteTheme(db: SupabaseClient, id: string): Promise<void> {
+  id = parseInput(IdInput, id, 'Thème')
+  const questions = check(await db.from('questions').select('id').eq('theme_id', id), 'deleteTheme(questions)') as Row[]
+  if (questions.length) {
+    check(await db.from('quiz_items').delete().in('question_id', questions.map((q) => q.id)), 'deleteTheme(éléments)')
+  }
+  check(await db.from('themes').delete().eq('id', id), 'deleteTheme')
+}
+
 export async function createQuiz(db: SupabaseClient, title: string): Promise<{ id: string }> {
   const t = parseInput(NameInput, title, 'Titre du quiz')
   return check(await db.from('quizzes').insert({ title: t }).select('id').single(), 'createQuiz') as { id: string }
+}
+
+/** Supprime le quiz, ses éléments et les parties jouées avec (une partie pas terminée s'arrête : ses écrans affichent « Partie introuvable »). */
+export async function deleteQuiz(db: SupabaseClient, id: string): Promise<void> {
+  id = parseInput(IdInput, id, 'Quiz')
+  check(await db.from('games').delete().eq('quiz_id', id), 'deleteQuiz(parties)')
+  check(await db.from('quizzes').delete().eq('id', id), 'deleteQuiz')
+}
+
+/** Parties par quiz : `total` jouées ou en cours, dont `open` pas terminées (id du quiz → compte ; absent = aucune). */
+export async function countGamesByQuiz(db: SupabaseClient): Promise<Record<string, { total: number; open: number }>> {
+  const rows = check(await db.from('games').select('quiz_id, ended_at'), 'countGamesByQuiz') as Row[]
+  const counts: Record<string, { total: number; open: number }> = {}
+  for (const r of rows) {
+    const c = (counts[r.quiz_id] ??= { total: 0, open: 0 })
+    c.total++
+    if (!r.ended_at) c.open++
+  }
+  return counts
 }
 
 /** Remplace tous les éléments du quiz ; positions 0..n-1. Sans transaction : on vérifie d'abord, et on restaure l'ancien contenu si l'insertion échoue. */
@@ -92,6 +121,30 @@ export async function setQuizItems(db: SupabaseClient, quizId: string, items: Qu
 
 export async function listThemes(db: SupabaseClient): Promise<ThemeRow[]> {
   return check(await db.from('themes').select('id, name').order('name'), 'listThemes') as ThemeRow[]
+}
+/** Quiz où chaque question est utilisée (id de la question → quiz triés par titre, sans doublon ; absente = jamais utilisée). */
+export async function questionUsage(db: SupabaseClient): Promise<Record<string, QuizRow[]>> {
+  const rows = check(
+    await db.from('quiz_items').select('question_id, quizzes(id, title)').not('question_id', 'is', null),
+    'questionUsage',
+  ) as Row[]
+  const usage: Record<string, QuizRow[]> = {}
+  for (const r of rows) {
+    const quiz = Array.isArray(r.quizzes) ? r.quizzes[0] : r.quizzes
+    if (!quiz) continue
+    const list = (usage[r.question_id] ??= [])
+    if (!list.some((q) => q.id === quiz.id)) list.push({ id: quiz.id, title: quiz.title })
+  }
+  for (const list of Object.values(usage)) list.sort((a, b) => a.title.localeCompare(b.title, 'fr'))
+  return usage
+}
+
+/** Nombre de questions par thème (id du thème → nombre ; absent = 0). */
+export async function countQuestionsByTheme(db: SupabaseClient): Promise<Record<string, number>> {
+  const rows = check(await db.from('questions').select('theme_id'), 'countQuestionsByTheme') as Row[]
+  const counts: Record<string, number> = {}
+  for (const r of rows) counts[r.theme_id] = (counts[r.theme_id] ?? 0) + 1
+  return counts
 }
 export async function getTheme(db: SupabaseClient, id: string): Promise<ThemeRow | null> {
   return check(await db.from('themes').select('id, name').eq('id', id).maybeSingle(), 'getTheme') as ThemeRow | null

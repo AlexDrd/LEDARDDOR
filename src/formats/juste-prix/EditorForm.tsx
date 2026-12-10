@@ -13,6 +13,7 @@ import { ItemPhoto } from '../shared/ItemPhoto'
 import type { EditorProps } from '../types'
 import { totalPrice, type JustePrixContent, type JustePrixItem } from './definition'
 import { Preview } from './Preview'
+import { NameSearch } from '../shared/NameSearch'
 import { euro } from './view-logic'
 
 /** `busy` : envoi de l'image ; `fetching` : récupération en cours (recherche Wikimedia ou lien). */
@@ -60,7 +61,7 @@ function initialItems(initial?: JustePrixContent): ItemState[] {
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<JustePrixContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<JustePrixContent>) {
   const router = useRouter()
   const [secondsText, setSecondsText] = useState(String(initial?.seconds ?? 60))
   const [items, setItems] = useState<ItemState[]>(() => initialItems(initial))
@@ -91,12 +92,15 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
       return next
     })
   }
-  /** « Changer » (contenu généré) : un autre objet de la base, d'un thème absent du ticket si possible. */
-  async function replaceItem(id: string) {
-    if (origin?.kind !== 'juste-prix') return
+  /**
+   * « Changer » : un autre objet de la base, d'un thème absent du ticket si possible ;
+   * avec `pick`, l'objet choisi dans la recherche. Son image est copiée dans le stockage.
+   */
+  async function replaceItem(id: string, pick?: string) {
     patch(id, { fetching: true, error: null })
     try {
-      const item = await requestReplace({ kind: 'juste-prix', current: items.map((x) => x.name.trim()).filter(Boolean) })
+      const current = items.filter((x) => x.id !== id || pick === undefined).map((x) => x.name.trim()).filter(Boolean)
+      const item = await requestReplace({ kind: 'juste-prix', current, ...(pick !== undefined ? { pick } : {}) })
       if ('price' in item) patch(id, { name: item.name, image: item.image, priceText: formatNumber(item.price), description: '', fetching: false })
       else patch(id, { fetching: false, error: 'Aucun autre objet disponible.' })
     } catch (e) {
@@ -160,14 +164,14 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
                 <button type="button" className={small} disabled={i === items.length - 1} onClick={() => move(i, 1)}>Descendre</button>
                 <button type="button" className={small} disabled={items.length <= MIN_ITEMS}
                   onClick={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}>Retirer</button>
-                {origin?.kind === 'juste-prix' ? (
-                  <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceItem(it.id)}>
-                    {it.fetching ? 'Recherche…' : '↻ Changer'}
-                  </button>
-                ) : null}
+                <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceItem(it.id)}>
+                  {it.fetching ? 'Recherche…' : '↻ Changer (au hasard)'}
+                </button>
               </div>
               <label className="flex flex-col gap-1">Nom
-                <input value={it.name} onChange={(e) => patch(it.id, { name: e.target.value })} className={field} />
+                <NameSearch value={it.name} onChange={(name) => patch(it.id, { name })} onPick={(r) => void replaceItem(it.id, r.name)}
+                  kind="prix" className={field} busy={it.fetching} disabled={it.fetching}
+                  placeholder="Tape un objet : yacht, kebab, Rolex… (prix et photo viennent de la base)" />
               </label>
               <label className="flex flex-col gap-1">Description (facultative)
                 <input value={it.description} onChange={(e) => patch(it.id, { description: e.target.value })} className={field} />

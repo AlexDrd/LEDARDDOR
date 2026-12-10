@@ -1,4 +1,4 @@
-import type { RefAnimal, RefDatasets, RefFictional, RefMonument, RefPerson, RefPrice, RefRecord, RefWord } from './types'
+import type { RefAnimal, RefDatasets, RefFictional, RefMonument, RefPerson, RefPongiste, RefPrice, RefRecord, RefWord } from './types'
 import people from './people.json'
 import animals from './animals.json'
 import monuments from './monuments.json'
@@ -6,6 +6,7 @@ import fictional from './fictional.json'
 import words from './words.json'
 import prices from './prices.json'
 import records from './records.json'
+import pongistes from './pongistes.json'
 
 /**
  * Base de référence (construite par `npm run build:reference`), à n'importer que côté serveur :
@@ -20,5 +21,6 @@ export function loadReference(): RefDatasets {
     words: words as RefWord[],
     prices: prices as RefPrice[],
     records: records as RefRecord[],
+    pongistes: pongistes as RefPongiste[],
   }
 }

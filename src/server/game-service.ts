@@ -17,7 +17,7 @@ import { HEX_COLOR } from '@/lib/team-colors'
 import { matchesAnswer } from '@/lib/matching'
 import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
-import { buildOutline, withFlagBoards, withIntros } from './quiz-rows'
+import { buildOutline, withBoards, withIntros } from './quiz-rows'
 import { WHEEL_SEGMENTS, pickSegment, wheelScoreChanges } from '@/lib/wheel'
 import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
@@ -33,7 +33,7 @@ export interface Deps {
 /** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
 async function quizRows(d: Deps, quizId: string): Promise<QuizItemRow[]> {
   const rows = await d.store.getQuizItems(quizId)
-  return d.introScreens ? withFlagBoards(withIntros(rows)) : rows
+  return d.introScreens ? withBoards(withIntros(rows)) : rows
 }
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}

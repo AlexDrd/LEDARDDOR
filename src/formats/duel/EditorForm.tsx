@@ -7,8 +7,11 @@ import { requestReplace } from '@/client/generate'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
+import { CALC_LEVELS, calcAt, calcLevelOf, pickCalcs, type CalcLevel } from '@/lib/generate/calculs'
 import { validateQuestionContent } from '../registry'
 import { ItemPhoto } from '../shared/ItemPhoto'
+import { NameSearch } from '../shared/NameSearch'
+import { normalizeAnswer } from '@/lib/matching'
 import type { EditorProps } from '../types'
 import type { DuelContent } from './definition'
 import { Preview } from './Preview'
@@ -49,6 +52,9 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
     initial?.variant === 'calcul' && initial.calcs.length
       ? initial.calcs.map((c) => ({ rowId: rowId(), q: c.q, a: c.a }))
       : times(5, emptyCalc))
+  const [wordQuery, setWordQuery] = useState('')
+  const [calcLevels, setCalcLevels] = useState<CalcLevel[]>([])
+  const [calcCount, setCalcCount] = useState(20)
   const [faces, setFaces] = useState<FaceState[]>(() =>
     initial?.variant === 'visages' && initial.faces.length
       ? initial.faces.map((f) => ({ ...emptyFace(), name: f.name, image: f.image }))
@@ -82,8 +88,30 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
   function patchFace(id: string, change: Partial<FaceState>) {
     setFaces((xs) => xs.map((x) => (x.rowId === id ? { ...x, ...change } : x)))
   }
+  /** Mot choisi dans la recherche : ajouté en fin de liste avec sa définition (sauf s'il y est déjà). */
+  function addWord(word: string, def: string) {
+    setWordQuery('')
+    if (words.some((w) => normalizeAnswer(w) === normalizeAnswer(word))) return
+    setWordsText((t) => `${t.trimEnd()}${t.trim() ? '\n' : ''}${word} | ${def}`)
+  }
   function patchCalc(id: string, change: Partial<CalcState>) {
     setCalcs((xs) => xs.map((x) => (x.rowId === id ? { ...x, ...change } : x)))
+  }
+  /** « Générer » : remplace la liste par des calculs des catégories cochées (toutes si aucune), en crescendo. */
+  function generateCalcs() {
+    if (filledCalcs.length > 0 && !window.confirm('Remplacer les calculs déjà saisis ?')) return
+    setCalcs(pickCalcs({ levels: calcLevels, count: calcCount }, Math.random).map((c) => ({ rowId: rowId(), ...c })))
+  }
+  /** « Changer » un calcul : un autre de la même catégorie (reconnue d'après l'énoncé, « mixte » sinon). */
+  function replaceCalc(id: string) {
+    const row = calcs.find((c) => c.rowId === id)
+    const level = calcLevelOf(row?.q ?? '') ?? 'mixtes'
+    try {
+      const next = calcAt(level, new Set(calcs.map((c) => c.q.trim())), Math.random)
+      patchCalc(id, next)
+    } catch {
+      // Catégorie épuisée (très improbable) : la ligne reste telle quelle.
+    }
   }
   async function upload(id: string, blob: Blob) {
     patchFace(id, { busy: true, error: null })
@@ -95,14 +123,16 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
     }
   }
 
-  /** « Changer » (contenu généré) : un autre visage connu, jamais déjà présent dans la grille. */
-  async function replaceFace(id: string) {
-    if (origin?.kind !== 'visages') return
+  // Catégories choisies à la génération ; une grille rouverte tire parmi toutes.
+  const categories = origin?.kind === 'visages' ? origin.categories : 'all'
+  /** « Changer » : un autre visage connu, jamais déjà présent dans la grille ; `pick` : celui choisi dans la recherche. */
+  async function replaceFace(id: string, pick?: string) {
     const replaced = faces.find((f) => f.rowId === id)?.name.trim() ?? ''
-    patchFace(id, { fetching: true, error: null })
+    patchFace(id, { fetching: true, error: null, ...(pick ? { name: pick } : {}) })
     try {
       const item = await requestReplace({
-        kind: 'visages', categories: origin.categories, current: faces.map((f) => f.name.trim()).filter(Boolean), ...(replaced ? { replace: replaced } : {}),
+        kind: 'visages', categories, current: faces.map((f) => f.name.trim()).filter(Boolean), ...(replaced ? { replace: replaced } : {}),
+        ...(pick ? { pick } : {}),
       })
       if ('image' in item && 'name' in item) patchFace(id, { name: item.name, image: item.image, fetching: false })
       else patchFace(id, { fetching: false, error: 'Aucun autre visage disponible.' })
@@ -176,6 +206,10 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
         <h2 className={h2}>2. Le contenu</h2>
         {variant === 'orthographe' ? (
           <>
+            <label className="flex flex-col gap-1">Ajouter un mot de la base (avec sa définition)
+              <NameSearch value={wordQuery} onChange={setWordQuery} onPick={(r) => addWord(r.name, r.detail)} kind="mot" className={field}
+                placeholder="Tape le début d’un mot : chrysanthème, cirrhose…" />
+            </label>
             <label className="flex flex-col gap-1">Mots (un par ligne ; définition facultative après une barre : « cirrhose | maladie du foie »)
               <textarea value={wordsText} onChange={(e) => setWordsText(e.target.value)} className={field} rows={10} />
             </label>
@@ -185,6 +219,26 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
 
         {variant === 'calcul' ? (
           <>
+            <div className="flex flex-col gap-3 rounded-2xl border border-gold/40 bg-black/25 p-4">
+              <p className="text-sm tracking-[0.3em] text-gold-light">✨ GÉNÉRER DES CALCULS</p>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-sm text-cream/70">Catégories (aucune cochée = toutes, du plus simple au plus dur ; résultat entre 0 et 5 000)</legend>
+                {CALC_LEVELS.map((l) => (
+                  <label key={l.id} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={calcLevels.includes(l.id)} className="h-5 w-5 accent-[#C9A24B]"
+                      onChange={() => setCalcLevels((xs) => (xs.includes(l.id) ? xs.filter((x) => x !== l.id) : [...xs, l.id]))} />
+                    {l.label}
+                  </label>
+                ))}
+              </fieldset>
+              <label className="flex items-center gap-2 text-sm">Nombre de calculs
+                <select value={calcCount} onChange={(e) => setCalcCount(Number(e.target.value))} className={`${field} w-24`}>
+                  {[10, 15, 20, 30, 40].map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </label>
+              <button type="button" className={`${btn} w-fit`} onClick={generateCalcs}>Générer</button>
+              <p className="text-xs text-cream/60">Tout reste modifiable ; « ↻ Changer » sur une ligne donne un autre calcul de la même catégorie.</p>
+            </div>
             {calcs.map((c, i) => (
               <fieldset key={c.rowId} className="flex flex-col gap-3 rounded-2xl border border-white/15 p-3">
                 <legend className="px-2 font-bold">Ligne {i + 1}</legend>
@@ -194,7 +248,10 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
                 <label className="flex flex-col gap-1">Résultat
                   <input value={c.a} onChange={(e) => patchCalc(c.rowId, { a: e.target.value })} className={field} placeholder="ex. 56 ou 3,5" />
                 </label>
-                <button type="button" className={`${small} w-fit`} onClick={() => setCalcs((xs) => xs.filter((x) => x.rowId !== c.rowId))}>Retirer</button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={small} onClick={() => replaceCalc(c.rowId)}>↻ Changer</button>
+                  <button type="button" className={small} onClick={() => setCalcs((xs) => xs.filter((x) => x.rowId !== c.rowId))}>Retirer</button>
+                </div>
               </fieldset>
             ))}
             <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={calcs.length >= MAX_CALCS}
@@ -212,7 +269,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
               <fieldset key={f.rowId} className="flex flex-col gap-3 rounded-2xl border border-white/15 p-3">
                 <legend className="px-2 font-bold">Visage {i + 1}</legend>
                 <label className="flex flex-col gap-1">Nom
-                  <input value={f.name} onChange={(e) => patchFace(f.rowId, { name: e.target.value })} className={field} />
+                  <NameSearch value={f.name} onChange={(name) => patchFace(f.rowId, { name })} onPick={(r) => void replaceFace(f.rowId, r.name)}
+                    kind="visage" className={field} busy={f.fetching} disabled={f.fetching} placeholder="Tape un nom : la photo vient de la base" />
                 </label>
                 {f.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -228,11 +286,9 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
                 {f.busy ? <p role="status" className="text-sm">Envoi de l&apos;image…</p> : null}
                 {f.error ? <p role="alert" className="text-sm text-red-300">{f.error}</p> : null}
                 <div className="flex flex-wrap gap-2">
-                  {origin?.kind === 'visages' ? (
-                    <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceFace(f.rowId)}>
-                      {f.fetching ? 'Recherche…' : '↻ Changer'}
-                    </button>
-                  ) : null}
+                  <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceFace(f.rowId)}>
+                    {f.fetching ? 'Recherche…' : '↻ Changer'}
+                  </button>
                   <button type="button" className={small} disabled={faces.length <= MIN_FACES}
                     onClick={() => setFaces((xs) => xs.filter((x) => x.rowId !== f.rowId))}>Retirer</button>
                 </div>

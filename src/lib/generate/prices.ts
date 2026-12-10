@@ -1,6 +1,7 @@
 import type { RefPrice } from '@/data/reference/types'
 import { normalizeAnswer } from '@/lib/matching'
 import { NotEnoughError, shuffle, type Rand } from './random'
+import { searchByName } from './search'
 
 const fresh = (prices: readonly RefPrice[], exclude: ReadonlySet<string>) => prices.filter((p) => !exclude.has(normalizeAnswer(p.name)))
 
@@ -22,4 +23,9 @@ export function pickPriceReplacement(prices: readonly RefPrice[], o: { exclude: 
   const p = pool.find((x) => !o.themes.has(x.theme)) ?? pool[0]
   if (!p) throw new NotEnoughError('Plus d’objets inédits.')
   return p
+}
+
+/** Recherche dans la base du Juste Prix (voir `searchByName`). */
+export function searchPrices(prices: readonly RefPrice[], query: string, limit = 8): RefPrice[] {
+  return searchByName(prices, query, limit)
 }

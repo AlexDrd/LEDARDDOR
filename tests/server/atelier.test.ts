@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { afterAll, describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import {
-  QuestionInvalidError, createQuiz, createTheme, deleteQuestion, getQuizItemInputs, saveQuestion, setQuizItems,
+  QuestionInvalidError, countGamesByQuiz, countQuestionsByTheme, createQuiz, createTheme, deleteQuestion, deleteQuiz, deleteTheme, getQuizItemInputs, saveQuestion, setQuizItems,
 } from '@/server/atelier'
 
 if (existsSync('.env.local')) {
@@ -73,6 +73,45 @@ function defineSuite(): void {
     await deleteQuestion(db, q2.id)
     expect(await getQuizItemInputs(db, quizId)).toEqual([])
     expect((await db.from('questions').select('id').eq('id', q2.id)).data).toEqual([])
+  })
+
+  it('supprimer un quiz emporte ses éléments et ses parties, pas ses questions', async () => {
+    const tid = (await createTheme(db, 'Thème suppression quiz test')).id
+    const qid = (await createQuiz(db, 'Quiz à supprimer test')).id
+    try {
+      const q = await saveQuestion(db, { themeId: tid, format: 'swap-face', content, points: 1 })
+      await setQuizItems(db, qid, [{ kind: 'question', questionId: q.id }])
+      const code = `T${Date.now().toString(36).slice(-5).toUpperCase()}`
+      const ins = await db.from('games').insert({ code, quiz_id: qid, host_channel: 'test', state: { phase: 'lobby' } })
+      expect(ins.error).toBeNull()
+      expect((await countGamesByQuiz(db))[qid]).toEqual({ total: 1, open: 1 })
+      await deleteQuiz(db, qid)
+      expect((await db.from('quizzes').select('id').eq('id', qid)).data).toEqual([])
+      expect((await db.from('games').select('id').eq('code', code)).data).toEqual([])
+      expect((await db.from('quiz_items').select('quiz_id').eq('quiz_id', qid)).data).toEqual([])
+      expect((await db.from('questions').select('id').eq('id', q.id)).data).toHaveLength(1)
+    } finally {
+      await db.from('games').delete().eq('quiz_id', qid)
+      await db.from('quizzes').delete().eq('id', qid)
+      await db.from('themes').delete().eq('id', tid)
+    }
+  })
+
+  it('supprimer un thème emporte ses questions et les retire des quiz', async () => {
+    const tid = (await createTheme(db, 'Thème à supprimer test')).id
+    const qid = (await createQuiz(db, 'Quiz suppression thème test')).id
+    try {
+      const q = await saveQuestion(db, { themeId: tid, format: 'swap-face', content, points: 1 })
+      await setQuizItems(db, qid, [{ kind: 'question', questionId: q.id }, { kind: 'title', label: 'Pause' }])
+      expect((await countQuestionsByTheme(db))[tid]).toBe(1)
+      await deleteTheme(db, tid)
+      expect((await db.from('themes').select('id').eq('id', tid)).data).toEqual([])
+      expect((await db.from('questions').select('id').eq('id', q.id)).data).toEqual([])
+      expect(await getQuizItemInputs(db, qid)).toEqual([{ kind: 'title', label: 'Pause' }])
+    } finally {
+      await db.from('quizzes').delete().eq('id', qid)
+      await db.from('themes').delete().eq('id', tid)
+    }
   })
 }
 

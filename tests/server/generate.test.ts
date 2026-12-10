@@ -3,8 +3,10 @@ import type { RefDatasets } from '@/data/reference/types'
 import { getFormat } from '@/formats/registry'
 import { seeded, ImagesUnavailableError, NotEnoughError } from '@/lib/generate/random'
 import { copyImageToMedia } from '@/server/copy-image'
-import { createDrapeauxPage, generateContent, generateOne, type GenDeps } from '@/server/generate'
+import { fillReserve, generateContent, generateOne, measuredPool, searchReference, type GenDeps } from '@/server/generate'
+import { drawQuestions, pickFromBank } from '@/server/draw'
 import type { QuestionRow } from '@/server/atelier'
+import type { FormatId } from '@/formats/types'
 
 const IMG = 'https://upload.wikimedia.org/x'
 const SRC = 'https://fr.wikipedia.org/wiki/X'
@@ -15,6 +17,7 @@ const ref: RefDatasets = {
   fictional: Array.from({ length: 30 }, (_, i) => ({ id: `seed:f${i}`, name: `Héros ${i}`, heightM: 11 + i * 3, work: 'Œuvre', source: SRC, image: `${IMG}/f${i}.jpg` })),
   words: Array.from({ length: 50 }, (_, i) => ({ word: `mot${i}`, level: ((i % 5) + 1) as 1, def: `déf ${i}` })),
   prices: Array.from({ length: 30 }, (_, i) => ({ id: `seed:o${i}`, name: `Objet ${i}`, price: 10 * (i + 1), theme: (['experience', 'service', 'maison', 'mode', 'loisir', 'tech', 'vehicule', 'animal', 'gastronomie', 'insolite'] as const)[i % 10], source: SRC, image: `${IMG}/o${i}.jpg` })),
+  pongistes: Array.from({ length: 12 }, (_, i) => ({ id: `Q${900 + i}`, name: `Pongiste ${i}`, sex: 'F' as const, countryCode: (['de', 'fr', 'lu', 'gb-eng'] as const)[i % 4], bornIn: 'Chine', rank: i < 4 ? i + 1 : undefined, fame: 10, source: SRC, image: `${IMG}/t${i}.jpg` })),
   records: [
     ...Array.from({ length: 30 }, (_, i) => ({ id: `seed:v${i}`, set: 'vitesses' as const, name: `Bolide ${i}`, value: Math.round(1.25 ** i * 10), anecdote: `Record ${i}`, source: SRC, image: `${IMG}/v${i}.jpg` })),
     ...Array.from({ length: 30 }, (_, i) => ({ id: `seed:pop${i}`, set: 'pays-population' as const, name: `Pays ${i}`, value: Math.round(1.25 ** i * 1000), fame: 100 + i, source: SRC, image: `${IMG}/pop${i}.jpg` })),
@@ -57,6 +60,14 @@ describe('generateContent', () => {
     expect(c.words).toHaveLength(20)
     expect(c.words).not.toContain('mot0')
     expect(c.defs).toHaveLength(20)
+  })
+  it('Calcul mental : 20 calculs valides, catégories choisies respectées', async () => {
+    const c = await generateContent({ kind: 'calcul', levels: ['additions', 'mixtes'] }, deps())
+    expect(valid('duel', c)).toBe(true)
+    if (!('variant' in c) || c.variant !== 'calcul') throw new Error('variante')
+    expect(c.calcs).toHaveLength(20)
+    expect(c.calcs.slice(0, 10).every((x) => x.q.includes('+') && !x.q.includes('×'))).toBe(true)
+    expect(c.calcs.slice(10).every((x) => x.q.includes('×'))).toBe(true)
   })
   it('Classement animaux : valide, en kg, sources Wikipédia', async () => {
     const c = await generateContent({ kind: 'classement', set: 'animaux-poids' }, deps())
@@ -138,6 +149,18 @@ describe('generateOne', () => {
   })
 })
 
+describe('generateOne Drapeaux', () => {
+  it('Changer de pays : ni le pays affiché, ni un pays déjà dans la banque', async () => {
+    const questions: QuestionRow[] = [{ id: 'q', themeId: 't', format: 'drapeaux', content: { countryCode: 'de' }, points: 1 }]
+    for (let s = 0; s < 30; s++) {
+      const r = await generateOne({ kind: 'drapeau', current: ['fr'] }, deps({ questions, rand: seeded(s) }))
+      if (!('countryCode' in r)) throw new Error('forme')
+      expect(['fr', 'de']).not.toContain(r.countryCode)
+      expect(r.country.length).toBeGreaterThan(0)
+    }
+  })
+})
+
 describe('generateOne Juste Prix', () => {
   it('Changer un objet : inédit, d’un thème absent du ticket, prix fourni', async () => {
     const current = ['Objet 0', 'Objet 1', 'Objet 2'] // thèmes experience, service, maison
@@ -147,43 +170,173 @@ describe('generateOne Juste Prix', () => {
     expect(['experience', 'service', 'maison']).not.toContain(ref.prices.find((p) => p.name === r.name)!.theme)
     expect(r.image).toMatch(/^copie\//)
   })
+  it('objet choisi dans la recherche : celui-là, prix de la base, image copiée', async () => {
+    const r = await generateOne({ kind: 'juste-prix', current: ['Objet 0'], pick: 'objet 7' }, deps())
+    expect(r).toEqual({ name: 'Objet 7', price: 80, image: 'copie/o7.jpg' })
+  })
+  it('objet choisi absent de la base : erreur lisible', async () => {
+    await expect(generateOne({ kind: 'juste-prix', current: [], pick: 'Licorne' }, deps())).rejects.toThrow('introuvable')
+  })
 })
 
-describe('createDrapeauxPage', () => {
-  it('réutilise un thème « drapeaux » existant malgré la casse', async () => {
-    const created: string[] = []
-    const db = {
-      listThemes: async () => [{ id: 'tx', name: 'drapeaux ' }],
-      createTheme: async (name: string) => { created.push(name); return { id: 'new' } },
-      saveQuestion: async (input: { themeId: string }) => { expect(input.themeId).toBe('tx'); return { id: 'q' } },
-    }
-    await createDrapeauxPage({ ...deps(), db })
-    expect(created).toEqual([])
-  })
-  it('drapeaux non copiables : erreur « indisponibles », rien n’est enregistré', async () => {
-    const saveQuestion = vi.fn(async () => ({ id: 'q' }))
-    const db = { listThemes: async () => [], createTheme: async () => ({ id: 't' }), saveQuestion }
-    await expect(createDrapeauxPage({ ...deps({ copy: async () => { throw new Error('x') } }), db })).rejects.toThrow(ImagesUnavailableError)
-    expect(saveQuestion).not.toHaveBeenCalled()
-  })
-  it('crée le thème une seule fois et 6 questions de pays inédits', async () => {
-    const themes: { id: string; name: string }[] = []
-    const saved: { themeId: string; format: string; content: { countryCode: string; flagImage: string } }[] = []
-    const db = {
+/** Banque en mémoire : thèmes et questions créés par les générateurs. */
+function memoryDb(themes: { id: string; name: string }[] = []) {
+  const saved: { themeId: string; format: FormatId; content: unknown; points: number }[] = []
+  return {
+    saved, themes,
+    db: {
       listThemes: async () => themes,
       createTheme: async (name: string) => { const t = { id: `t${themes.length}`, name }; themes.push(t); return { id: t.id } },
-      saveQuestion: async (input: { themeId: string; format: 'drapeaux'; content: unknown; points: number }) => {
-        saved.push(input as never)
-        return { id: `q${saved.length}` }
-      },
+      saveQuestion: async (input: { themeId: string; format: FormatId; content: unknown; points: number }) => { saved.push(input); return { id: `q${saved.length}` } },
+    },
+  }
+}
+
+describe('fillReserve', () => {
+  it('drapeaux : N questions inédites (ni dans la banque, ni deux fois dans la fournée), enregistrées dans le thème', async () => {
+    const { db, saved } = memoryDb()
+    const questions: QuestionRow[] = [{ id: 'x', themeId: 'autre', format: 'drapeaux', content: { countryCode: 'fr' }, points: 1 }]
+    const r = await fillReserve({ themeId: 'geo', count: 10, request: { kind: 'drapeaux' } }, { ...deps({ questions }), db })
+    expect(r.created).toBe(10)
+    const codes = saved.map((x) => (x.content as { countryCode: string }).countryCode)
+    expect(new Set(codes).size).toBe(10)
+    expect(codes).not.toContain('fr')
+    expect(saved.every((x) => x.themeId === 'geo' && x.format === 'drapeaux' && getFormat('drapeaux').schema.safeParse(x.content).success)).toBe(true)
+  })
+  it('Juste Prix : jamais deux fois le même objet dans la fournée', async () => {
+    const { db, saved } = memoryDb()
+    await fillReserve({ themeId: 'jp', count: 5, request: { kind: 'juste-prix', count: 4 } }, { ...deps(), db })
+    const names = saved.flatMap((x) => (x.content as { items: { name: string }[] }).items.map((i) => i.name))
+    expect(names).toHaveLength(20)
+    expect(new Set(names).size).toBe(20)
+    expect(saved.every((x) => x.format === 'juste-prix')).toBe(true)
+  })
+  it('plus assez d’inédits en route : garde ce qui est créé et dit pourquoi', async () => {
+    const { db } = memoryDb()
+    const r = await fillReserve({ themeId: 'jp', count: 20, request: { kind: 'juste-prix', count: 6 } }, { ...deps(), db })
+    expect(r.created).toBe(5) // 30 objets dans la base, 6 par ticket
+    expect(r.stopped).toBeTruthy()
+  })
+  it('rien de créé (images indisponibles) : erreur, rien d’enregistré', async () => {
+    const { db, saved } = memoryDb()
+    await expect(fillReserve({ themeId: 'g', count: 3, request: { kind: 'drapeaux' } }, { ...deps({ copy: async () => { throw new Error('x') } }), db }))
+      .rejects.toThrow(ImagesUnavailableError)
+    expect(saved).toEqual([])
+  })
+  it('duel : le format suit la variante', async () => {
+    const { db, saved } = memoryDb()
+    await fillReserve({ themeId: 'd', count: 2, request: { kind: 'calcul' } }, { ...deps(), db })
+    expect(saved.map((x) => x.format)).toEqual(['duel', 'duel'])
+  })
+})
+
+describe('pioche du quiz', () => {
+  const row = (id: string, format: FormatId, themeId = 'geo'): QuestionRow => ({ id, themeId, format, content: {}, points: 1 })
+  const bank = [row('d1', 'drapeaux'), row('d2', 'drapeaux'), row('d3', 'drapeaux', 'autre'), row('d4', 'drapeaux'), row('j1', 'juste-prix')]
+  const usage = { d2: [{ id: 'quizB', title: 'Autre quiz' }], d4: [{ id: 'quizA', title: 'Ce quiz' }] }
+  it('jamais utilisées dans un autre quiz, ni déjà dans celui-ci ; le thème filtre', () => {
+    const base = { format: 'drapeaux' as const, count: 6, quizId: 'quizA', exclude: ['d1'] }
+    expect(pickFromBank(bank, usage, base, seeded(1)).map((q) => q.id).sort()).toEqual(['d3', 'd4'])
+    expect(pickFromBank(bank, usage, { ...base, themeId: 'geo' }, seeded(1)).map((q) => q.id)).toEqual(['d4'])
+  })
+  it('drapeaux qui manquent : créés à la volée dans le thème « Drapeaux » (réutilisé malgré la casse)', async () => {
+    const { db, saved, themes } = memoryDb([{ id: 'tx', name: 'drapeaux ' }])
+    const r = await drawQuestions({ format: 'drapeaux', count: 6, quizId: 'quizA', exclude: [] }, { ...deps({ questions: bank }), db, usage })
+    expect(r.questions).toHaveLength(6)
+    expect(r.missing).toBe(0)
+    expect(saved).toHaveLength(3) // d1, d3, d4 piochés ; 3 créés
+    expect(saved.every((x) => x.themeId === 'tx')).toBe(true)
+    expect(themes).toHaveLength(1)
+  })
+  it('têtes : thème « Le jeu du raciste » créé au besoin ; autres jeux : on signale ce qui manque', async () => {
+    const { db, themes } = memoryDb()
+    const heads = await drawQuestions({ format: 'raciste', count: 3, quizId: 'q', exclude: [] }, { ...deps(), db, usage: {} })
+    expect(heads.questions).toHaveLength(3)
+    expect(themes.map((t) => t.name)).toEqual(['Le jeu du raciste'])
+    const jp = await drawQuestions({ format: 'juste-prix', count: 1, quizId: 'q', exclude: ['j1'] }, { ...deps({ questions: bank }), db, usage: {} })
+    expect(jp).toEqual({ questions: [], missing: 1 })
+  })
+})
+
+describe('Le jeu du raciste', () => {
+  it('Changer : un autre pongiste, absent de la banque et du formulaire, photo copiée', async () => {
+    const questions: QuestionRow[] = [{ id: 'x', themeId: 't', format: 'raciste', content: { name: 'Pongiste 0' }, points: 1 }]
+    for (let s = 0; s < 10; s++) {
+      const r = await generateOne({ kind: 'raciste', current: ['Pongiste 1'] }, deps({ questions, rand: seeded(s) }))
+      if (!('photo' in r)) throw new Error('forme')
+      expect(['Pongiste 0', 'Pongiste 1']).not.toContain(r.name)
+      expect(r.photo).toMatch(/^copie\/t\d+\.jpg$/)
+      expect(getFormat('raciste').schema.safeParse(r).success).toBe(true)
     }
-    const questions: QuestionRow[] = [{ id: 'x', themeId: 't', format: 'drapeaux', content: { countryCode: 'fr' }, points: 1 }]
-    const first = await createDrapeauxPage({ ...deps({ questions }), db })
-    await createDrapeauxPage({ ...deps({ questions }), db })
-    expect(themes).toEqual([{ id: 't0', name: 'Drapeaux' }])
-    expect(first.questionIds).toHaveLength(6)
-    expect(saved).toHaveLength(12)
-    expect(saved.some((s) => s.content.countryCode === 'fr')).toBe(false)
-    expect(saved.every((s) => s.format === 'drapeaux' && s.content.flagImage.startsWith('copie/'))).toBe(true)
+  })
+})
+
+describe('recherche dans la base depuis les éditeurs', () => {
+  it('mesure : par jeu d’origine, sinon par unité (tous les jeux de cette unité), sans doublon', () => {
+    expect(measuredPool(ref, { pairSet: 'vitesses' }).every((m) => m.name.startsWith('Bolide'))).toBe(true)
+    const kg = measuredPool(ref, { unit: ' KG ' })
+    expect(kg.some((m) => m.name === 'Animal 3')).toBe(true)
+    expect(new Set(kg.map((m) => m.name)).size).toBe(kg.length)
+    const m = measuredPool(ref, { unit: 'm' }).map((x) => x.name)
+    expect(m).toContain('Monument 2')
+    expect(m).toContain('Héros 2')
+    expect(measuredPool(ref, { unit: 'parsecs' })).toEqual([])
+    expect(measuredPool(ref, {})).toEqual([])
+  })
+  it('résultats lisibles : valeur avec unité, catégorie, définition, pays, prix', () => {
+    expect(searchReference(ref, 'mesure', 'animal 3', { unit: 'kg' })[0]).toEqual({ name: 'Animal 3', detail: '2,2 kg', image: `${IMG}/a3.jpg` })
+    expect(searchReference(ref, 'visage', 'star 4')[0]).toMatchObject({ name: 'Star 4', detail: 'Sport' })
+    expect(searchReference(ref, 'mot', 'mot7')[0]).toEqual({ name: 'mot7', detail: 'déf 7' })
+    expect(searchReference(ref, 'pongiste', 'pongiste 1')[0]).toMatchObject({ name: 'Pongiste 1', detail: 'France' })
+    expect(searchReference(ref, 'prix', 'objet 2')[0]).toMatchObject({ name: 'Objet 2', detail: '30 €' })
+    expect(searchReference(ref, 'mesure', 'animal', { unit: 'kg' })).toHaveLength(8)
+  })
+})
+
+describe('choisir un élément précis (pick)', () => {
+  it('mesure : valeur, source, anecdote et photo copiée', async () => {
+    expect(await generateOne({ kind: 'mesure', pick: 'bolide 4', rankingSet: 'vitesses' }, deps()))
+      .toEqual({ name: 'Bolide 4', value: 24, source: SRC, image: 'copie/v4.jpg', anecdote: 'Record 4', unit: 'km/h' })
+    expect(await generateOne({ kind: 'mesure', pick: 'Animal 3', unit: 'kg' }, deps())).toMatchObject({ name: 'Animal 3', value: 2.2, image: 'copie/a3.jpg' })
+    await expect(generateOne({ kind: 'mesure', pick: 'Licorne', unit: 'kg' }, deps())).rejects.toThrow('introuvable')
+  })
+  it('visage, mot, pongiste', async () => {
+    expect(await generateOne({ kind: 'visages', categories: 'all', current: [], pick: 'star 9' }, deps())).toEqual({ name: 'Star 9', image: 'copie/p9.jpg' })
+    expect(await generateOne({ kind: 'orthographe', current: ['mot1'], index: 0, pick: 'MOT12' }, deps())).toEqual({ word: 'mot12', def: 'déf 12' })
+    expect(await generateOne({ kind: 'raciste', current: [], pick: 'Pongiste 2' }, deps())).toMatchObject({ name: 'Pongiste 2', country: 'Luxembourg', photo: 'copie/t2.jpg' })
+  })
+  it('photo qui ne se copie pas : erreur claire', async () => {
+    await expect(generateOne({ kind: 'visages', categories: 'all', current: [], pick: 'Star 9' }, deps({ copy: async () => { throw new Error('404') } })))
+      .rejects.toThrow(ImagesUnavailableError)
+  })
+})
+
+describe('« Changer » sur une question rouverte (sans jeu d’origine)', () => {
+  it('classement : tire dans les jeux de la même unité', async () => {
+    const current = [{ name: 'Bolide 1', value: 13 }, { name: 'Bolide 8', value: 60 }, { name: 'Bolide 15', value: 284 }, { name: 'Bolide 22', value: 1355 }]
+    const r = await generateOne({ kind: 'classement', unit: 'km/h', current, index: 1 }, deps())
+    expect('name' in r && r.name.startsWith('Bolide')).toBe(true)
+    expect(current.map((c) => c.name)).not.toContain('name' in r ? r.name : '')
+  })
+  it('comparaison : une paire de la même unité ; unité inconnue : message', async () => {
+    const r = await generateOne({ kind: 'comparaison', unit: 'kg', current: ['Animal 1'] }, deps())
+    if (!('a' in r)) throw new Error('paire')
+    expect([r.a.name, r.b.name].every((n) => n.startsWith('Animal'))).toBe(true)
+    await expect(generateOne({ kind: 'comparaison', unit: 'parsecs', current: [] }, deps())).rejects.toThrow('Unité inconnue')
+  })
+})
+
+describe('recherche hors unité (personnage fictif dans une question en kg)', () => {
+  it('propose le reste de la base après la bonne unité, marqué « valeur à taper »', () => {
+    const found = searchReference(ref, 'mesure', 'héros 2', { unit: 'kg' })
+    expect(found[0]).toEqual({ name: 'Héros 2', detail: '17 m', image: `${IMG}/f2.jpg`, outside: true })
+    expect(found.length).toBeLessThanOrEqual(5)
+    expect(found.every((r) => r.outside)).toBe(true)
+    expect(searchReference(ref, 'mesure', 'animal', { unit: 'kg' }).some((r) => r.outside)).toBe(false)
+  })
+  it('choisi : photo copiée, lien et valeur dans son unité d’origine', async () => {
+    expect(await generateOne({ kind: 'mesure', pick: 'Héros 2', unit: 'kg', outside: true }, deps()))
+      .toMatchObject({ name: 'Héros 2', value: 17, unit: 'm', source: SRC, image: 'copie/f2.jpg' })
+    await expect(generateOne({ kind: 'mesure', pick: 'Héros 2', unit: 'kg' }, deps())).rejects.toThrow('introuvable')
   })
 })

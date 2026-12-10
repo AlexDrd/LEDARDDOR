@@ -10,14 +10,20 @@ import { btn, field } from '@/components/AtelierShell'
 import { formatNumber, parseNumber } from '../comparaison/parse-number'
 import { validateQuestionContent } from '../registry'
 import { ItemPhoto } from '../shared/ItemPhoto'
+import { NameSearch } from '../shared/NameSearch'
+import type { SearchResult } from '@/server/generate'
+import { normalizeAnswer } from '@/lib/matching'
 import type { EditorProps } from '../types'
 import type { ClassementContent, ClassementItem } from './definition'
 import { Preview } from './Preview'
 
-/** `busy` : envoi de l'image ; `fetching` : récupération en cours (recherche Wikimedia ou lien). */
+/**
+ * `busy` : envoi de l'image ; `fetching` : récupération en cours (recherche Wikimedia, lien ou base).
+ * `from` : nom de l'élément dont viennent valeur, lien et photo ; si le nom tapé s'en écarte, on prévient.
+ */
 interface ItemState {
   id: string; name: string; image: string; valueText: string; source: string; anecdote: string
-  busy: boolean; fetching: boolean; error: string | null
+  busy: boolean; fetching: boolean; error: string | null; from?: string; hint?: string
 }
 
 const MIN_ITEMS = 4
@@ -37,7 +43,7 @@ const emptyItem = (taken: string[]): ItemState => ({
 })
 const fromItem = (it: ClassementItem): ItemState => ({
   id: it.id, name: it.name, image: it.image, valueText: formatNumber(it.value), source: it.source,
-  anecdote: it.anecdote ?? '', busy: false, fetching: false, error: null,
+  anecdote: it.anecdote ?? '', busy: false, fetching: false, error: null, from: it.name,
 })
 const toItem = (s: ItemState): ClassementItem => ({
   id: s.id, name: s.name.trim(), image: s.image, value: parseNumber(s.valueText) ?? 0, source: s.source.trim(),
@@ -76,16 +82,40 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
   function patch(id: string, change: Partial<ItemState>) {
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...change } : x)))
   }
-  /** « Changer » (contenu généré) : un autre élément de la base, toujours bien écarté des autres valeurs. */
+  // Jeu d'origine connu juste après « Générer » ; sinon (question rouverte, réserve) on cherche par unité.
+  const rankingSet = origin?.kind === 'classement' ? origin.set : undefined
+  const scope = { rankingSet, unit: unit.trim() || undefined }
+  const canReplace = rankingSet !== undefined || unit.trim() !== ''
+
+  /** Élément choisi dans les suggestions du nom : valeur, lien, anecdote et photo viennent de la base. */
+  async function pickItem(id: string, r: SearchResult) {
+    patch(id, { name: r.name, fetching: true, error: null, hint: undefined })
+    try {
+      const item = await requestReplace({ kind: 'mesure', pick: r.name, ...scope, ...(r.outside ? { outside: true } : {}) })
+      if (!('value' in item) || !('source' in item)) throw new Error('Élément introuvable dans la base.')
+      if (r.outside) {
+        // Autre unité (un personnage n'a qu'une taille) : photo et lien seulement, la valeur est à taper.
+        return patch(id, { name: item.name, image: item.image, valueText: '', source: item.source, anecdote: '', fetching: false, from: undefined,
+          hint: `La base n'a pas de valeur en ${unit.trim() || 'cette unité'} pour cet élément (seulement ${r.detail}) : tape-la.` })
+      }
+      patch(id, {
+        name: item.name, image: item.image, valueText: formatNumber(item.value), source: item.source,
+        anecdote: item.anecdote ?? '', fetching: false, from: item.name,
+      })
+    } catch (e) {
+      patch(id, { fetching: false, error: e instanceof Error ? e.message : 'Élément introuvable dans la base.' })
+    }
+  }
+  /** « Changer » : un autre élément de la base, toujours bien écarté des autres valeurs. */
   async function replaceItem(index: number) {
-    if (origin?.kind !== 'classement') return
+    if (!canReplace) return
     const target = items[index]
     patch(target.id, { fetching: true, error: null })
     try {
       const current = items.map((x) => ({ name: x.name.trim(), value: parseNumber(x.valueText) ?? 0 }))
-      const item = await requestReplace({ kind: 'classement', set: origin.set, current, index })
+      const item = await requestReplace({ kind: 'classement', set: rankingSet, unit: scope.unit, current, index })
       if ('value' in item && 'source' in item && 'name' in item) {
-        patch(target.id, { name: item.name, image: item.image, valueText: formatNumber(item.value), source: item.source, anecdote: item.anecdote ?? '', fetching: false })
+        patch(target.id, { name: item.name, image: item.image, valueText: formatNumber(item.value), source: item.source, anecdote: item.anecdote ?? '', fetching: false, from: item.name })
       } else {
         patch(target.id, { fetching: false, error: 'Aucun autre élément disponible.' })
       }
@@ -106,7 +136,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
     patch(id, { busy: true, error: null })
     try {
       const path = await uploadImage(blob, 'classement.png')
-      patch(id, { image: path, busy: false })
+      patch(id, { image: path, busy: false, from: undefined })
     } catch (e) {
       patch(id, { busy: false, error: userMessage(e, 'Envoi impossible.') })
     }
@@ -172,17 +202,23 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
               <button type="button" className={small} disabled={i === items.length - 1} onClick={() => move(i, 1)}>Descendre</button>
               <button type="button" className={small} disabled={items.length <= MIN_ITEMS}
                 onClick={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}>Retirer</button>
-              {origin?.kind === 'classement' ? (
+              {canReplace ? (
                 <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceItem(i)}>
                   {it.fetching ? 'Recherche…' : '↻ Changer'}
                 </button>
               ) : null}
             </div>
             <label className="flex flex-col gap-1">Nom
-              <input value={it.name} onChange={(e) => patch(it.id, { name: e.target.value })} className={field} />
+              <NameSearch value={it.name} onChange={(name) => patch(it.id, { name })} onPick={(r) => void pickItem(it.id, r)}
+                kind="mesure" scope={scope} className={field} busy={it.fetching} disabled={it.fetching}
+                placeholder={unit.trim() ? `Tape pour chercher (valeurs en ${unit.trim()})…` : 'Nom (indique l’unité pour chercher dans la base)'} />
             </label>
-            <label className="flex flex-col gap-1">Valeur
-              <input inputMode="decimal" value={it.valueText} onChange={(e) => patch(it.id, { valueText: e.target.value })} className={field} placeholder="ex. 1 234,5" />
+            {it.from && it.name.trim() && normalizeAnswer(it.name) !== normalizeAnswer(it.from) ? (
+              <p className="-mt-2 text-sm text-amber-200">Valeur, lien et photo viennent encore de « {it.from} » : choisis dans la liste ou mets-les à jour.</p>
+            ) : null}
+            {it.hint ? <p className="-mt-2 text-sm text-amber-200">{it.hint}</p> : null}
+            <label className="flex flex-col gap-1">Valeur{unit.trim() ? ` (${unit.trim()})` : ''}
+              <input inputMode="decimal" value={it.valueText} onChange={(e) => patch(it.id, { valueText: e.target.value, from: undefined, hint: undefined })} className={field} placeholder="ex. 1 234,5" />
             </label>
             {it.valueText.trim() !== '' && parseNumber(it.valueText) === null
               ? <p role="alert" className="-mt-2 text-sm text-red-300">Valeur illisible : écris un nombre (virgule acceptée).</p> : null}

@@ -15,6 +15,11 @@ const INTROS: Record<FormatId, IntroText> = {
     tagline: 'Deux célébrités, un seul visage',
     rule: 'Donnez le prénom de l’une suivi du nom de l’autre. La première équipe qui trouve marque le point.',
   },
+  raciste: {
+    title: 'Le jeu du raciste',
+    tagline: 'Trois têtes par tableau',
+    rule: 'Pour quel pays joue ce pongiste ? Tapez le pays : la première équipe qui trouve marque le point. Si personne ne trouve, son nom s’affiche en indice.',
+  },
   drapeaux: {
     title: 'Drapeaux',
     tagline: 'Six drapeaux par tableau',

@@ -10,7 +10,7 @@ export function headerLabel(s: HostSnapshot): string {
   if (!cur) return ''
   const name = cur.view
     ? getFormat(cur.view.format).label
-    : cur.kind === 'intro' && cur.intro?.board ? `Tableau de drapeaux ${cur.intro.board.number}/${cur.intro.board.count} (vide)`
+    : cur.kind === 'intro' && cur.intro?.board ? `Tableau ${cur.intro.format === 'drapeaux' ? 'de drapeaux' : `· ${getFormat(cur.intro.format).label}`} ${cur.intro.board.number}/${cur.intro.board.count} (vide)`
     : cur.kind === 'intro' ? `Annonce du jeu · ${cur.label ?? ''}` : (cur.label ?? (cur.kind === 'scores' ? 'Scores' : 'Titre'))
   const parts = [`${s.position}/${s.total}`, name]
   if (cur.kind === 'question') parts.push(`étape ${cur.step + 1}/${cur.steps}`)

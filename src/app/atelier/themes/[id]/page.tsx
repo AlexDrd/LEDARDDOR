@@ -4,10 +4,11 @@ import { notFound } from 'next/navigation'
 import { connection } from 'next/server'
 import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
-import { getTheme, listQuestions } from '@/server/atelier'
+import { getTheme, listQuestions, questionUsage } from '@/server/atelier'
 import { AtelierShell, btn } from '@/components/AtelierShell'
-import { FORMATS, questionLabel } from '@/formats/registry'
-import { DeleteQuestionButton } from '@/components/DeleteQuestionButton'
+import { FORMATS, questionSummary, themeFormat } from '@/formats/registry'
+import { ThemeQuestions } from '@/components/ThemeQuestions'
+import { ReservePanel } from '@/components/ReservePanel'
 
 async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
   await connection()
@@ -16,27 +17,32 @@ async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
   const db = getSupabaseAdmin()
   const theme = await getTheme(db, id)
   if (!theme) notFound()
-  const questions = await listQuestions(db, id)
+  const [questions, usage] = await Promise.all([listQuestions(db, id), questionUsage(db)])
+  const unused = questions.filter((q) => !usage[q.id]).length
+  // Thème au nom d'un jeu (« Juste prix ») : on n'y crée que ce jeu-là.
+  const only = themeFormat(theme.name)
+  const formats = only ? [only] : FORMATS
+  const items = questions.map((q) => ({
+    id: q.id, format: q.format, summary: questionSummary(q), points: q.points,
+    usedIn: (usage[q.id] ?? []).map((z) => z.title),
+  }))
+  // L'ordre des blocs suit celui des jeux ; un jeu présent dans le thème mais exclu par le nom reste listé.
+  const order = FORMATS.map((f) => ({ id: f.id, label: f.label }))
   return (
     <AtelierShell title={theme.name} back={{ href: '/atelier', label: 'Atelier' }}>
-      <ul className="flex flex-col gap-2">
-        {questions.map((q) => (
-          <li key={q.id} className="flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-3">
-            <Link href={`/atelier/questions/${q.id}`} className="flex-1">
-              {questionLabel(q)} <span className="text-cream/60">({q.points} pt)</span>
-            </Link>
-            <DeleteQuestionButton id={q.id} />
-          </li>
-        ))}
-        {questions.length === 0 ? <li className="text-cream/70">Aucune question dans ce thème.</li> : null}
-      </ul>
+      {questions.length > 0 ? (
+        <p className="text-cream/70">{questions.length} question{questions.length > 1 ? 's' : ''}, dont {unused} jamais utilisée{unused > 1 ? 's' : ''} dans un quiz.</p>
+      ) : null}
       <div className="flex flex-wrap gap-3">
-        {FORMATS.map((f) => (
+        {formats.map((f) => (
           <Link key={f.id} href={`/atelier/questions/new?theme=${id}&format=${f.id}`} className={`${btn} inline-flex items-center`}>
             Nouvelle question {f.label}
           </Link>
         ))}
       </div>
+      {only ? <p className="text-sm text-cream/60">Thème réservé au jeu « {only.label} » (d&apos;après son nom).</p> : null}
+      <ReservePanel themeId={id} formats={formats.map((f) => ({ id: f.id, label: f.label }))} />
+      <ThemeQuestions themeId={id} items={items} formats={order} />
     </AtelierShell>
   )
 }

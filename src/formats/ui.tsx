@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useState, type ComponentType } from 'react'
 import type { GenerateRequest } from '@/server/generate'
 import { GenerateBar } from './GenerateBar'
@@ -16,6 +17,8 @@ import { EditorForm as DuelEditor } from './duel/EditorForm'
 import { ScreenView as DuelScreen } from './duel/ScreenView'
 import { EditorForm as SwapFaceEditor } from './swap-face/EditorForm'
 import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
+import { EditorForm as RacisteEditor } from './raciste/EditorForm'
+import { ScreenView as RacisteScreen } from './raciste/ScreenView'
 
 /**
  * Composants d'interface par format (seul point d'import des composants de format).
@@ -30,13 +33,21 @@ export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewP
   classement: { ScreenView: ClassementScreen, EditorForm: ClassementEditor as ComponentType<EditorProps> },
   'juste-prix': { ScreenView: JustePrixScreen, EditorForm: JustePrixEditor as ComponentType<EditorProps> },
   duel: { ScreenView: DuelScreen, EditorForm: DuelEditor as ComponentType<EditorProps> },
+  raciste: { ScreenView: RacisteScreen, EditorForm: RacisteEditor as ComponentType<EditorProps> },
 }
 
 /**
  * Formulaire d'édition du format donné ; utilisable depuis un composant serveur (props sérialisables).
  * « Générer » remonte le formulaire avec le contenu généré (clé incrémentée) : son état repart de là.
  */
-export function FormatEditor({ format, ...props }: EditorProps & { format: FormatId }) {
+export function FormatEditor(props: EditorProps & { format: FormatId }) {
+  // Les pages visitées restent montées (cacheComponents → <Activity>) : sans clé, « Nouvelle question »
+  // rouvrirait le brouillon précédent. `bfcacheId` change à chaque nouvelle navigation, pas au retour arrière.
+  const { bfcacheId } = useRouter()
+  return <FormatEditorBody key={`${bfcacheId}:${props.format}:${props.themeId}:${props.questionId ?? 'new'}`} {...props} />
+}
+
+function FormatEditorBody({ format, ...props }: EditorProps & { format: FormatId }) {
   const [generated, setGenerated] = useState<{ n: number; content: unknown; origin: GenerateRequest } | null>(null)
   const ui = FORMAT_UI[format]
   if (!ui) return null

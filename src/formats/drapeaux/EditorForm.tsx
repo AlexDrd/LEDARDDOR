@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { requestReplace } from '@/client/generate'
 import { fetchViaServer, uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
@@ -37,6 +38,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState<{ message: string; retry: string | null } | null>(null)
   const [pickerBusy, setPickerBusy] = useState(false)
+  const [drawing, setDrawing] = useState(false)
+  const [drawError, setDrawError] = useState<string | null>(null)
   // Copie synchrone de `cs` : lue par les minuteries et les imports asynchrones (jamais d'état périmé).
   const csRef = useRef(cs)
   // Jeton anti-périmé partagé par l'import automatique et la zone d'image : le dernier lancé gagne.
@@ -113,6 +116,22 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     pause.current = setTimeout(() => applyCountry(value, false), 500)
   }
 
+  /** « Changer » : un autre pays au hasard, absent des questions déjà enregistrées ; son drapeau s'importe tout seul. */
+  async function drawCountry() {
+    setDrawing(true)
+    setDrawError(null)
+    try {
+      const item = await requestReplace({ kind: 'drapeau', current: csRef.current.countryCode ? [csRef.current.countryCode] : [] })
+      if (!('countryCode' in item)) throw new Error('Aucun autre pays disponible.')
+      setQuery(item.country)
+      applyCountry(item.country, true)
+    } catch (e) {
+      setDrawError(userMessage(e, 'Aucun autre pays disponible.'))
+    } finally {
+      setDrawing(false)
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     const points = Number(pointsText.trim())
@@ -149,7 +168,14 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
             {suggestCountries(query).map((c) => <option key={c.code} value={c.name} />)}
           </datalist>
         </label>
-        <p aria-live="polite" className="-mt-3 min-h-6 text-sm text-cream/70">{recognized ? `Reconnu : ${recognized.name}` : ''}</p>
+        <p aria-live="polite" className="-mt-3 min-h-6 text-sm text-cream/70">{recognized ? `Reconnu : ${recognized.name}` : 'Tape le nom d’un pays : son drapeau s’importe tout seul.'}</p>
+        <div className="-mt-2 flex flex-wrap items-center gap-3">
+          <button type="button" disabled={drawing || importing} onClick={() => void drawCountry()}
+            className="w-fit rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40">
+            {drawing ? 'Tirage…' : '↻ Changer : un autre pays au hasard'}
+          </button>
+          {drawError ? <p role="alert" className="text-sm text-red-300">{drawError}</p> : null}
+        </div>
         <label className="flex flex-col gap-1">Variantes acceptées
           <textarea value={cs.aliasText} onChange={(e) => update({ ...csRef.current, aliasText: e.target.value })} className={field} rows={3} placeholder="Une par ligne" />
         </label>

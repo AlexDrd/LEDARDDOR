@@ -5,10 +5,11 @@ import { NotEnoughError, seeded, weightedSample } from '@/lib/generate/random'
 import { pickCountries } from '@/lib/generate/drapeaux'
 import { pickFaces } from '@/lib/generate/faces'
 import { pickHarderWords, pickWords } from '@/lib/generate/words'
-import { MIN_RATIO, pickRanking, replaceInRanking, type Measured } from '@/lib/generate/ranking'
+import { MIN_RATIO, TIGHT_BAND, WIDE_RATIO, pickRanking, replaceInRanking, type Measured } from '@/lib/generate/ranking'
 import { pickPairs } from '@/lib/generate/pairs'
 import { bankExclusions } from '@/lib/generate/exclusions'
-import { pickPrices } from '@/lib/generate/prices'
+import { pickPrices, searchPrices } from '@/lib/generate/prices'
+import { CALC_LEVEL_IDS, calcAt, calcLevelOf, pickCalcs, type CalcLevel } from '@/lib/generate/calculs'
 import type { RefPrice } from '@/data/reference/types'
 import type { QuestionRow } from '@/server/atelier'
 
@@ -113,6 +114,39 @@ describe('classement', () => {
     expect(out).toHaveLength(5)
     for (let i = 1; i < out.length; i++) expect(out[i].value / out[i - 1].value).toBeGreaterThanOrEqual(MIN_RATIO)
   })
+  it('écarts « serrés » : 8 valeurs dans un facteur 4, toujours au moins ×1,1 entre voisines', () => {
+    for (let s = 0; s < 20; s++) {
+      const out = pickRanking(measured, { count: 8, exclude: new Set(), spread: 'serre' }, seeded(s))
+      expect(out[7].value / out[0].value).toBeLessThanOrEqual(TIGHT_BAND)
+      for (let i = 1; i < out.length; i++) expect(out[i].value / out[i - 1].value).toBeGreaterThanOrEqual(MIN_RATIO)
+    }
+  })
+  it('écarts « très éloignés » : chaque valeur au moins ×1,6 la précédente', () => {
+    for (let s = 0; s < 20; s++) {
+      const out = pickRanking(measured, { count: 8, exclude: new Set(), spread: 'large' }, seeded(s))
+      for (let i = 1; i < out.length; i++) expect(out[i].value / out[i - 1].value).toBeGreaterThanOrEqual(WIDE_RATIO)
+    }
+  })
+  it('« Surprise » : tantôt serré, tantôt très éloigné', () => {
+    const spans = Array.from({ length: 30 }, (_, s) => {
+      const out = pickRanking(measured, { count: 8, exclude: new Set() }, seeded(s))
+      return out[7].value / out[0].value
+    })
+    expect(spans.some((x) => x <= TIGHT_BAND)).toBe(true)
+    expect(spans.some((x) => x >= WIDE_RATIO ** 7)).toBe(true)
+  })
+  it('WTF : au plus 3 éléments d’une même famille', () => {
+    const kinds = ['animal', 'vehicule', 'objet']
+    // Les animaux sont les plus connus : sans plafond, ils rempliraient tout le classement.
+    const pool = measured.map((m, i) => ({ ...m, kind: kinds[i % 3], weight: i % 3 === 0 ? 50 : 1 }))
+    for (let s = 0; s < 20; s++) {
+      const out = pickRanking(pool, { count: 8, exclude: new Set(), maxPerKind: 3 }, seeded(s))
+      for (const k of kinds) expect(out.filter((m) => m.kind === k).length).toBeLessThanOrEqual(3)
+    }
+  })
+  it('WTF sans assez de familles : classement quand même', () => {
+    expect(pickRanking(measured.map((m) => ({ ...m, kind: 'animal' })), { count: 8, exclude: new Set(), maxPerKind: 3 }, seeded(1))).toHaveLength(8)
+  })
   it('Changer : un élément nouveau qui garde l’espacement', () => {
     const current = pickRanking(measured, { exclude: new Set() }, seeded(8))
     const next = replaceInRanking(measured, current, 2, seeded(9))
@@ -170,5 +204,71 @@ describe('bankExclusions', () => {
     expect(ex.measured.has('lion')).toBe(true)
     expect(ex.measured.has('godzilla')).toBe(true)
     expect(ex.prices.has('tondeuse a gazon')).toBe(true)
+  })
+})
+
+describe('calcul mental', () => {
+  it('20 calculs justes, en crescendo, résultats entre 0 et 5 000', () => {
+    for (let s = 0; s < 30; s++) {
+      const out = pickCalcs({}, seeded(s))
+      expect(out).toHaveLength(20)
+      expect(new Set(out.map((c) => c.q)).size).toBe(20)
+      const levels = out.map((c) => CALC_LEVEL_IDS.indexOf(calcLevelOf(c.q)!))
+      expect(levels.every((l) => l >= 0)).toBe(true)
+      for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeGreaterThanOrEqual(levels[i - 1])
+      for (const c of out) {
+        const value = Number(c.a.replace(/\s/g, ''))
+        const computed = Function(`return ${c.q.replace(/×/g, '*').replace(/−/g, '-')}`)() as number
+        expect(value).toBe(computed)
+        expect(value).toBeGreaterThanOrEqual(0)
+        expect(value).toBeLessThanOrEqual(5000)
+      }
+    }
+  })
+  it('additions « relou » : deux nombres à deux chiffres, avec retenue, total sous 100', () => {
+    for (let s = 0; s < 30; s++) {
+      for (const c of pickCalcs({ levels: ['additions'], count: 5 }, seeded(s))) {
+        const [a, b] = c.q.split(' + ').map(Number)
+        expect(a).toBeGreaterThan(10)
+        expect(b).toBeGreaterThan(10)
+        expect((a % 10) + (b % 10)).toBeGreaterThanOrEqual(10)
+        expect(a + b).toBeLessThan(100)
+      }
+    }
+  })
+  it('catégories choisies seulement ; Changer reste dans la catégorie', () => {
+    const out = pickCalcs({ levels: ['tables', 'experts'], count: 10 }, seeded(4))
+    expect(out.every((c) => ['tables', 'experts'].includes(calcLevelOf(c.q)!))).toBe(true)
+    const next = calcAt('multiplications', new Set(['47 × 6']), seeded(5))
+    expect(calcLevelOf(next.q)).toBe('multiplications')
+    expect(calcLevelOf('7 x 8')).toBe('tables')
+    expect(calcLevelOf('bonjour')).toBeNull()
+  })
+})
+
+describe('calcul mental : nombres ronds', () => {
+  const roundShare = (levels: CalcLevel[]) => {
+    const qs = Array.from({ length: 50 }, (_, s) => pickCalcs({ levels }, seeded(s))).flat()
+    const nums = qs.flatMap((c) => c.q.match(/\d+/g)!.map(Number)).filter((x) => x >= 10)
+    return nums.filter((x) => x % 10 === 0).length / nums.length
+  }
+  it('jamais dans les catégories simples', () => {
+    expect(roundShare(['additions', 'soustractions', 'tables', 'multiplications'])).toBe(0)
+  })
+  it('de temps en temps dans les plus complexes (20 × 13 + 37), sans en abuser', () => {
+    const share = roundShare(['grands', 'mixtes', 'experts'])
+    expect(share).toBeGreaterThan(0.02)
+    expect(share).toBeLessThan(0.12)
+  })
+})
+
+describe('recherche Juste Prix', () => {
+  const p = (name: string): RefPrice => ({ id: `seed:${name.length}`, name, price: 10, theme: 'luxe', source: 'https://fr.wikipedia.org/wiki/X', image: 'https://upload.wikimedia.org/x.jpg' })
+  const base = [p('Montre Rolex Submariner'), p('Rolex Daytona'), p('Yacht de luxe'), p('Kebab'), p('Croisière en yacht')]
+  it('tous les mots, sans accents ni casse ; ceux qui commencent par la recherche d’abord', () => {
+    expect(searchPrices(base, 'rolex').map((x) => x.name)).toEqual(['Rolex Daytona', 'Montre Rolex Submariner'])
+    expect(searchPrices(base, 'CROISIERE yacht').map((x) => x.name)).toEqual(['Croisière en yacht'])
+    expect(searchPrices(base, 'licorne')).toEqual([])
+    expect(searchPrices(base, '   ')).toEqual([])
   })
 })

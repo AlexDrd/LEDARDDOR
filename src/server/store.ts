@@ -18,7 +18,7 @@ export interface QuizItemRow {
   intro?: GameIntro
 }
 
-/** Écran virtuel : annonce d'un jeu, ou (`board`) tableau de drapeaux encore vide avant son premier drapeau. */
+/** Écran virtuel : annonce d'un jeu, ou (`board`) tableau encore vide (drapeaux, têtes) avant sa première question. */
 export interface GameIntro { format: FormatId; variant?: string; board?: { number: number; count: number; size: number } }
 
 export class CodeTakenError extends Error {}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { JokerWheel } from '@/components/JokerWheel'
 import { DrapeauxCover } from '@/formats/drapeaux/ScreenView'
+import { RacisteCover } from '@/formats/raciste/ScreenView'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { unlockAudio } from '@/client/audio'
@@ -234,6 +235,7 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
         <div className="gold-rule w-[60vw]" />
       </div>
   }
+  if (cur.kind === 'intro' && cur.intro?.board && cur.intro.format === 'raciste') return <RacisteCover key={cur.itemId} board={cur.intro.board} />
   if (cur.kind === 'intro' && cur.intro?.board) return <DrapeauxCover key={cur.itemId} board={cur.intro.board} />
   if (cur.kind === 'intro' && cur.intro) {
     return (

@@ -1,9 +1,7 @@
 import { getFormat } from '@/formats/registry'
 import { introText } from '@/formats/intros'
+import type { FormatId } from '@/formats/types'
 import type { GameIntro, QuizItemRow } from './store'
-
-/** Taille d'une page de drapeaux à l'écran. */
-export const FLAGS_PER_PAGE = 6
 
 function introOf(row: QuizItemRow): GameIntro | null {
   if (row.kind !== 'question' || !row.question) return null
@@ -34,26 +32,45 @@ export function withIntros(rows: QuizItemRow[]): QuizItemRow[] {
 
 const isBoard = (r: QuizItemRow | undefined) => r?.kind === 'intro' && !!r.intro?.board
 
+/** Jeux en tableau : leurs questions consécutives s'affichent ensemble, par tableaux de cette taille. */
+export const BOARD_SIZE: Partial<Record<FormatId, number>> = { drapeaux: 6, raciste: 3 }
+/** Taille d'un tableau de drapeaux à l'écran. */
+export const FLAGS_PER_PAGE = BOARD_SIZE.drapeaux!
+
+const str = (v: unknown) => String(v ?? '')
+/** Ce qui reste affiché dans une case déjà jouée (allow-list : jamais tout le contenu). */
+function doneCell(format: FormatId, content: unknown): Record<string, string> {
+  const c = (content ?? {}) as Record<string, unknown>
+  if (format === 'raciste') return { photo: str(c.photo), name: str(c.name), country: str(c.country) }
+  return { flagImage: str(c.flagImage), country: str(c.country) }
+}
+
+/** Format de la question si c'est un jeu en tableau, sinon null. */
+const boardFormat = (r: QuizItemRow | undefined): FormatId | null =>
+  r?.kind === 'question' && r.question && BOARD_SIZE[r.question.format] ? r.question.format : null
+
 /**
- * Avant le premier drapeau de chaque tableau, un écran virtuel « tableau vide » : on découvre le tableau,
- * puis le premier drapeau arrive au clic suivant (aucune réponse possible avant).
+ * Avant la première question de chaque tableau (drapeaux, têtes du jeu du raciste), un écran virtuel « tableau vide » :
+ * on découvre le tableau, puis la première question arrive au clic suivant (aucune réponse possible avant).
  */
-export function withFlagBoards(rows: QuizItemRow[]): QuizItemRow[] {
+export function withBoards(rows: QuizItemRow[]): QuizItemRow[] {
   const out: QuizItemRow[] = []
   let i = 0
   while (i < rows.length) {
-    if (!isFlag(rows[i])) { out.push(rows[i++]); continue }
+    const format = boardFormat(rows[i])
+    if (!format) { out.push(rows[i++]); continue }
+    const size = BOARD_SIZE[format]!
     let end = i
-    while (isFlag(rows[end + 1])) end++
+    while (boardFormat(rows[end + 1]) === format) end++
     const total = end - i + 1
-    const count = Math.ceil(total / FLAGS_PER_PAGE)
+    const count = Math.ceil(total / size)
     for (let k = i; k <= end; k++) {
       const pos = k - i
-      if (pos % FLAGS_PER_PAGE === 0) {
-        const number = pos / FLAGS_PER_PAGE + 1
+      if (pos % size === 0) {
+        const number = pos / size + 1
         out.push({
-          id: `board:${rows[k].id}`, position: rows[k].position, kind: 'intro', label: 'Drapeaux', question: null,
-          intro: { format: 'drapeaux', board: { number, count, size: Math.min(FLAGS_PER_PAGE, total - pos) } },
+          id: `board:${rows[k].id}`, position: rows[k].position, kind: 'intro', label: getFormat(format).label, question: null,
+          intro: { format, board: { number, count, size: Math.min(size, total - pos) } },
         })
       }
       out.push(rows[k])
@@ -63,43 +80,41 @@ export function withFlagBoards(rows: QuizItemRow[]): QuizItemRow[] {
   return out
 }
 
-export interface DrapeauxPage {
-  /** Case du drapeau courant dans la page (0 à 5). */
+export interface BoardPage {
+  /** Case de la question courante dans le tableau (à partir de 0). */
   slot: number
-  /** Nombre de cases de la page. */
+  /** Nombre de cases du tableau. */
   size: number
-  /** Numéro de page (à partir de 1) et nombre de pages de la série. */
+  /** Numéro du tableau (à partir de 1) et nombre de tableaux de la série. */
   number: number
   count: number
-  /** Drapeaux déjà joués de la page, avec leur pays. */
-  done: { flagImage: string; country: string }[]
+  /** Cases déjà jouées du tableau, avec leur réponse (drapeau et pays ; tête, nom et pays). */
+  done: Record<string, string>[]
 }
 
-const isFlag = (r: QuizItemRow | undefined) => r?.kind === 'question' && r.question?.format === 'drapeaux'
-
 /**
- * Page de drapeaux de l'élément `index` : la série de drapeaux consécutifs est découpée en pages de 6
- * (les écrans « tableau vide » intercalés ne coupent pas la série).
+ * Tableau de la question `index` : la série de questions consécutives du même jeu en tableau est découpée
+ * en tableaux de BOARD_SIZE (les écrans « tableau vide » intercalés ne coupent pas la série).
  */
-export function drapeauxPage(rows: QuizItemRow[], index: number): DrapeauxPage | null {
-  if (!isFlag(rows[index])) return null
-  const inSeries = (r: QuizItemRow | undefined) => isFlag(r) || isBoard(r)
+export function boardPage(rows: QuizItemRow[], index: number): BoardPage | null {
+  const format = boardFormat(rows[index])
+  if (!format) return null
+  const size = BOARD_SIZE[format]!
+  const same = (r: QuizItemRow | undefined) => boardFormat(r) === format
+  const inSeries = (r: QuizItemRow | undefined) => same(r) || (isBoard(r) && r!.intro!.format === format)
   let start = index
   while (inSeries(rows[start - 1])) start--
   let end = index
   while (inSeries(rows[end + 1])) end++
-  const flags = rows.slice(start, end + 1).filter(isFlag)
-  const pos = flags.indexOf(rows[index])
-  const pageStart = Math.floor(pos / FLAGS_PER_PAGE) * FLAGS_PER_PAGE
+  const cells = rows.slice(start, end + 1).filter(same)
+  const pos = cells.indexOf(rows[index])
+  const pageStart = Math.floor(pos / size) * size
   return {
-    slot: pos % FLAGS_PER_PAGE,
-    size: Math.min(FLAGS_PER_PAGE, flags.length - pageStart),
-    number: Math.floor(pos / FLAGS_PER_PAGE) + 1,
-    count: Math.ceil(flags.length / FLAGS_PER_PAGE),
-    done: flags.slice(pageStart, pos).map((r) => {
-      const c = r.question!.content as { flagImage?: unknown; country?: unknown }
-      return { flagImage: String(c.flagImage ?? ''), country: String(c.country ?? '') }
-    }),
+    slot: pos % size,
+    size: Math.min(size, cells.length - pageStart),
+    number: Math.floor(pos / size) + 1,
+    count: Math.ceil(cells.length / size),
+    done: cells.slice(pageStart, pos).map((r) => doneCell(format, r.question!.content)),
   }
 }
 
@@ -136,7 +151,7 @@ export function buildOutline(rows: QuizItemRow[]): OutlineGroup[] {
       group.end = i
       return
     }
-    open(row.label ?? (row.kind === 'scores' ? 'Scores' : row.kind === 'intro' ? 'Drapeaux' : 'Titre'), i, null)
+    open(row.label ?? (row.kind === 'scores' ? 'Scores' : row.kind === 'intro' && row.intro ? getFormat(row.intro.format).label : 'Titre'), i, null)
     cur = null
     game = null
   })

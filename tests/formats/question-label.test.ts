@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { questionLabel } from '@/formats/registry'
+import { questionLabel, themeFormat } from '@/formats/registry'
 
 describe('questionLabel', () => {
   it('Drapeaux : libellé du format et pays', () => {
@@ -14,5 +14,15 @@ describe('questionLabel', () => {
   it('contenu illisible → « Question »', () => {
     expect(questionLabel({ format: 'drapeaux', content: null })).toBe('Question')
     expect(questionLabel({ format: 'swap-face', content: {} })).toBe('Question')
+  })
+})
+
+describe('thème réservé à un jeu', () => {
+  it('nom du thème = nom du jeu (accents, casse, « s » final ignorés)', () => {
+    expect(themeFormat('Juste prix')?.id).toBe('juste-prix')
+    expect(themeFormat('  le juste prix ')?.id).toBeUndefined()
+    expect(themeFormat('Classements')?.id).toBe('classement')
+    expect(themeFormat('DRAPEAUX')?.id).toBe('drapeaux')
+    expect(themeFormat('Tremendous')).toBeNull()
   })
 })

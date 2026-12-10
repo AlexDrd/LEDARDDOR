@@ -89,7 +89,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   // + ligne d'état / pastilles 2 lignes 120 + gap-4 x 2 = 32 -> 368 px fixes ; grille : gap-y-3 x 4 = 48 px.
   // 1080 px : (1080 - 368 - 48) / 5 = 132 px par rangée ; 720 px : 60 px (88 px pendant la révélation : ni ligne d'état ni son gap).
   // Largeur d'une colonne (2 colonnes, marges latérales 144, gap-x-8) : 1280 px -> 552 ; rang 56 + vignette 58
-  // + gaps 36 + px-4 32 -> ~370 px pour le nom et la valeur : sinon, la valeur passe sous le nom (2 x 48 px).
+  // + gaps 36 + px-4 32 -> ~370 px pour le nom et la valeur, sur une seule ligne (le nom trop long est coupé par « … »).
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden px-12 py-6">
       <div className="flex shrink-0 items-end justify-center gap-4">
@@ -122,12 +122,13 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                   {it ? (
                     <>
                       <Thumb item={it} />
-                      {/* Nom (au moins 8 caractères) puis valeur et unité ; faute de place, la valeur passe sous le nom.
+                      {/* Toujours sur une ligne : le nom (coupé par « … » s'il est trop long) puis, calée à droite, la
+                          valeur et son unité, au même endroit pour toutes les réponses.
                           Dessous, en petit : les équipes qui avaient mis cet élément à ce rang. */}
                       <div className="flex min-w-0 flex-1 flex-col justify-center gap-[1.2vh]">
-                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-                          <span className="min-w-[8ch] max-w-full flex-auto truncate text-5xl font-bold leading-none text-cream">{it.name}</span>
-                          <span className="whitespace-nowrap text-5xl font-bold leading-none text-gold">
+                        <div className="flex min-w-0 items-baseline gap-x-3">
+                          <span className="min-w-0 flex-1 truncate text-5xl font-bold leading-none text-cream">{it.name}</span>
+                          <span className="shrink-0 whitespace-nowrap text-right text-5xl font-bold leading-none text-gold">
                             {formatDisplayNumber(it.value)}
                             {unit ? <span className="ml-2 text-3xl">{unit}</span> : null}
                           </span>

@@ -1,3 +1,4 @@
+import { normalizeAnswer } from '@/lib/matching'
 import type { FormatDef, FormatId } from './types'
 import { swapFace } from './swap-face/definition'
 import { drapeaux } from './drapeaux/definition'
@@ -5,6 +6,7 @@ import { comparaison } from './comparaison/definition'
 import { classement } from './classement/definition'
 import { justePrix } from './juste-prix/definition'
 import { duel } from './duel/definition'
+import { raciste } from './raciste/definition'
 
 // Cast : FormatDef<C> est invariant en C ; le type reste sûr à la définition.
 export const FORMATS: FormatDef<unknown>[] = [
@@ -14,6 +16,7 @@ export const FORMATS: FormatDef<unknown>[] = [
   classement as unknown as FormatDef<unknown>,
   justePrix as unknown as FormatDef<unknown>,
   duel as unknown as FormatDef<unknown>,
+  raciste as unknown as FormatDef<unknown>,
 ]
 
 export const FORMAT_IDS: readonly FormatId[] = FORMATS.map((f) => f.id)
@@ -34,6 +37,16 @@ export function resolveSteps(f: FormatDef<unknown>, content: unknown): number {
 }
 
 /** Libellé court d'une question pour les listes (« Format : résumé ») ; « Question » si illisible. */
+/** Résumé d'une question sans le nom du jeu (« Turquie », « Han Ying (Allemagne) »). */
+export function questionSummary(q: { format: string; content: unknown }): string {
+  if (!isFormatId(q.format)) return 'Question'
+  try {
+    return getFormat(q.format).summary(q.content)
+  } catch {
+    return 'Question'
+  }
+}
+
 export function questionLabel(q: { format: string; content: unknown }): string {
   if (!isFormatId(q.format)) return 'Question'
   try {
@@ -51,4 +64,15 @@ export function validateQuestionContent(format: FormatId, content: unknown): Con
   const r = getFormat(format).schema.safeParse(content)
   if (r.success) return { ok: true }
   return { ok: false, errors: r.error.issues.map((i) => `${i.path.join('.') || 'contenu'} : ${i.message}`) }
+}
+
+const plainName = (s: string) => normalizeAnswer(s).replace(/s$/, '')
+
+/**
+ * Thème réservé à un jeu : son nom est celui du jeu (« Juste prix », « Classements »…, sans tenir compte
+ * des accents, de la casse ni d'un « s » final). On n'y propose alors que ce type de question.
+ */
+export function themeFormat(themeName: string): FormatDef<unknown> | null {
+  const name = plainName(themeName)
+  return FORMATS.find((f) => plainName(f.label) === name) ?? null
 }
