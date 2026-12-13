@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { afterSavePath } from '@/client/quiz-draft'
 import { requestReplace } from '@/client/generate'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
@@ -24,7 +25,7 @@ function findTeamCountry(text: string) {
 }
 const lines = (text: string) => [...new Set(text.split('\n').map((s) => s.trim()).filter(Boolean))]
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<RacisteContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo }: EditorProps<RacisteContent>) {
   const router = useRouter()
   const [name, setName] = useState(initial?.name ?? '')
   const [country, setCountry] = useState(initial?.country ?? '')
@@ -104,8 +105,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     setSaving(true)
     setErrors([])
     try {
-      await saveQuestion({ id: questionId, themeId, format: 'raciste', content, points })
-      router.push(`/atelier/themes/${themeId}`)
+      const saved = await saveQuestion({ id: questionId, themeId, format: 'raciste', content, points })
+      router.push(afterSavePath({ returnTo, themeId, savedId: saved.id, created: !questionId }))
     } catch {
       setErrors(['Enregistrement impossible, réessayez.'])
       setSaving(false)
@@ -124,7 +125,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
           {message ? <p role="alert" className="text-sm text-red-300">{message}</p> : null}
         </div>
         <label className="flex flex-col gap-1">Nom (affiché en indice)
-          <NameSearch value={name} onChange={setName} onPick={(r) => void draw(r.name)} kind="pongiste" className={field}
+          <NameSearch questionId={questionId} value={name} onChange={setName} onPick={(r) => void draw(r.name)} kind="pongiste" className={field}
             busy={drawing} disabled={drawing} placeholder="Tape un nom : pays, photo et anecdote viennent de la base" />
         </label>
         <label className="flex flex-col gap-1">Pays pour lequel il ou elle joue (la réponse)

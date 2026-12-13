@@ -10,7 +10,7 @@ import type { FormatId } from '@/formats/types'
 import { flagSourceUrl } from '@/lib/countries'
 import { normalizeAnswer } from '@/lib/matching'
 import { pickCountries } from '@/lib/generate/drapeaux'
-import { bankExclusions } from '@/lib/generate/exclusions'
+import { bankExclusions, type BankExclusions } from '@/lib/generate/exclusions'
 import { pickFaces } from '@/lib/generate/faces'
 import { pickPairs } from '@/lib/generate/pairs'
 import { pickPriceReplacement, pickPrices } from '@/lib/generate/prices'
@@ -113,7 +113,8 @@ const RANKINGS: Record<RankingSet, SetConfig> = {
 const PAIRS: Record<PairSet, SetConfig> = {
   hauteurs: {
     prompt: 'Lequel est le plus grand ?', unit: 'm',
-    pool: (r) => [...RANKINGS['monuments-hauteur'].pool(r), ...RANKINGS['fictifs-taille'].pool(r)],
+    // Tailles au sens large : hauteur d'un monument ou d'un personnage, longueur d'un vaisseau ou d'un paquebot.
+    pool: (r) => [...RANKINGS['monuments-hauteur'].pool(r), ...RANKINGS['fictifs-taille'].pool(r), ...records('longueurs')(r)],
   },
   poids: { prompt: 'Lequel est le plus lourd ?', unit: 'kg', pool: (r) => RANKINGS['animaux-poids'].pool(r) },
   'poids-wtf': { prompt: 'Lequel est le plus lourd ?', unit: 'kg', pool: poidsWtf },
@@ -285,7 +286,7 @@ export async function generateOne(req: ReplaceRequest, deps: GenDeps): Promise<R
   }
   if (req.kind === 'mesure') {
     const wanted = normalizeAnswer(req.pick)
-    const pool = req.outside ? allMeasured(ref) : measuredPool(ref, req).map((m) => ({ ...m, unit: scopeUnit(req) }))
+    const pool = req.outside ? allMeasured(ref) : measuredPool(ref, req.unit?.trim() ? { unit: req.unit } : req).map((m) => ({ ...m, unit: scopeUnit(req) }))
     const m = pool.find((x) => normalizeAnswer(x.name) === wanted)
     if (!m) throw new NotEnoughError('Élément introuvable dans la base.')
     return { ...rankItem(m), image: await copyPicked(m.image), unit: m.unit }
@@ -412,8 +413,11 @@ export async function fillReserve(
 
 /** Ce qu'on peut chercher par nom dans la base, depuis les éditeurs. */
 export type SearchKind = 'mesure' | 'visage' | 'mot' | 'pongiste' | 'prix'
-/** `outside` : trouvé ailleurs dans la base (autre unité que la question) : sa valeur ne sert pas, elle est à taper. */
-export interface SearchResult { name: string; detail: string; image?: string; outside?: boolean }
+/**
+ * `outside` : trouvé ailleurs dans la base (autre unité que la question) : sa valeur ne sert pas, elle est à taper.
+ * `used` : déjà dans une autre question de la banque (on peut le prendre quand même, mais la question ne sera plus inédite).
+ */
+export interface SearchResult { name: string; detail: string; image?: string; outside?: boolean; used?: boolean }
 
 /** Unité d'une recherche de mesure : celle du jeu d'origine, sinon celle de la question. */
 const scopeUnit = (scope: MeasureScope) =>
@@ -436,12 +440,23 @@ const OUTSIDE_LIMIT = 5
 const fmtValue = (v: number, unit: string) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(v)}${unit ? ` ${unit}` : ''}`
 
 /** Recherche par nom pour les éditeurs (rien n'est copié : miniature distante, détail lisible). */
-export function searchReference(ref: RefDatasets, kind: SearchKind, query: string, scope: MeasureScope = {}, limit = 8): SearchResult[] {
+export function searchReference(
+  ref: RefDatasets, kind: SearchKind, query: string, scope: MeasureScope = {}, limit = 8, bank?: BankExclusions,
+): SearchResult[] {
+  const taken = !bank ? null
+    : kind === 'mesure' ? bank.measured : kind === 'visage' ? bank.faces : kind === 'mot' ? bank.words : kind === 'pongiste' ? bank.pongistes : bank.prices
+  const mark = (r: SearchResult): SearchResult => (taken?.has(normalizeAnswer(r.name)) ? { ...r, used: true } : r)
+  return searchRaw(ref, kind, query, scope, limit).map(mark)
+}
+
+function searchRaw(ref: RefDatasets, kind: SearchKind, query: string, scope: MeasureScope, limit: number): SearchResult[] {
   if (kind === 'mesure') {
     // D'abord la bonne unité ; puis le reste de la base (un personnage fictif n'a qu'une taille, pas de poids) :
     // on en garde le nom, la photo et le lien, la valeur est à taper.
+    // Unité connue : tous les jeux de cette unité (dans une question « longueurs », la tour Eiffel des monuments
+    // sort aussi) ; sinon le jeu d'origine.
     const unit = scopeUnit(scope)
-    const pool = measuredPool(ref, scope)
+    const pool = measuredPool(ref, scope.unit?.trim() ? { unit: scope.unit } : scope)
     const inPool = new Set(pool.map((m) => normalizeAnswer(m.name)))
     const inside = searchByName(pool, query, limit)
     // Ailleurs : ni dans le jeu cherché, ni de la même unité (un élément en kg d'un autre jeu servirait tel quel, mais

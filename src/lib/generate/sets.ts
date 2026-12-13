@@ -17,7 +17,7 @@ export type RankingSet = (typeof RANKING_SETS)[number]['id']
 export const RANKING_SET_IDS = RANKING_SETS.map((s) => s.id) as [RankingSet, ...RankingSet[]]
 
 export const PAIR_SETS = [
-  { id: 'hauteurs', label: 'Hauteurs (monuments contre personnages fictifs)' },
+  { id: 'hauteurs', label: 'Tailles : monuments, personnages et vaisseaux de fiction, géants réels' },
   { id: 'poids', label: 'Poids (animaux)' },
   { id: 'poids-wtf', label: 'WTF — poids : animaux contre machines et objets' },
   { id: 'vitesses', label: 'WTF — vitesses : animaux, humains, machines' },

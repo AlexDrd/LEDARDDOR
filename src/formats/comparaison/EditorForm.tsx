@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { requestReplace } from '@/client/generate'
 import { saveQuestion } from '@/app/atelier/actions'
+import { afterSavePath } from '@/client/quiz-draft'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
@@ -39,7 +40,7 @@ const toItem = (s: ItemState): ComparaisonItem => ({
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<ComparaisonContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo, origin }: EditorProps<ComparaisonContent>) {
   const [replacing, setReplacing] = useState<number | null>(null)
   const [replaceError, setReplaceError] = useState<string | null>(null)
   const router = useRouter()
@@ -146,8 +147,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
     setSaving(true)
     setErrors([])
     try {
-      await saveQuestion({ id: questionId, themeId, format: 'comparaison', content, points })
-      router.push(`/atelier/themes/${themeId}`)
+      const saved = await saveQuestion({ id: questionId, themeId, format: 'comparaison', content, points })
+      router.push(afterSavePath({ returnTo, themeId, savedId: saved.id, created: !questionId }))
     } catch {
       setErrors(['Enregistrement impossible, réessayez.'])
       setSaving(false)
@@ -162,7 +163,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
       <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-2xl bg-white/5 p-3">
         <h4 className="font-bold text-gold">Élément {side.toUpperCase()}</h4>
         <label className="flex flex-col gap-1">Nom
-          <NameSearch value={it.name} onChange={(name) => set({ name })} onPick={(r) => void pickItem(p.id, side, r)}
+          <NameSearch questionId={questionId} value={it.name} onChange={(name) => set({ name })} onPick={(r) => void pickItem(p.id, side, r)}
             kind="mesure" scope={scope} className={field} busy={it.fetching} disabled={it.fetching}
             placeholder={unit.trim() ? `Tape pour chercher (valeurs en ${unit.trim()})…` : 'Nom (indique l’unité pour chercher dans la base)'} />
         </label>

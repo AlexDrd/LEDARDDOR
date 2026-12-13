@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, type ComponentType } from 'react'
 import type { GenerateRequest } from '@/server/generate'
 import { GenerateBar } from './GenerateBar'
+import { useLeaveGuard } from '@/client/use-leave-guard'
 import type { EditorProps, FormatId, ScreenViewProps } from './types'
 import { EditorForm as DrapeauxEditor } from './drapeaux/EditorForm'
 import { ScreenView as DrapeauxScreen } from './drapeaux/ScreenView'
@@ -49,19 +50,28 @@ export function FormatEditor(props: EditorProps & { format: FormatId }) {
 
 function FormatEditorBody({ format, ...props }: EditorProps & { format: FormatId }) {
   const [generated, setGenerated] = useState<{ n: number; content: unknown; origin: GenerateRequest } | null>(null)
+  // Modifiée dès une frappe, un choix ou un clic dans le formulaire (↻, photo…) : quitter par un lien demande confirmation.
+  // Enregistrer navigue par le code (router.push) : pas de confirmation.
+  const [dirty, setDirty] = useState(false)
+  useLeaveGuard(dirty)
+  const touch = () => { if (!dirty) setDirty(true) }
   const ui = FORMAT_UI[format]
   if (!ui) return null
   const { EditorForm } = ui
   function onContent(content: unknown, origin: GenerateRequest) {
     if ((props.initial !== undefined || generated) && !window.confirm('Remplacer le contenu actuel par une génération ?')) return
     setGenerated((g) => ({ n: (g?.n ?? 0) + 1, content, origin }))
+    touch()
   }
   return (
     <div className="flex flex-col gap-8">
       <GenerateBar format={format} onContent={onContent} />
-      {generated
-        ? <EditorForm key={generated.n} {...props} initial={generated.content} origin={generated.origin} />
-        : <EditorForm {...props} />}
+      <div onInputCapture={touch} onChangeCapture={touch}
+        onClickCapture={(e) => { if ((e.target as Element).closest('button[type="button"]')) touch() }}>
+        {generated
+          ? <EditorForm key={generated.n} {...props} initial={generated.content} origin={generated.origin} />
+          : <EditorForm {...props} />}
+      </div>
     </div>
   )
 }

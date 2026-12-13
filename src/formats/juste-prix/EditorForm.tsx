@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { afterSavePath } from '@/client/quiz-draft'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { requestReplace } from '@/client/generate'
 import { mediaUrl } from '@/client/media'
@@ -61,7 +62,7 @@ function initialItems(initial?: JustePrixContent): ItemState[] {
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<JustePrixContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo }: EditorProps<JustePrixContent>) {
   const router = useRouter()
   const [secondsText, setSecondsText] = useState(String(initial?.seconds ?? 60))
   const [items, setItems] = useState<ItemState[]>(() => initialItems(initial))
@@ -141,8 +142,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     setSaving(true)
     setErrors([])
     try {
-      await saveQuestion({ id: questionId, themeId, format: 'juste-prix', content, points })
-      router.push(`/atelier/themes/${themeId}`)
+      const saved = await saveQuestion({ id: questionId, themeId, format: 'juste-prix', content, points })
+      router.push(afterSavePath({ returnTo, themeId, savedId: saved.id, created: !questionId }))
     } catch {
       setErrors(['Enregistrement impossible, réessayez.'])
       setSaving(false)
@@ -169,7 +170,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
                 </button>
               </div>
               <label className="flex flex-col gap-1">Nom
-                <NameSearch value={it.name} onChange={(name) => patch(it.id, { name })} onPick={(r) => void replaceItem(it.id, r.name)}
+                <NameSearch questionId={questionId} value={it.name} onChange={(name) => patch(it.id, { name })} onPick={(r) => void replaceItem(it.id, r.name)}
                   kind="prix" className={field} busy={it.fetching} disabled={it.fetching}
                   placeholder="Tape un objet : yacht, kebab, Rolex… (prix et photo viennent de la base)" />
               </label>

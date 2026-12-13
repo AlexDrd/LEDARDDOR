@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { afterSavePath } from '@/client/quiz-draft'
 import { requestReplace } from '@/client/generate'
 import { uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
@@ -39,7 +40,7 @@ const times = <T,>(n: number, make: () => T): T[] => Array.from({ length: n }, m
 
 const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1, origin }: EditorProps<DuelContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo, origin }: EditorProps<DuelContent>) {
   const router = useRouter()
   const [variant, setVariant] = useState<Variant>(initial?.variant ?? 'orthographe')
   const [livesText, setLivesText] = useState(String(initial?.lives ?? 3))
@@ -174,8 +175,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
     setSaving(true)
     setErrors([])
     try {
-      await saveQuestion({ id: questionId, themeId, format: 'duel', content, points })
-      router.push(`/atelier/themes/${themeId}`)
+      const saved = await saveQuestion({ id: questionId, themeId, format: 'duel', content, points })
+      router.push(afterSavePath({ returnTo, themeId, savedId: saved.id, created: !questionId }))
     } catch {
       setErrors(['Enregistrement impossible, réessayez.'])
       setSaving(false)
@@ -207,7 +208,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
         {variant === 'orthographe' ? (
           <>
             <label className="flex flex-col gap-1">Ajouter un mot de la base (avec sa définition)
-              <NameSearch value={wordQuery} onChange={setWordQuery} onPick={(r) => addWord(r.name, r.detail)} kind="mot" className={field}
+              <NameSearch questionId={questionId} value={wordQuery} onChange={setWordQuery} onPick={(r) => addWord(r.name, r.detail)} kind="mot" className={field}
                 placeholder="Tape le début d’un mot : chrysanthème, cirrhose…" />
             </label>
             <label className="flex flex-col gap-1">Mots (un par ligne ; définition facultative après une barre : « cirrhose | maladie du foie »)
@@ -269,7 +270,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, or
               <fieldset key={f.rowId} className="flex flex-col gap-3 rounded-2xl border border-white/15 p-3">
                 <legend className="px-2 font-bold">Visage {i + 1}</legend>
                 <label className="flex flex-col gap-1">Nom
-                  <NameSearch value={f.name} onChange={(name) => patchFace(f.rowId, { name })} onPick={(r) => void replaceFace(f.rowId, r.name)}
+                  <NameSearch questionId={questionId} value={f.name} onChange={(name) => patchFace(f.rowId, { name })} onPick={(r) => void replaceFace(f.rowId, r.name)}
                     kind="visage" className={field} busy={f.fetching} disabled={f.fetching} placeholder="Tape un nom : la photo vient de la base" />
                 </label>
                 {f.image ? (

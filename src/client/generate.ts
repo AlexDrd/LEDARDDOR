@@ -38,7 +38,9 @@ export async function requestDraw(body: { format: FormatId; count: number; theme
 }
 
 /** Recherche par nom dans la base (suggestions des champs « Nom ») ; `signal` annule une recherche dépassée. */
-export async function searchBase(kind: SearchKind, q: string, scope: MeasureScope = {}, signal?: AbortSignal): Promise<SearchResult[]> {
+export async function searchBase(
+  kind: SearchKind, q: string, scope: MeasureScope & { questionId?: string } = {}, signal?: AbortSignal,
+): Promise<SearchResult[]> {
   const params = new URLSearchParams({ kind, q })
   for (const [k, v] of Object.entries(scope)) if (v) params.set(k, String(v))
   const res = await fetch(`/api/host/search?${params}`, { cache: 'no-store', signal })

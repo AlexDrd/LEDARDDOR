@@ -88,4 +88,6 @@ export interface EditorProps<C = unknown> {
   initialPoints?: number
   /** Contenu issu de « Générer » : la demande d'origine (affiche les boutons « Changer » de chaque élément). */
   origin?: GenerateRequest
+  /** Page où revenir après l'enregistrement (l'éditeur du quiz d'où l'on vient) ; la page du thème sinon. */
+  returnTo?: string
 }

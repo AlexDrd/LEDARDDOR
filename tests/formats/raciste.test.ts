@@ -47,6 +47,21 @@ describe('tirage des têtes', () => {
       expect(new Set(heads.map((h) => h.countryCode)).size).toBe(2) // de + fr : il ne reste que deux pays
     }
   })
+  it('environ une tête sur trois est un leurre (un Chinois pour la Chine), sinon un piège ; une famille épuisée, l’autre complète', () => {
+    const traps = Array.from({ length: 60 }, (_, i) => p(`Piège ${i}`, ['de', 'fr', 'lu', 'br'][i % 4]))
+    const decoys = Array.from({ length: 60 }, (_, i) => p(`Leurre ${i}`, ['cn', 'jp', 'kr'][i % 3], { decoy: true }))
+    let picked = 0
+    let decoyCount = 0
+    for (let s = 0; s < 200; s++) {
+      const heads = pickPongistes([...traps, ...decoys], new Set(), seeded(s))
+      picked += heads.length
+      decoyCount += heads.filter((h) => h.decoy).length
+    }
+    expect(decoyCount / picked).toBeGreaterThan(0.25)
+    expect(decoyCount / picked).toBeLessThan(0.42)
+    expect(pickPongistes(decoys, new Set(), seeded(3)).every((h) => h.decoy)).toBe(true)
+    expect(pickPongistes(traps.slice(0, 3), new Set(), seeded(3)).every((h) => !h.decoy)).toBe(true)
+  })
   it('plus assez de têtes inédites : erreur lisible', () => {
     expect(() => pickPongistes(pool, new Set(['a', 'b', 'c']), seeded(1))).toThrow(NotEnoughError)
   })

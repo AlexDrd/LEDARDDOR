@@ -19,7 +19,7 @@ import { PRICE_EXTRA_EN_FALLBACK, PRICES_EXTRA } from './reference-seeds/prices-
 import { RECORDS } from './reference-seeds/records'
 import { COUNTRIES } from '../src/lib/countries'
 import { EAST_ASIA_TEAMS, teamCountry } from '../src/lib/pongistes'
-import { PONGISTES_ABROAD, PONGISTES_LOCAL } from './reference-seeds/pongistes'
+import { PONGISTES_LOCAL } from './reference-seeds/pongistes'
 
 const PRICES = [...PRICES_BASE, ...PRICES_EXTRA]
 const PRICE_EN: Record<string, string> = { ...PRICE_EN_FALLBACK, ...PRICE_EXTRA_EN_FALLBACK }
@@ -340,6 +340,9 @@ const nameKeys = (s: string) => {
   return [words.join(' '), words.join('')]
 }
 
+/** Le jeu du raciste ne garde que le top N mondial actuel (hommes et femmes) : pièges comme leurres. */
+const PONGISTES_TOP = 100
+
 async function buildPongistes(): Promise<RefPongiste[]> {
   const countries = await sparql(`
     SELECT ?c ?iso ?ioc ?label WHERE {
@@ -399,11 +402,15 @@ async function buildPongistes(): Promise<RefPongiste[]> {
     return null
   }
   const bornIso = (r: Record<string, string>) => qids(r.born).map((q) => isoOf.get(q)).find(Boolean)
-  const isos = (v: string) => [...new Set(qids(v).flatMap((q) => isoOf.get(q) ?? []))]
+  // Hong Kong d'avant 1997 : Wikidata le rattache au Royaume-Uni ; pour un joueur de Hong Kong, c'est Hong Kong.
+  const bornCode = (r: Record<string, string>, team: string) => {
+    const b = bornIso(r)
+    return team === 'hk' && b === 'gb' ? 'hk' : b
+  }
 
   const files = new Map<string, string>()
-  const pick = new Map<string, { r: Record<string, string>; countryCode: string; rank?: number; sex?: 'F' | 'M' }>()
-  const add = (r: Record<string, string>, countryCode: string, why: string, extra: { rank?: number; sex?: 'F' | 'M' } = {}) => {
+  const pick = new Map<string, { r: Record<string, string>; countryCode: string; rank?: number; sex?: 'F' | 'M'; decoy?: true }>()
+  const add = (r: Record<string, string>, countryCode: string, why: string, extra: { rank?: number; sex?: 'F' | 'M'; decoy?: true } = {}) => {
     if (pick.has(r.item)) return
     if (!r.frArticle && !r.enArticle) { log(`  pongiste sans article Wikipédia : ${r.en ?? r.item}`); return }
     pick.set(r.item, { r, countryCode, ...extra })
@@ -411,15 +418,22 @@ async function buildPongistes(): Promise<RefPongiste[]> {
     log(`  + ${r.fr ?? r.en} → ${frName(countryCode)} (né·e en ${frName(bornIso(r) ?? '?')}, ${why})`)
   }
 
-  // 1. Le top 200 mondial actuel, en priorité.
+  // Le top 100 mondial actuel seulement (classement ITTF de la semaine).
   const local = new Map(PONGISTES_LOCAL.map(([n, c]) => [nameKeys(n)[0], c]))
   let unmatched = 0
   for (const [sub, sex] of [['MS', 'M'], ['WS', 'F']] as const) {
     for (const x of await ittfTop(sub)) {
       const iso = iocToIso.get(x.CountryCode)
       const r = byItf.get(x.IttfId) ?? findByName(x.PlayerName)
-      if (!r) { unmatched++; continue }
-      if (!iso || EAST_ASIA_TEAMS.has(iso)) continue
+      if (Number(x.CurrentRank) > PONGISTES_TOP) continue
+      if (!r) { unmatched++; log(`  sans photo (ou sans fiche Wikidata) : n° ${x.CurrentRank} ${sex === 'F' ? 'F' : 'H'} ${x.PlayerName} (${x.CountryCode})`); continue }
+      if (!iso) continue
+      // Leurres : les meilleurs joueurs d'Asie de l'Est qui jouent pour un pays d'Asie de l'Est (souvent le leur).
+      if (EAST_ASIA_TEAMS.has(iso)) {
+        if (!bornIso(r)) log(`  leurre sans lieu de naissance sur Wikidata : n° ${x.CurrentRank} ${x.PlayerName} (${x.CountryCode})`)
+        else add(r, iso, `leurre, n° ${x.CurrentRank} mondial`, { rank: Number(x.CurrentRank), sex, decoy: true })
+        continue
+      }
       const born = bornIso(r)
       const isLocal = local.get(nameKeys(r.en ?? '')[0]) === iso || local.get(nameKeys(x.PlayerName)[0]) === iso
       if ((born && EAST_ASIA_TEAMS.has(born)) || (isLocal && born === iso)) add(r, iso, `n° ${x.CurrentRank} mondial`, { rank: Number(x.CurrentRank), sex })
@@ -427,45 +441,18 @@ async function buildPongistes(): Promise<RefPongiste[]> {
   }
   log(`  classement ITTF : ${unmatched} joueurs sans photo ni fiche Wikidata`)
 
-  // 2. Les listes manuelles (anciens pros, joueurs d'origine asiatique nés sur place), vérifiées sur Wikidata.
-  for (const [name, iso] of PONGISTES_ABROAD) {
-    const r = findByName(name)
-    const born = r && bornIso(r)
-    const declared = r ? isos(r.sports).length ? isos(r.sports) : isos(r.cits) : []
-    if (!r) log(`  liste manuelle, introuvable (ou sans photo) : ${name}`)
-    else if (!born || !EAST_ASIA_TEAMS.has(born)) log(`  liste manuelle, pas née en Asie de l'Est d'après Wikidata : ${name}`)
-    else if (declared.length && !declared.includes(iso)) log(`  liste manuelle, pays contredit par Wikidata (${declared.join(', ')}) : ${name}`)
-    else add(r, iso, 'liste manuelle')
-  }
-  for (const [name, iso] of PONGISTES_LOCAL) {
-    const r = findByName(name)
-    if (!r) log(`  liste manuelle, introuvable (ou sans photo) : ${name}`)
-    else if (bornIso(r) !== iso) log(`  liste manuelle, née ailleurs que dans le pays de jeu : ${name}`)
-    else add(r, iso, 'liste manuelle, née sur place')
-  }
-
-  // 3. Ce que Wikidata trouve seul : né·e en Asie de l'Est, un seul pays de jeu hors d'Asie de l'Est.
-  for (const r of all) {
-    const born = bornIso(r)
-    if (!born || !EAST_ASIA_TEAMS.has(born) || Number(r.links) < 3) continue
-    const sports = isos(r.sports).filter((i) => !EAST_ASIA_TEAMS.has(i))
-    const cits = isos(r.cits).filter((i) => !EAST_ASIA_TEAMS.has(i))
-    const options = sports.length ? sports : cits
-    if (options.length === 1) add(r, options[0], sports.length ? 'Wikidata : pays sportif' : 'Wikidata : nationalité')
-  }
-
   const thumbs = await thumbUrls([...files.values()])
   const out: RefPongiste[] = []
-  for (const [qid, { r, countryCode, rank, sex }] of pick) {
+  for (const [qid, { r, countryCode, rank, sex, decoy }] of pick) {
     const image = thumbs.get(files.get(qid)!)
     if (!image) { log(`  pongiste sans miniature : ${r.en ?? qid}`); continue }
     const s = sex ?? (r.sex === 'Q6581072' ? 'F' : r.sex === 'Q6581097' ? 'M' : undefined)
     if (!s) { log(`  pongiste sans sexe renseigné : ${r.en ?? qid}`); continue }
     const place = r.placeFr ?? r.placeEn
     out.push({
-      id: qid, name: stripParen(r.fr ?? r.en), sex: s, countryCode, bornIn: frName(bornIso(r)!),
+      id: qid, name: stripParen(r.fr ?? r.en), sex: s, countryCode, bornIn: frName(bornCode(r, countryCode)!),
       ...(place ? { birthPlace: stripParen(place) } : {}), ...(rank ? { rank } : {}),
-      fame: Number(r.links), source: r.frArticle ?? r.enArticle, image,
+      fame: Number(r.links), source: r.frArticle ?? r.enArticle, image, ...(decoy ? { decoy } : {}),
     })
   }
   return out.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999) || b.fame - a.fame)

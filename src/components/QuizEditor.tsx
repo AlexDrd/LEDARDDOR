@@ -1,8 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { setQuizItems } from '@/app/atelier/actions'
 import { requestDraw } from '@/client/generate'
+import { clearQuizDraft, saveQuizDraft, takeQuizDraft } from '@/client/quiz-draft'
+import { useLeaveGuard } from '@/client/use-leave-guard'
+import { FORMATS, themeFormat } from '@/formats/registry'
 import type { ItemKind } from '@/engine/types'
 import type { FormatId } from '@/formats/types'
 import { btn, field } from './AtelierShell'
@@ -23,13 +27,25 @@ const DRAW_BUTTONS: { format: FormatId; count: number; label: string }[] = [
 ]
 const small = 'min-h-10 rounded-xl bg-white/10 px-3 text-sm disabled:opacity-30'
 
-export function QuizEditor({ quizId, initialItems, choices, themes }: {
+export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
   quizId: string
   initialItems: Item[]
   choices: QuestionChoice[]
   themes: { id: string; name: string }[]
+  /** Question créée depuis ce quiz, à ajouter à la fin au retour. */
+  added?: string
 }) {
+  const router = useRouter()
   const [items, setItems] = useState<Item[]>(initialItems)
+  // Dernière version enregistrée : quitter par un lien avec des différences demande confirmation.
+  const [saved, setSaved] = useState<Item[]>(initialItems)
+  const dirty = JSON.stringify(items) !== JSON.stringify(saved)
+  useLeaveGuard(dirty)
+  const [newTheme, setNewTheme] = useState(themes[0]?.id ?? '')
+  const [newFormat, setNewFormat] = useState<FormatId>(FORMATS[0].id)
+  // Thème au nom d'un jeu (« Drapeaux ») : seul ce jeu-là s'y crée.
+  const lockedFormat = themeFormat(themes.find((t) => t.id === newTheme)?.name ?? '')
+  const createFormat = lockedFormat?.id ?? newFormat
   const [pick, setPick] = useState('')
   const [showUsed, setShowUsed] = useState(false)
   const [title, setTitle] = useState('')
@@ -51,6 +67,37 @@ export function QuizEditor({ quizId, initialItems, choices, themes }: {
   const offered = all.filter(available)
   const hiddenUsed = all.filter((c) => !inQuiz.has(c.id) && c.usedIn.length > 0).length
   const picked = offered.some((c) => c.id === pick) ? pick : (offered[0]?.id ?? '')
+
+  // Retour de « Modifier » une question : on reprend le quiz tel qu'il était (même non enregistré).
+  // L'effet rejoue aussi quand la page, restée montée en arrière-plan, redevient visible.
+  // Avec `added` (question créée depuis ici), elle est ajoutée à la fin, une seule fois, et l'adresse est nettoyée.
+  useEffect(() => {
+    const draft = takeQuizDraft(sessionStorage, quizId)
+    if (!draft && !added) return
+    const base = draft ?? null
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- état repris d'un stockage externe au retour sur la page
+    setItems((xs) => {
+      const next = base ?? xs
+      return added && !next.some((it) => it.questionId === added) ? [...next, { kind: 'question', questionId: added }] : next
+    })
+    setStatus(added ? 'Nouvelle question ajoutée à la fin : pense à enregistrer le quiz.'
+      : 'Tes modifications non enregistrées ont été reprises : pense à enregistrer le quiz.')
+    if (added) router.replace(`/atelier/quiz/${quizId}`, { scroll: false })
+  }, [quizId, added, router])
+
+  /** « Créer » : garde le quiz en cours puis ouvre une nouvelle question ; elle s'ajoute au quiz au retour. */
+  function createQuestion() {
+    if (!newTheme) return
+    saveQuizDraft(sessionStorage, quizId, items)
+    const retour = encodeURIComponent(`/atelier/quiz/${quizId}`)
+    router.push(`/atelier/questions/new?theme=${newTheme}&format=${createFormat}&retour=${retour}`)
+  }
+
+  /** « Modifier » : garde le quiz en cours (non enregistré compris) puis ouvre la question ; on revient ici après. */
+  function editQuestion(questionId: string) {
+    saveQuizDraft(sessionStorage, quizId, items)
+    router.push(`/atelier/questions/${questionId}?retour=${encodeURIComponent(`/atelier/quiz/${quizId}`)}`)
+  }
 
   const edit = (next: Item[]) => { setItems(next); setStatus(null) }
   function move(i: number, d: -1 | 1) {
@@ -91,6 +138,8 @@ export function QuizEditor({ quizId, initialItems, choices, themes }: {
     setStatus(null)
     try {
       await setQuizItems(quizId, items)
+      clearQuizDraft(sessionStorage, quizId)
+      setSaved(items)
       setStatus('Quiz enregistré.')
     } catch {
       setStatus('Enregistrement impossible, réessayez.')
@@ -121,6 +170,7 @@ export function QuizEditor({ quizId, initialItems, choices, themes }: {
                       {drawing === `row:${i}` ? '…' : '↻'}
                     </button>
                     <button type="button" aria-expanded={choosing === i} onClick={() => setChoosing(choosing === i ? null : i)} className={small}>Choisir</button>
+                    <button type="button" title="Modifier cette question (le quiz en cours est gardé)" onClick={() => editQuestion(current.id)} className={small}>✎ Modifier</button>
                   </>
                 ) : null}
                 <button type="button" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↑</button>
@@ -169,6 +219,27 @@ export function QuizEditor({ quizId, initialItems, choices, themes }: {
         {drawMessage ? <p role="status" className="text-sm text-gold-light">{drawMessage}</p> : null}
       </section>
 
+      <section className="flex flex-col gap-3 rounded-2xl bg-white/5 p-4" aria-label="Créer une question">
+        <p className="text-sm tracking-[0.3em] text-gold-light">✎ CRÉER UNE QUESTION</p>
+        <div className="flex flex-wrap gap-2">
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Thème (où elle sera rangée)
+            <select value={newTheme} onChange={(e) => setNewTheme(e.target.value)} className={field}>
+              {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Jeu
+            <select value={createFormat} disabled={!!lockedFormat} onChange={(e) => setNewFormat(e.target.value as FormatId)} className={field}>
+              {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </select>
+          </label>
+        </div>
+        <button type="button" disabled={!newTheme} onClick={createQuestion} className={`${btn} self-start`}>Créer la question</button>
+        <p className="text-xs text-cream/60">
+          {themes.length === 0 ? 'Crée d’abord un thème dans l’atelier. ' : ''}
+          Le quiz en cours est gardé ; une fois la question enregistrée, tu reviens ici et elle s&apos;ajoute à la fin.
+        </p>
+      </section>
+
       <div className="flex flex-col gap-3 rounded-2xl bg-white/5 p-4">
         <div className="flex gap-2">
           <select aria-label="Question" value={picked} onChange={(e) => setPick(e.target.value)} className={`${field} min-w-0 flex-1`}>
@@ -190,6 +261,7 @@ export function QuizEditor({ quizId, initialItems, choices, themes }: {
 
       <div className="flex items-center gap-4">
         <button type="button" onClick={save} disabled={busy} className={btn}>Enregistrer</button>
+        {dirty && !status ? <p className="text-sm text-amber-200">Modifications non enregistrées</p> : null}
         {status ? <p role="status">{status}</p> : null}
       </div>
     </div>

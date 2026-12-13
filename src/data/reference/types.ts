@@ -24,10 +24,10 @@ export type PriceTheme = (typeof PRICE_THEMES)[number]
 export interface RefPrice { id: string; name: string; price: number; theme: PriceTheme; source: string; image: string }
 
 /** Jeux de records et de chiffres pour les classements (une même unité par jeu). */
-export const RECORD_SETS = ['vitesses', 'poids', 'hauteurs', 'profondeurs', 'longevite', 'pays-population', 'pays-superficie', 'montagnes'] as const
+export const RECORD_SETS = ['vitesses', 'poids', 'hauteurs', 'profondeurs', 'longevite', 'pays-population', 'pays-superficie', 'montagnes', 'longueurs'] as const
 export type RecordSet = (typeof RECORD_SETS)[number]
 /** Familles d'éléments : un classement « WTF » en mélange au moins trois. */
-export const RECORD_KINDS = ['animal', 'vehicule', 'humain', 'objet', 'nature'] as const
+export const RECORD_KINDS = ['animal', 'vehicule', 'humain', 'objet', 'nature', 'fiction'] as const
 export type RecordKind = (typeof RECORD_KINDS)[number]
 /** Élément chiffré d'un jeu de records ; `anecdote` = détenteur, lieu, date ; `fame` = notoriété (1 par défaut). */
 export interface RefRecord { id: string; set: RecordSet; kind?: RecordKind; name: string; value: number; anecdote?: string; fame?: number; source: string; image: string }
@@ -38,8 +38,13 @@ export interface RefRecord { id: string; set: RecordSet; kind?: RecordKind; name
  * `rank` : place au classement mondial ITTF au moment de la construction (absente pour un ancien pro) ;
  * `fame` = nombre de langues Wikipédia.
  */
+/**
+ * `decoy` : leurre, un joueur d'Asie de l'Est qui joue pour son pays (un Chinois pour la Chine) ; mêlé aux pièges
+ * pour qu'on ne puisse pas répondre « pas la Chine » à coup sûr.
+ */
 export interface RefPongiste {
   id: string; name: string; sex: 'F' | 'M'; countryCode: string; bornIn: string; birthPlace?: string; rank?: number; fame: number; source: string; image: string
+  decoy?: true
 }
 
 export interface RefDatasets {
@@ -80,6 +85,7 @@ export const refSchemas = {
     id, name, sex: z.enum(['F', 'M']), countryCode: z.string().regex(/^([a-z]{2}|gb-(eng|wls|sct))$/),
     bornIn: z.string().trim().min(1).max(80), birthPlace: z.string().trim().min(1).max(80).optional(),
     rank: z.number().int().min(1).max(200).optional(), fame: z.number().int().min(0), source, image,
+    decoy: z.literal(true).optional(),
   }).strict()),
 } satisfies { [K in keyof RefDatasets]: z.ZodType<RefDatasets[K]> }
 

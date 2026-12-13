@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { afterSavePath } from '@/client/quiz-draft'
 import { validateQuestionContent } from '../registry'
 import { btn, field } from '@/components/AtelierShell'
 import { deriveSwappedNames, type Person, type SwapFaceContent } from './definition'
@@ -22,11 +23,12 @@ const frenchErrors = (errs: string[]) => [...new Set(errs.map((e) => {
   return label ? `${label} : à renseigner.` : 'Contenu invalide.'
 }))]
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo }: {
   themeId: string
   questionId?: string
   initial?: SwapFaceContent
   initialPoints?: number
+  returnTo?: string
 }) {
   const router = useRouter()
   const [a, setA] = useState<Person>(initial?.personA ?? { first: '', last: '' })
@@ -60,8 +62,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     setBusy(true)
     setErrors([])
     try {
-      await saveQuestion({ id: questionId, themeId, format: 'swap-face', content, points })
-      router.push(`/atelier/themes/${themeId}`)
+      const saved = await saveQuestion({ id: questionId, themeId, format: 'swap-face', content, points })
+      router.push(afterSavePath({ returnTo, themeId, savedId: saved.id, created: !questionId }))
     } catch {
       setErrors(['Enregistrement impossible, réessayez.'])
       setBusy(false)

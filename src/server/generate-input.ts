@@ -63,4 +63,6 @@ export const SearchQuery = z.object({
   pairSet: pairSet.optional(),
   rankingSet: rankingSet.optional(),
   unit,
+  /** Question en cours de modification : ses propres éléments ne comptent pas comme « déjà utilisés ». */
+  questionId: z.string().uuid().optional(),
 })

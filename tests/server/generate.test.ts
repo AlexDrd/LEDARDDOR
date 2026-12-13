@@ -340,3 +340,31 @@ describe('recherche hors unité (personnage fictif dans une question en kg)', ()
     await expect(generateOne({ kind: 'mesure', pick: 'Héros 2', unit: 'kg' }, deps())).rejects.toThrow('introuvable')
   })
 })
+
+describe('tailles au sens large (vraie base)', () => {
+  it('le Destroyer de Dark Vador sort dans une question en mètres, et dans les tirages « Tailles »', async () => {
+    const { loadReference } = await import('@/data/reference')
+    const real = loadReference()
+    const [first] = searchReference(real, 'mesure', 'destroyer', { unit: 'm' })
+    expect(first).toMatchObject({ name: 'Destroyer stellaire impérial (Star Wars)' })
+    expect(first.detail).toMatch(/^1\s?600 m$/)
+    expect(first.outside).toBeUndefined()
+    const sizes = measuredPool(real, { pairSet: 'hauteurs' }).map((m) => m.name)
+    expect(sizes).toEqual(expect.arrayContaining(['Tour Eiffel', 'Destroyer stellaire impérial (Star Wars)', 'Titanic']))
+  })
+})
+
+describe('suggestions déjà utilisées dans la banque', () => {
+  it('marque les éléments présents dans une autre question, pas les autres', async () => {
+    const { bankExclusions } = await import('@/lib/generate/exclusions')
+    const bank = bankExclusions([
+      { id: 'q', themeId: 't', format: 'classement', content: { items: [{ name: 'Animal 3' }] }, points: 1 },
+      { id: 'r', themeId: 't', format: 'duel', content: { variant: 'visages', faces: [{ name: 'Star 4' }] }, points: 1 },
+    ])
+    const kg = searchReference(ref, 'mesure', 'animal 3', { unit: 'kg' }, 8, bank)
+    expect(kg.find((r) => r.name === 'Animal 3')?.used).toBe(true)
+    expect(kg.find((r) => r.name === 'Animal 30')?.used).toBeUndefined()
+    expect(searchReference(ref, 'visage', 'star 4', {}, 8, bank)[0].used).toBe(true)
+    expect(searchReference(ref, 'visage', 'star 4')[0].used).toBeUndefined()
+  })
+})

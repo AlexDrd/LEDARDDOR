@@ -11,15 +11,28 @@ export const HEADS_PER_BOARD = 3
 const weight = (p: RefPongiste) => (p.rank ? 3 : 1) * Math.max(1, Math.log2(p.fame + 1))
 
 /**
+ * Part des leurres (un Chinois qui joue pour la Chine…) parmi les têtes tirées : assez pour que « pas la Chine »
+ * ne soit plus la bonne réponse à coup sûr, assez peu pour que le gag reste les pièges.
+ */
+export const DECOY_SHARE = 1 / 3
+
+/**
  * Un tableau de `n` têtes absentes de la banque (`exclude` : noms normalisés), de pays différents tant que possible
- * (trois Allemands d'affilée, le gag s'essouffle).
+ * (trois Allemands d'affilée, le gag s'essouffle). Chaque place est un leurre avec la probabilité `DECOY_SHARE`
+ * (un piège sinon) ; si l'une des deux familles est épuisée, l'autre complète.
  */
 export function pickPongistes(pool: readonly RefPongiste[], exclude: ReadonlySet<string>, rand: Rand, n = HEADS_PER_BOARD): RefPongiste[] {
-  const fresh = weightedOrder(pool.filter((p) => !exclude.has(normalizeAnswer(p.name))), weight, rand)
+  const fresh = pool.filter((p) => !exclude.has(normalizeAnswer(p.name)))
   if (fresh.length < n) throw new NotEnoughError(`Plus assez de pongistes inédits : il en reste ${fresh.length}, il en faut ${n}.`)
+  const traps = weightedOrder(fresh.filter((p) => !p.decoy), weight, rand)
+  const decoys = weightedOrder(fresh.filter((p) => p.decoy), weight, rand)
   const out: RefPongiste[] = []
-  for (const p of fresh) if (out.length < n && !out.some((o) => o.countryCode === p.countryCode)) out.push(p)
-  for (const p of fresh) if (out.length < n && !out.includes(p)) out.push(p)
+  const take = (list: RefPongiste[]) =>
+    list.find((p) => !out.includes(p) && !out.some((o) => o.countryCode === p.countryCode)) ?? list.find((p) => !out.includes(p))
+  while (out.length < n) {
+    const [first, second] = rand() < DECOY_SHARE ? [decoys, traps] : [traps, decoys]
+    out.push((take(first) ?? take(second))!)
+  }
   return out
 }
 

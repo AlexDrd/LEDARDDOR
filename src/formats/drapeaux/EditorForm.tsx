@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { saveQuestion } from '@/app/atelier/actions'
+import { afterSavePath } from '@/client/quiz-draft'
 import { requestReplace } from '@/client/generate'
 import { fetchViaServer, uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
@@ -26,7 +27,7 @@ const frenchErrors = (errs: string[]) => [...new Set(errs.map((e) => {
   return label ? `${label} : à renseigner.` : 'Contenu invalide.'
 }))]
 
-export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: EditorProps<DrapeauxContent>) {
+export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo }: EditorProps<DrapeauxContent>) {
   const router = useRouter()
   const [query, setQuery] = useState(initial?.country ?? '')
   const [cs, setCs] = useState(() => initialCountryState(initial))
@@ -143,8 +144,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1 }: 
     setBusy(true)
     setErrors([])
     try {
-      await saveQuestion({ id: questionId, themeId, format: 'drapeaux', content, points })
-      router.push(`/atelier/themes/${themeId}`)
+      const saved = await saveQuestion({ id: questionId, themeId, format: 'drapeaux', content, points })
+      router.push(afterSavePath({ returnTo, themeId, savedId: saved.id, created: !questionId }))
     } catch {
       setErrors(['Enregistrement impossible, réessayez.'])
       setBusy(false)

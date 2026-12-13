@@ -10,14 +10,17 @@ const DEBOUNCE_MS = 250
 /**
  * Champ « Nom » qui cherche dans la base pendant qu'on tape : les suggestions s'affichent dessous (photo, nom,
  * valeur ou détail). En choisir une appelle `onPick` (l'éditeur remplit alors valeur, photo, source…).
- * On peut toujours garder un nom absent de la base : il reste tel qu'il est tapé.
+ * On peut toujours garder un nom absent de la base : il reste tel qu'il est tapé. « déjà utilisé » : déjà dans une
+ * autre question de la banque (choisissable quand même).
  */
-export function NameSearch({ value, onChange, onPick, kind, scope, disabled, className, placeholder, busy }: {
+export function NameSearch({ value, onChange, onPick, kind, scope, questionId, disabled, className, placeholder, busy }: {
   value: string
   onChange: (text: string) => void
   onPick: (result: SearchResult) => void
   kind: SearchKind
   scope?: MeasureScope
+  /** Question en cours de modification : ses propres éléments ne sont pas signalés « déjà utilisés ». */
+  questionId?: string
   disabled?: boolean
   className?: string
   placeholder?: string
@@ -47,7 +50,7 @@ export function NameSearch({ value, onChange, onPick, kind, scope, disabled, cla
     timer.current = setTimeout(() => {
       const ctrl = new AbortController()
       pending.current = ctrl
-      searchBase(kind, text.trim(), scope, ctrl.signal)
+      searchBase(kind, text.trim(), { ...scope, ...(questionId ? { questionId } : {}) }, ctrl.signal)
         .then((r) => { if (!ctrl.signal.aborted) { setResults(r); setActive(-1) } })
         .catch((e) => { if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : 'Recherche impossible.') })
     }, DEBOUNCE_MS)
@@ -107,6 +110,10 @@ export function NameSearch({ value, onChange, onPick, kind, scope, disabled, cla
                 <img src={r.image} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
               ) : null}
               <span className="min-w-0 flex-1 truncate text-base">{r.name}</span>
+              {r.used ? (
+                <span title="Déjà dans une autre question : la tienne ne sera plus inédite"
+                  className="shrink-0 rounded-full bg-amber-300/20 px-2 py-0.5 text-xs text-amber-200">déjà utilisé</span>
+              ) : null}
               <span className={`max-w-[45%] shrink-0 truncate text-sm ${r.outside ? 'text-cream/50' : 'text-gold-light'}`}>{r.detail}</span>
             </li>,
           ])}

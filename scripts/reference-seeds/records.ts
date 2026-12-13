@@ -220,4 +220,43 @@ export const RECORDS: SeedRecord[] = [
     ['Pin Mathusalem', 4850, 'Mathusalem (arbre)', 'Pin de Californie', 'Methuselah (tree)'],
     ['Éponge de mer géante', 11000, 'Monorhaphis chuni', 'Âge estimé, mer de Chine orientale', 'Glass sponge'],
   ]),
+  // Longueurs, en mètres : vaisseaux et engins de fiction contre géants bien réels. Pas un jeu à part : elles
+  // complètent la comparaison des tailles (le Destroyer de Dark Vador contre la hauteur de la tour Eiffel).
+  // Fiction : valeurs des guides officiels reprises par Wikipédia (en anglais : le français n'a pas d'images non libres).
+  ...r('longueurs', [
+    ['Chasseur X-wing (Star Wars)', 12.5, 'en:X-wing fighter'],
+    ['Faucon Millenium (Star Wars)', 34.75, 'en:Millennium Falcon', 'Le vaisseau de Han Solo'],
+    ['Arche de Noé', 137, 'Arche de Noé', '300 coudées selon la Genèse', 'Noah\'s Ark'],
+    ['Nautilus du capitaine Nemo', 70, 'en:Nautilus (fictional submarine)', 'Vingt Mille Lieues sous les mers, Jules Verne'],
+    ['USS Enterprise de Star Trek (série originale)', 289, 'en:USS Enterprise (NCC-1701)', 'Le vaisseau du capitaine Kirk'],
+    ['USS Enterprise-D (Star Trek : La Nouvelle Génération)', 642, 'en:USS Enterprise (NCC-1701-D)', 'Le vaisseau du capitaine Picard'],
+    ['Destroyer stellaire impérial (Star Wars)', 1600, 'Destroyer stellaire', 'Le vaisseau de guerre de Dark Vador', 'Star Destroyer'],
+    ['Étoile de la mort (Star Wars)', 120000, 'en:Death Star', 'Diamètre de la première, selon les guides officiels'],
+  ], 'fiction'),
+  ...r('longueurs', [
+    ['Autobus de ville standard', 12, 'Autobus', undefined, 'Bus'],
+    ['Airbus A380', 72.7, 'Airbus A380', 'Le plus gros avion de ligne'],
+    ['Boeing 747', 70.7, 'Boeing 747', 'Version 747-400'],
+    ['Station spatiale internationale', 109, 'Station spatiale internationale', 'D’un bout à l’autre de ses panneaux solaires', 'International Space Station'],
+    ['Fusée Saturn V', 110.6, 'Saturn V', 'La fusée des missions Apollo'],
+    ['Dirigeable Hindenburg', 245, 'en:LZ 129 Hindenburg', 'Détruit par un incendie en 1937'],
+    ['Porte-avions Charles-de-Gaulle', 261.5, 'Charles de Gaulle (porte-avions)'],
+    ['Titanic', 269, 'Titanic', 'Coulé en 1912'],
+    ['Porte-avions USS Gerald R. Ford', 337, 'en:USS Gerald R. Ford', 'Le plus grand navire de guerre du monde'],
+    ['Porte-conteneurs Ever Given', 400, 'Ever Given', 'Il a bloqué le canal de Suez en 2021'],
+  ], 'vehicule'),
+  ...r('longueurs', [
+    ['Tyrannosaure', 12.3, 'Tyrannosaurus', 'Sue, le plus grand squelette connu'],
+    ['Calmar géant', 13, 'Calmar géant', 'Tentacules compris', 'Giant squid'],
+    ['Baleine bleue', 30, 'Baleine bleue', 'Le plus grand animal de tous les temps'],
+  ], 'animal'),
+  ...r('longueurs', [
+    ['Piscine olympique', 50, 'Piscine olympique', undefined, 'Olympic-size swimming pool'],
+    ['Terrain de football', 105, 'Terrain de football', 'Dimensions recommandées par la FIFA', 'Football pitch'],
+    ['Avenue des Champs-Élysées', 1910, 'Avenue des Champs-Élysées'],
+    ['Viaduc de Millau', 2460, 'Viaduc de Millau'],
+    ['Golden Gate Bridge', 2737, 'Golden Gate Bridge', 'Longueur totale, San Francisco'],
+    ['Tunnel sous la Manche', 50500, 'Tunnel sous la Manche'],
+    ['Grande Muraille de Chine', 21196000, 'Grande Muraille', 'Toutes sections comprises (relevé de 2012)', 'Great Wall of China'],
+  ], 'objet'),
 ]
