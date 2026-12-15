@@ -15,7 +15,8 @@ import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './r
 import { WheelPanel, type WheelCommand } from './wheel-panel'
 import { MemoAuto, type MemoCommand } from './memo-auto'
 import { OutlinePanel, type GoToCommand } from './outline-panel'
-import { InviteButton } from './invite-button'
+import { InviteButton } from '@/components/InviteButton'
+import { OrganizerMenu } from '@/components/OrganizerMenu'
 import { NextGamePanel } from './next-game-panel'
 import { PlayersPanel } from './players-panel'
 import { TeamControls } from './team-controls'
@@ -165,6 +166,7 @@ export function Remote({ code }: { code: string }) {
       <header className="sticky top-0 z-10 border-b border-gold/40 bg-velvet/95 shadow-lg backdrop-blur-sm">
         <div className={`${column} flex flex-col gap-3 px-4 py-3`}>
           <div className="flex items-center gap-3">
+            <OrganizerMenu />
             <MonkeyHead className="h-11 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">TÉLÉCOMMANDE · SOIRÉE {snapshot.code}</p>

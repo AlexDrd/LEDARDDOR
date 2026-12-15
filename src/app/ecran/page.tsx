@@ -5,6 +5,7 @@ import { Stage } from '@/components/theme/Stage'
 import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { NewGameForm } from './new-game-form'
+import { OrganizerMenu } from '@/components/OrganizerMenu'
 
 async function QuizChoice() {
   await connection() // données par requête, jamais prérendues
@@ -16,7 +17,8 @@ async function QuizChoice() {
 
 export default function EcranPage() {
   return (
-    <Stage className="flex min-h-dvh flex-col items-center gap-8 px-[6%] py-10">
+    <Stage className="relative flex min-h-dvh flex-col items-center gap-8 px-[6%] py-10">
+      <OrganizerMenu className="absolute left-4 top-4 z-20" />
       <Brand size="md" tagline="Préparation de la cérémonie" />
       <Suspense fallback={<p>Chargement…</p>}>
         <QuizChoice />

@@ -16,8 +16,9 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
+  /** Crée la soirée puis ouvre la télécommande (téléphone) ou l'écran télé (PC branché à la télé). */
+  async function launch(target: 'animer' | 'ecran') {
+    if (busy) return
     setBusy(true)
     setError(null)
     try {
@@ -31,7 +32,7 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
       })
       if (!res.ok) throw new Error('create')
       const { code } = (await res.json()) as { code: string }
-      router.push(`/ecran/${code}`)
+      router.push(`/${target}/${code}`)
     } catch {
       setError('Impossible de créer la partie, réessayez.')
       setBusy(false)
@@ -39,6 +40,11 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
   }
 
   if (quizzes.length === 0) return <p className="text-xl">Aucun quiz disponible.</p>
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    void launch('animer')
+  }
 
   return (
     <form onSubmit={submit} className="flex w-full max-w-3xl flex-col gap-6">
@@ -97,9 +103,18 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
       </div>
 
       {error ? <p role="alert" className="text-center text-red-300">{error}</p> : null}
-      <button type="submit" disabled={busy} className="gold-button mx-auto w-full max-w-md rounded-full px-8 py-5 text-2xl font-bold uppercase tracking-[0.12em] disabled:opacity-50">
-        Ouvrir le salon
-      </button>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+        <button type="submit" disabled={busy} className="gold-button w-full rounded-full px-8 py-5 text-2xl font-bold uppercase tracking-[0.12em] disabled:opacity-50">
+          Lancer et piloter
+        </button>
+        <button type="button" disabled={busy} onClick={() => void launch('ecran')}
+          className="w-full rounded-full border-2 border-gold/80 px-6 py-3 text-lg font-bold text-gold-light active:bg-gold/10 disabled:opacity-50">
+          Lancer et afficher l&apos;écran ici
+        </button>
+        <p className="text-center text-sm text-cream/60">
+          Sur ton téléphone : « Lancer et piloter ». Sur le PC branché à la télé : « afficher l&apos;écran ici ».
+        </p>
+      </div>
     </form>
   )
 }

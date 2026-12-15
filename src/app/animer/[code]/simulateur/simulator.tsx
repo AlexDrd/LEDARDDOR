@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
+import { OrganizerMenu } from '@/components/OrganizerMenu'
 
 /** Invités fictifs, dans l'ordre d'arrivée. */
 const GUESTS = [
@@ -118,6 +119,7 @@ export function Simulator({ code, initial }: { code: string; initial: number }) 
     <main className="velvet-stage flex min-h-dvh flex-col gap-5 px-5 py-4 text-cream">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex items-center gap-3">
+          <OrganizerMenu />
           <MonkeyHead className="h-10" />
           <div className="flex flex-col">
             <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">SIMULATEUR · SOIRÉE {code}</p>
