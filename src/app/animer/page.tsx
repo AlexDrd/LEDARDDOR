@@ -81,7 +81,7 @@ export default function AnimerPage() {
         Nouvelle partie sur cet écran
       </Link>
       <p className="max-w-md text-center text-sm text-cream/60">
-        Sur le PC branché à la télé : « Nouvelle partie ». Sur le téléphone : « Prendre le contrôle », ou scannez le QR « Animateur » affiché à la télé.
+        Sur le PC branché à la télé : « Nouvelle partie ». Sur le téléphone : « Prendre le contrôle » (la soirée la plus récente), ou touchez le code d&apos;une autre soirée.
       </p>
       <Suspense fallback={null}>
         <PasswordInvite />

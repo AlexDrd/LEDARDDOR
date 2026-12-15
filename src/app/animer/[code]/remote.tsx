@@ -15,6 +15,7 @@ import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './r
 import { WheelPanel, type WheelCommand } from './wheel-panel'
 import { MemoAuto, type MemoCommand } from './memo-auto'
 import { OutlinePanel, type GoToCommand } from './outline-panel'
+import { InviteButton } from './invite-button'
 import { NextGamePanel } from './next-game-panel'
 import { PlayersPanel } from './players-panel'
 import { TeamControls } from './team-controls'
@@ -199,6 +200,8 @@ export function Remote({ code }: { code: string }) {
             </a>
             <div className="gold-rule my-1 w-2/3" />
             <p className="font-elegant text-lg italic text-cream/80">Les invités scannent le QR code affiché à l&apos;écran.</p>
+            <p className="text-sm text-cream/70">Un invité à distance : envoie-lui le lien.</p>
+            <InviteButton code={snapshot.code} />
             <a
               href={`/jouer/${snapshot.code}`}
               target="_blank"

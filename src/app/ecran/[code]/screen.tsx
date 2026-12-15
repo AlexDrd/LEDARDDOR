@@ -203,11 +203,8 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
           <p className="gold-text font-display text-[8.5rem] font-black leading-none tracking-[0.15em]">{snapshot.code}</p>
           <p className="text-3xl text-cream/80">{origin.replace(/^https?:\/\//, '')}/jouer</p>
         </div>
-        {/* Réservé à l'animateur : la télécommande exige la connexion, un joueur qui scanne tombe sur la page de connexion. */}
-        <div className="flex flex-col items-center gap-3 opacity-80">
-          <QrJoin url={`${origin}/animer/${snapshot.code}`} size={130} />
-          <p className="text-xl tracking-[0.2em] text-cream/70">ANIMATEUR</p>
-        </div>
+        {/* Un seul QR code à l'écran (les invités scanneraient l'autre) : l'animateur prend la main depuis
+            son téléphone par « Animer une soirée » sur l'accueil, puis « Prendre le contrôle ». */}
       </div>
       <p className="font-display text-3xl font-black tracking-[0.3em] gold-text">LES NOMMÉS</p>
       <div className="flex w-full min-h-0 flex-1 justify-center gap-6">
