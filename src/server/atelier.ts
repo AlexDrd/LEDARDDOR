@@ -139,6 +139,31 @@ export async function questionUsage(db: SupabaseClient): Promise<Record<string, 
   return usage
 }
 
+/** Questions d'un thème : en tout, et déjà utilisées dans au moins un quiz (le reste est inédit). */
+export interface ThemeStats { total: number; used: number }
+
+/** Compte par thème ; `used` = identifiants des questions présentes dans au moins un quiz. */
+export function tallyThemeStats(questions: readonly { id: string; themeId: string }[], used: ReadonlySet<string>): Record<string, ThemeStats> {
+  const stats: Record<string, ThemeStats> = {}
+  for (const q of questions) {
+    const s = (stats[q.themeId] ??= { total: 0, used: 0 })
+    s.total++
+    if (used.has(q.id)) s.used++
+  }
+  return stats
+}
+
+/** Liste des thèmes de l'atelier : total, utilisées et restantes par thème (absent = thème vide). */
+export async function themeStats(db: SupabaseClient): Promise<Record<string, ThemeStats>> {
+  const [questions, items] = await Promise.all([
+    db.from('questions').select('id, theme_id'),
+    db.from('quiz_items').select('question_id').not('question_id', 'is', null),
+  ])
+  const qs = (check(questions, 'themeStats(questions)') as Row[]).map((r) => ({ id: r.id as string, themeId: r.theme_id as string }))
+  const used = new Set((check(items, 'themeStats(quiz_items)') as Row[]).map((r) => r.question_id as string))
+  return tallyThemeStats(qs, used)
+}
+
 /** Nombre de questions par thème (id du thème → nombre ; absent = 0). */
 export async function countQuestionsByTheme(db: SupabaseClient): Promise<Record<string, number>> {
   const rows = check(await db.from('questions').select('theme_id'), 'countQuestionsByTheme') as Row[]

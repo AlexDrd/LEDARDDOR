@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { btn, field } from '@/components/AtelierShell'
 import { mediaUrl } from '@/client/media'
 import { slugFileName, uploadImage, userMessage } from '@/client/image-tools'
@@ -15,12 +15,14 @@ import { PhotoSearch, type AutoQuery } from './PhotoSearch'
 const join = (p: Person) => `${p.first} ${p.last}`.trim()
 
 /** Une personne : champ unique (suggestions), prénom/nom automatiques, photo (recherche, collage, cadrage, envoi). */
-export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
+export function PersonStep({ label, person, onPerson, photo, onPhoto, preset }: {
   label: string
   person: Person
   onPerson: (p: Person) => void
   photo: string
   onPhoto: (path: string) => void
+  /** Personne choisie hors du champ (duo proposé) : appliquée comme un choix dans les suggestions, à chaque nouveau `key`. */
+  preset?: { key: number; candidate: PersonCandidate }
 }) {
   const [fullName, setFullName] = useState(join(person))
   const [source, setSource] = useState<{ blob: Blob; key: number; name: string; auto: boolean } | null>(null)
@@ -82,6 +84,19 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto }: {
     // La photo principale ne s'ouvre que s'il n'y a pas encore de photo ; le jeton `key` relance la recherche.
     setAuto((prev) => ({ q: c.title, key: prev.key + 1, mainImage: photo === '' && (!source || source.auto) && !uploading && !linkBusy ? c.image : null }))
   }
+
+  // Duo proposé : même effet qu'un choix dans les suggestions (nom, prénom/nom, photo principale ouverte au cadrage).
+  const presetKey = preset?.key ?? 0
+  const presetHandled = useRef(presetKey)
+  const chosenRef = useRef(chosen)
+  const presetRef = useRef(preset)
+  useEffect(() => { chosenRef.current = chosen; presetRef.current = preset })
+  useEffect(() => {
+    if (presetKey === presetHandled.current) return
+    presetHandled.current = presetKey
+    const c = presetRef.current?.candidate
+    if (c) chosenRef.current(c)
+  }, [presetKey])
 
   // Modifier Prénom ou Nom reconstruit le champ en « prénom nom ».
   function setPart(p: Person) {

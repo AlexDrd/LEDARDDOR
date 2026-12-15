@@ -3,7 +3,7 @@ import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
 import { formatDisplayNumber } from '../comparaison/parse-number'
-import { parseOrder } from './definition'
+import { parseOrder, valueUnit } from './definition'
 import { TeamDot } from '@/components/TeamDot'
 
 interface Item { id: string; name: string; image: string }
@@ -130,7 +130,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                           <span className="min-w-0 flex-1 truncate text-5xl font-bold leading-none text-cream">{it.name}</span>
                           <span className="shrink-0 whitespace-nowrap text-right text-5xl font-bold leading-none text-gold">
                             {formatDisplayNumber(it.value)}
-                            {unit ? <span className="ml-2 text-3xl">{unit}</span> : null}
+                            {unit && valueUnit(unit) ? <span className="ml-2 text-3xl">{valueUnit(unit)}</span> : null}
                           </span>
                         </div>
                         <RightHere teams={teams} results={results} rank={r} item={it} revealed={revealed} />

@@ -13,7 +13,9 @@ import type { FormatId } from './types'
 export const GENERATABLE: readonly FormatId[] = ['duel', 'classement', 'comparaison', 'juste-prix']
 /** Formats qu'on peut créer en série dans un thème (« Remplir la réserve »). */
 export const RESERVABLE: readonly FormatId[] = ['drapeaux', 'raciste', 'juste-prix', 'classement', 'comparaison', 'duel']
-const RESERVE_COUNTS = [5, 10, 20]
+/** De 1 à 10 question par question, puis de grandes fournées (au plus RESERVE_MAX = 20). */
+const RESERVE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20]
+const questions = (n: number) => `${n} question${n > 1 ? 's' : ''}`
 
 /**
  * Atelier : « Générer » remplit le formulaire depuis la base de référence (rien n'est enregistré).
@@ -136,7 +138,7 @@ export function GenerateBar({ format, onContent, reserve }: {
         </label>
       ) : null}
       <button type="button" disabled={busy} onClick={() => void run()} className={`${btn} w-fit disabled:opacity-50`}>
-        {busy ? (reserve ? `Création de ${count} questions… (patience, les images se copient)` : 'Génération…') : reserve ? `Créer ${count} questions` : 'Générer'}
+        {busy ? (reserve ? `Création de ${questions(count)}… (patience, les images se copient)` : 'Génération…') : reserve ? `Créer ${questions(count)}` : 'Générer'}
       </button>
       <p className="text-xs text-cream/60">
         {reserve

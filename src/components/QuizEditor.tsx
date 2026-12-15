@@ -108,13 +108,17 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
     edit(next)
   }
 
-  /** Pioche au hasard (jamais utilisées ailleurs) ; `at` : remplace la question de cette ligne au lieu d'ajouter à la fin. */
-  async function draw(format: FormatId, count: number, at?: number) {
+  /**
+   * Pioche au hasard (jamais utilisées ailleurs) ; `format: 'any'` : un jeu tiré au sort (6 drapeaux ou 3 têtes s'il tombe dessus).
+   * `at` : remplace la question de cette ligne au lieu d'ajouter à la fin (un drapeau par un drapeau du même niveau).
+   */
+  async function draw(format: FormatId | 'any', count: number, at?: number) {
     setDrawing(at === undefined ? format : `row:${at}`)
     setDrawMessage(null)
+    const like = at !== undefined ? items[at]?.questionId : undefined
     try {
       const { choices: drawn, missing } = await requestDraw({
-        format, count, quizId, exclude: [...inQuiz], ...(drawTheme ? { themeId: drawTheme } : {}),
+        format, count, quizId, exclude: [...inQuiz], ...(drawTheme ? { themeId: drawTheme } : {}), ...(like ? { like } : {}),
       })
       setCreated((xs) => [...xs, ...drawn.filter((d) => !byId.has(d.id))])
       // Mise à jour fonctionnelle : ce que l'animateur a modifié pendant le tirage est conservé.
@@ -124,7 +128,10 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
         setItems((xs) => [...xs, ...drawn.map((d) => ({ kind: 'question' as const, questionId: d.id }))])
       }
       setStatus(null)
-      if (drawn.length === 0) setDrawMessage('Plus aucune question inédite de ce jeu : remplis la réserve depuis la page d’un thème.')
+      if (drawn.length === 0) {
+        setDrawMessage(format === 'any' ? 'Plus aucune question inédite dans ce thème : remplis la réserve depuis la page d’un thème.'
+          : 'Plus aucune question inédite de ce jeu : remplis la réserve depuis la page d’un thème.')
+      }
       else if (missing > 0) setDrawMessage(`Seulement ${drawn.length} question${drawn.length > 1 ? 's' : ''} inédite${drawn.length > 1 ? 's' : ''} : remplis la réserve depuis la page d’un thème.`)
     } catch (e) {
       setDrawMessage(e instanceof Error ? e.message : 'Pioche impossible, réessaie.')
@@ -206,6 +213,11 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
           </select>
         </label>
         <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={drawing !== null} onClick={() => void draw('any', 1)}
+            title="Un jeu tiré au sort parmi ceux qui ont encore des questions inédites : 6 drapeaux ou 3 têtes s’il tombe dessus"
+            className={`${btn} disabled:opacity-50`}>
+            {drawing === 'any' ? 'Pioche…' : '🎲 + 1 au hasard'}
+          </button>
           {DRAW_BUTTONS.map((b) => (
             <button key={b.format} type="button" disabled={drawing !== null} onClick={() => void draw(b.format, b.count)} className={`${btn} disabled:opacity-50`}>
               {drawing === b.format ? 'Pioche…' : b.label}
@@ -214,6 +226,7 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
         </div>
         <p className="text-xs text-cream/60">
           Questions jamais utilisées dans un autre quiz. S&apos;il manque des drapeaux ou des têtes, ils sont créés à la volée.
+          Les 6 drapeaux vont du plus facile au plus dur : Europe, Amériques, Asie, Afrique, puis petites îles.
           Sur chaque question : ↻ pour une autre au hasard, « Choisir » pour en mettre une précise. Pensez à enregistrer le quiz.
         </p>
         {drawMessage ? <p role="status" className="text-sm text-gold-light">{drawMessage}</p> : null}

@@ -1,5 +1,6 @@
 import type { GenerateRequest, MeasureScope, ReplaceRequest, ReplaceResult, ReserveRequest, SearchKind, SearchResult } from '@/server/generate'
 import type { FormatId } from '@/formats/types'
+import type { SwapCategory, SwapPerson } from '@/lib/generate/swap-pairs'
 
 async function post<T>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -24,13 +25,23 @@ export async function requestReplace(request: ReplaceRequest): Promise<ReplaceRe
 
 
 
+/** Swap Face : des duos de célébrités (même famille) à proposer ; `questionId` : la question qu'on modifie. */
+export async function requestSwapPairs(body: { categories: SwapCategory[] | 'all'; questionId?: string }): Promise<[SwapPerson, SwapPerson][]> {
+  return (await post<{ pairs: [SwapPerson, SwapPerson][] }>('/api/host/generate/swap-pairs', body)).pairs
+}
+
 /** Page d'un thème : « Remplir la réserve » ; renvoie le nombre de questions créées (et pourquoi on s'est arrêté avant, le cas échéant). */
 export async function requestReserve(body: { themeId: string; count: number; request: ReserveRequest }): Promise<{ created: number; stopped?: string }> {
   return post<{ created: number; stopped?: string }>('/api/host/generate/reserve', body)
 }
 
-/** Éditeur de quiz : pioche au hasard des questions jamais utilisées (et complète la réserve des drapeaux et des têtes). */
-export async function requestDraw(body: { format: FormatId; count: number; themeId?: string; quizId: string; exclude: string[] }): Promise<{
+/**
+ * Éditeur de quiz : pioche au hasard des questions jamais utilisées (et complète la réserve des drapeaux et des têtes).
+ * `format: 'any'` : un jeu tiré au sort ; `like` : la question remplacée par ↻.
+ */
+export async function requestDraw(body: {
+  format: FormatId | 'any'; count?: number; themeId?: string; quizId: string; exclude: string[]; like?: string
+}): Promise<{
   choices: { id: string; theme: string; label: string; format: FormatId; usedIn: string[] }[]
   missing: number
 }> {

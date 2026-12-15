@@ -12,6 +12,7 @@ export const RANKING_SETS = [
   { id: 'animaux-poids', label: 'Animaux — poids' },
   { id: 'monuments-hauteur', label: 'Monuments — hauteur' },
   { id: 'fictifs-taille', label: 'Personnages fictifs — taille' },
+  { id: 'nourriture-dates', label: 'Nourriture — date de création' },
 ] as const
 export type RankingSet = (typeof RANKING_SETS)[number]['id']
 export const RANKING_SET_IDS = RANKING_SETS.map((s) => s.id) as [RankingSet, ...RankingSet[]]

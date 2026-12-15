@@ -24,7 +24,7 @@ export type PriceTheme = (typeof PRICE_THEMES)[number]
 export interface RefPrice { id: string; name: string; price: number; theme: PriceTheme; source: string; image: string }
 
 /** Jeux de records et de chiffres pour les classements (une même unité par jeu). */
-export const RECORD_SETS = ['vitesses', 'poids', 'hauteurs', 'profondeurs', 'longevite', 'pays-population', 'pays-superficie', 'montagnes', 'longueurs'] as const
+export const RECORD_SETS = ['vitesses', 'poids', 'hauteurs', 'profondeurs', 'longevite', 'pays-population', 'pays-superficie', 'montagnes', 'longueurs', 'nourriture'] as const
 export type RecordSet = (typeof RECORD_SETS)[number]
 /** Familles d'éléments : un classement « WTF » en mélange au moins trois. */
 export const RECORD_KINDS = ['animal', 'vehicule', 'humain', 'objet', 'nature', 'fiction'] as const

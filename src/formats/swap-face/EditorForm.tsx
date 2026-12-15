@@ -10,6 +10,9 @@ import { deriveSwappedNames, type Person, type SwapFaceContent } from './definit
 import { PersonStep } from './PersonStep'
 import { Preview } from './Preview'
 import { RemakerStep } from './RemakerStep'
+import { SwapPairs } from './SwapPairs'
+import type { SwapPerson } from '@/lib/generate/swap-pairs'
+import type { PersonCandidate } from '@/server/people'
 
 type Names = [string, string]
 
@@ -43,6 +46,21 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const [pointsText, setPointsText] = useState(String(initialPoints))
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  // Duo choisi parmi les propositions : appliqué à A et B comme un choix dans les suggestions.
+  const [presets, setPresets] = useState<{ key: number; a: PersonCandidate; b: PersonCandidate } | null>(null)
+
+  const candidate = (p: SwapPerson): PersonCandidate => ({
+    title: p.name, description: '', thumbUrl: p.image, image: p.file, firstName: p.first, lastName: p.last,
+  })
+  /** « Choisir » un duo : nouvelles personnes, anciennes photos et images échangées retirées, noms inversés recalculés. */
+  function chooseDuo(pa: SwapPerson, pb: SwapPerson) {
+    setOrig1('')
+    setOrig2('')
+    setSwap1('')
+    setSwap2('')
+    setEdited([null, null])
+    setPresets((prev) => ({ key: (prev?.key ?? 0) + 1, a: candidate(pa), b: candidate(pb) }))
+  }
 
   const derived = deriveSwappedNames(a, b)
   const swappedNames: Names = [edited[0] ?? derived[0], edited[1] ?? derived[1]]
@@ -75,9 +93,12 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
     <form onSubmit={submit} className="flex flex-col gap-8">
       <section className="flex flex-col gap-4">
         <h2 className={h2}>1. Les deux personnes</h2>
+        <SwapPairs questionId={questionId} onChoose={chooseDuo} />
         <div className="grid gap-6 sm:grid-cols-2">
-          <PersonStep label="Personne A" person={a} onPerson={setA} photo={orig1} onPhoto={setOrig1} />
-          <PersonStep label="Personne B" person={b} onPerson={setB} photo={orig2} onPhoto={setOrig2} />
+          <PersonStep label="Personne A" person={a} onPerson={setA} photo={orig1} onPhoto={setOrig1}
+            preset={presets ? { key: presets.key, candidate: presets.a } : undefined} />
+          <PersonStep label="Personne B" person={b} onPerson={setB} photo={orig2} onPhoto={setOrig2}
+            preset={presets ? { key: presets.key, candidate: presets.b } : undefined} />
         </div>
       </section>
       <section className="flex flex-col gap-4">

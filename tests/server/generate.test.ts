@@ -4,7 +4,8 @@ import { getFormat } from '@/formats/registry'
 import { seeded, ImagesUnavailableError, NotEnoughError } from '@/lib/generate/random'
 import { copyImageToMedia } from '@/server/copy-image'
 import { fillReserve, generateContent, generateOne, measuredPool, searchReference, type GenDeps } from '@/server/generate'
-import { drawQuestions, pickFromBank } from '@/server/draw'
+import { drawAny, drawQuestions, pickFromBank } from '@/server/draw'
+import { flagLevelOf } from '@/lib/flag-levels'
 import type { QuestionRow } from '@/server/atelier'
 import type { FormatId } from '@/formats/types'
 
@@ -231,8 +232,13 @@ describe('fillReserve', () => {
 })
 
 describe('pioche du quiz', () => {
-  const row = (id: string, format: FormatId, themeId = 'geo'): QuestionRow => ({ id, themeId, format, content: {}, points: 1 })
-  const bank = [row('d1', 'drapeaux'), row('d2', 'drapeaux'), row('d3', 'drapeaux', 'autre'), row('d4', 'drapeaux'), row('j1', 'juste-prix')]
+  const row = (id: string, format: FormatId, themeId = 'geo', countryCode?: string): QuestionRow =>
+    ({ id, themeId, format, content: countryCode ? { countryCode } : {}, points: 1 })
+  const bank = [
+    row('d1', 'drapeaux', 'geo', 'fr'), row('d2', 'drapeaux', 'geo', 'de'), row('d3', 'drapeaux', 'autre', 'jp'), row('d4', 'drapeaux', 'geo', 'it'),
+    row('j1', 'juste-prix'),
+  ]
+  const levels = (qs: QuestionRow[]) => qs.map((q) => flagLevelOf(q.content))
   const usage = { d2: [{ id: 'quizB', title: 'Autre quiz' }], d4: [{ id: 'quizA', title: 'Ce quiz' }] }
   it('jamais utilisées dans un autre quiz, ni déjà dans celui-ci ; le thème filtre', () => {
     const base = { format: 'drapeaux' as const, count: 6, quizId: 'quizA', exclude: ['d1'] }
@@ -247,6 +253,51 @@ describe('pioche du quiz', () => {
     expect(saved).toHaveLength(3) // d1, d3, d4 piochés ; 3 créés
     expect(saved.every((x) => x.themeId === 'tx')).toBe(true)
     expect(themes).toHaveLength(1)
+  })
+  it('drapeaux : un tableau progressif, du plus facile au plus dur (Europe ×2, Amériques, Asie, Afrique, Îles)', async () => {
+    const { db } = memoryDb()
+    const r = await drawQuestions({ format: 'drapeaux', count: 6, quizId: 'quizA', exclude: [] }, { ...deps({ questions: bank }), db, usage })
+    expect(levels(r.questions)).toEqual([1, 1, 2, 3, 4, 5])
+    expect(r.questions.map((q) => q.id)).toEqual(expect.arrayContaining(['d1', 'd3', 'd4']))
+    const codes = r.questions.map((q) => (q.content as { countryCode: string }).countryCode)
+    expect(new Set(codes).size).toBe(6)
+  })
+  it('drapeaux : ↻ remplace par un drapeau du même niveau', async () => {
+    const { db } = memoryDb()
+    for (const [like, level] of [['d3', 3], ['d1', 1]] as const) {
+      const r = await drawQuestions({ format: 'drapeaux', count: 1, quizId: 'quizA', exclude: ['d1', 'd3'], like }, { ...deps({ questions: bank }), db, usage })
+      expect(levels(r.questions)).toEqual([level])
+    }
+  })
+  it('drapeaux : un niveau épuisé est remplacé par un autre drapeau inédit', async () => {
+    const { db } = memoryDb()
+    const europe = 'al de ad at by be ba bg cy hr dk es ee fi fr gr hu ie is it lv li lt lu mk mt md mc me no nl pl pt cz ro gb ru sm rs sk si se ch ua va xk'.split(' ')
+    const questions = europe.map((c, i) => row(`e${i}`, 'drapeaux', 'geo', c))
+    const used = Object.fromEntries(questions.map((q) => [q.id, [{ id: 'autre', title: 'Autre' }]]))
+    const r = await drawQuestions({ format: 'drapeaux', count: 6, quizId: 'quizA', exclude: [] }, { ...deps({ questions }), db, usage: used })
+    expect(r.questions).toHaveLength(6)
+    expect(r.missing).toBe(0)
+    expect(levels(r.questions)).not.toContain(1)
+    expect(levels(r.questions)).toEqual([...levels(r.questions)].sort())
+  })
+  it('« + 1 au hasard » : un jeu qui a encore des inédites ; 6 drapeaux s’il tombe dessus', async () => {
+    const { db } = memoryDb()
+    const seen = new Set<string>()
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = await drawAny({ quizId: 'quizA', exclude: [] }, { ...deps({ questions: bank, rand: seeded(seed) }), db, usage })
+      seen.add(String(r.format))
+      expect(r.questions).toHaveLength(r.format === 'drapeaux' ? 6 : 1)
+      expect(r.questions.every((q) => q.format === r.format)).toBe(true)
+    }
+    expect(seen).toEqual(new Set(['drapeaux', 'juste-prix']))
+  })
+  it('« + 1 au hasard » : limité au thème choisi ; rien d’inédit, rien de pioché', async () => {
+    const { db, saved } = memoryDb()
+    const r = await drawAny({ quizId: 'quizA', exclude: [], themeId: 'autre' }, { ...deps({ questions: bank }), db, usage })
+    expect(r.format).toBe('drapeaux')
+    const none = await drawAny({ quizId: 'quizA', exclude: ['d1', 'd3', 'd4', 'j1'] }, { ...deps({ questions: bank }), db, usage })
+    expect(none).toEqual({ questions: [], missing: 0, format: null })
+    expect(saved.every((x) => x.themeId === 'autre')).toBe(true)
   })
   it('têtes : thème « Le jeu du raciste » créé au besoin ; autres jeux : on signale ce qui manque', async () => {
     const { db, themes } = memoryDb()

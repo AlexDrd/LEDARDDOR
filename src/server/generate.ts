@@ -10,13 +10,15 @@ import type { FormatId } from '@/formats/types'
 import { flagSourceUrl } from '@/lib/countries'
 import { normalizeAnswer } from '@/lib/matching'
 import { pickCountries } from '@/lib/generate/drapeaux'
+import type { FlagLevel } from '@/lib/flag-levels'
+import { YEAR_UNIT } from '@/formats/classement/definition'
 import { bankExclusions, type BankExclusions } from '@/lib/generate/exclusions'
 import { pickFaces } from '@/lib/generate/faces'
 import { pickPairs } from '@/lib/generate/pairs'
 import { pickPriceReplacement, pickPrices } from '@/lib/generate/prices'
 import { searchByName } from '@/lib/generate/search'
 import { ImagesUnavailableError, NotEnoughError, type Rand } from '@/lib/generate/random'
-import { pickRanking, replaceInRanking, type Measured, type Spread } from '@/lib/generate/ranking'
+import { pickRanking, replaceInRanking, yearAge, type Measured, type Scale, type Spread } from '@/lib/generate/ranking'
 import { RANKING_COUNT, type PairSet, type RankingSet } from '@/lib/generate/sets'
 import { pickCalcs, type CalcLevel } from '@/lib/generate/calculs'
 import { pickWordAt, pickWords } from '@/lib/generate/words'
@@ -78,7 +80,8 @@ const MAX_TRIES = 3
 const CONCURRENCY = 5
 
 /** `maxPerKind` : classements « WTF », au plus N éléments d'une même famille. */
-type SetConfig = { prompt: string; unit: string; note?: string; maxPerKind?: number; pool: (r: RefDatasets) => Measured[] }
+/** `scale` : grandeur sur laquelle juger les écarts (l'ancienneté pour des années). */
+type SetConfig = { prompt: string; unit: string; note?: string; maxPerKind?: number; scale?: Scale; pool: (r: RefDatasets) => Measured[] }
 /**
  * Éléments d'un jeu de records. Notoriété (nombre de langues Wikipédia) élevée à `steep` : les pays ont tous
  * 220 à 430 langues, il faut une pente forte pour que la France sorte plus souvent que les Îles Marshall.
@@ -93,6 +96,7 @@ const poidsWtf = (r: RefDatasets): Measured[] => [
   ...r.animals.map((a) => ({ id: a.id, name: a.name, value: a.weightKg, source: a.source, image: a.image, kind: 'animal' })),
   ...records('poids')(r),
 ]
+const FOOD_NOTE = 'Années de création les plus citées (plat, recette ou marque) : certaines histoires sont des légendes.'
 const POP_NOTE = 'Populations arrondies, d’après Wikidata (chiffres des dernières années connues).'
 const PRICE_RANK_NOTE = 'Prix indicatifs (moyennes constatées en France, 2025, ou dernière vente connue) : à ajuster si besoin.'
 
@@ -109,6 +113,8 @@ const RANKINGS: Record<RankingSet, SetConfig> = {
   'animaux-poids': { prompt: 'Du plus léger au plus lourd', unit: 'kg', pool: (r) => r.animals.map((a) => ({ ...a, value: a.weightKg, kind: 'animal' })) },
   'monuments-hauteur': { prompt: 'Du plus petit au plus grand', unit: 'm', pool: (r) => r.monuments.map((m) => ({ id: m.id, name: m.name, source: m.source, image: m.image, value: m.heightM, kind: 'monument', weight: m.fame })) },
   'fictifs-taille': { prompt: 'Du plus petit au plus grand', unit: 'm', pool: (r) => r.fictional.map((f) => ({ ...f, value: f.heightM, kind: 'fictif' })) },
+  // Des années : l'unité « année » ne s'affiche pas à côté de la valeur (« 1889 », pas « 1889 année »).
+  'nourriture-dates': { prompt: 'Du plus ancien au plus récent', unit: YEAR_UNIT, note: FOOD_NOTE, scale: yearAge, pool: records('nourriture') },
 }
 const PAIRS: Record<PairSet, SetConfig> = {
   hauteurs: {
@@ -235,9 +241,9 @@ export async function generateContent(req: GenerateRequest, deps: GenDeps): Prom
   if (req.kind === 'classement') {
     const cfg = RANKINGS[req.set]
     const pool = cfg.pool(ref)
-    const items = pickRanking(pool, { count: req.count ?? RANKING_COUNT, exclude: ex.measured, spread: req.spread, maxPerKind: cfg.maxPerKind }, rand)
+    const items = pickRanking(pool, { count: req.count ?? RANKING_COUNT, exclude: ex.measured, spread: req.spread, maxPerKind: cfg.maxPerKind, scale: cfg.scale }, rand)
     const done = await withImages(items, (m) => m.image, (m) => m.name, copy,
-      (exclude, i, current) => replaceInRanking(pool.filter((m) => !exclude.has(normalizeAnswer(m.name)) && !ex.measured.has(normalizeAnswer(m.name))), current, i, rand))
+      (exclude, i, current) => replaceInRanking(pool.filter((m) => !exclude.has(normalizeAnswer(m.name)) && !ex.measured.has(normalizeAnswer(m.name))), current, i, rand, cfg.scale))
     const ids = new Set<string>()
     return checked('classement', {
       prompt: cfg.prompt, direction: 'asc', unit: cfg.unit, seconds: 60, ...(cfg.note ? { note: cfg.note } : {}),
@@ -334,7 +340,9 @@ export async function generateOne(req: ReplaceRequest, deps: GenDeps): Promise<R
     const pool = measuredPool(ref, { rankingSet: req.set, unit: req.unit }).filter((m) => !ex.measured.has(normalizeAnswer(m.name)))
     if (pool.length === 0) throw new NotEnoughError('Unité inconnue de la base : rien à proposer.')
     const current: Measured[] = req.current.map((c, i) => ({ id: `cur${i}`, name: c.name, value: c.value, source: '', image: '' }))
-    const draw = (extra: Set<string>) => replaceInRanking(pool.filter((m) => !extra.has(normalizeAnswer(m.name))), current, req.index, rand)
+    // Écarts jugés comme au tirage : par ancienneté pour des années (jeu connu, ou question rouverte en « année »).
+    const scale = req.set ? RANKINGS[req.set].scale : req.unit && sameUnit(req.unit, YEAR_UNIT) ? yearAge : undefined
+    const draw = (extra: Set<string>) => replaceInRanking(pool.filter((m) => !extra.has(normalizeAnswer(m.name))), current, req.index, rand, scale)
     const [{ item, path }] = await withImages([draw(new Set())], (m) => m.image, (m) => m.name, copy, (extra) => draw(extra))
     return { id: itemId(rand, new Set()), ...rankItem(item), image: path }
   }
@@ -357,7 +365,7 @@ export interface GenDb {
 
 
 /** « Remplir la réserve » : le jeu à générer (drapeaux, têtes, ou une demande « Générer » des autres jeux). */
-export type ReserveRequest = { kind: 'drapeaux' } | { kind: 'raciste' } | GenerateRequest
+export type ReserveRequest = { kind: 'drapeaux'; level?: FlagLevel } | { kind: 'raciste' } | GenerateRequest
 
 /** Format des questions créées pour une demande de réserve. */
 export function reserveFormat(r: ReserveRequest): FormatId {
@@ -369,7 +377,7 @@ export function reserveFormat(r: ReserveRequest): FormatId {
 async function reserveContent(r: ReserveRequest, deps: GenDeps): Promise<unknown> {
   const ex = bankExclusions(deps.questions)
   if (r.kind === 'drapeaux') {
-    const [c] = pickCountries(ex.countries, deps.rand, 1)
+    const [c] = pickCountries(ex.countries, deps.rand, 1, r.level)
     const flag = await deps.copy(flagSourceUrl(c.code)).catch(() => {
       throw new ImagesUnavailableError('Drapeaux indisponibles pour le moment, réessaie dans un instant.')
     })

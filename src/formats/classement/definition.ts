@@ -54,7 +54,11 @@ export function countWellPlaced(order: string[], ranked: { id: string; value: nu
   return n
 }
 
-const unitSuffix = (unit: string) => (unit.trim() ? ` ${unit.trim()}` : '')
+/** Unité d'un classement de dates : écrite dans la consigne, jamais à côté de la valeur (« 1889 », pas « 1889 année »). */
+export const YEAR_UNIT = 'année'
+/** Unité affichée après une valeur ; rien pour les années. */
+export const valueUnit = (unit: string): string => (unit.trim().toLowerCase() === YEAR_UNIT ? '' : unit.trim())
+const unitSuffix = (unit: string) => (valueUnit(unit) ? ` ${valueUnit(unit)}` : '')
 
 export const classement: FormatDef<ClassementContent> = {
   id: 'classement',

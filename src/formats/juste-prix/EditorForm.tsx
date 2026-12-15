@@ -71,6 +71,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const [pointsText, setPointsText] = useState(String(initialPoints))
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  /** Dernier objet supprimé, pour « Annuler » (sa place dans la liste au moment de la suppression). */
+  const [removed, setRemoved] = useState<{ item: ItemState; index: number } | null>(null)
 
   // Aussi verrou des « ↻ Changer » : un seul remplacement à la fois (deux tirages simultanés s'ignoreraient).
   const anyBusy = items.some((it) => it.busy || it.fetching)
@@ -83,6 +85,19 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   /** Modifie un objet par son identifiant stable (jamais par index : sûr pendant un envoi). */
   function patch(id: string, change: Partial<ItemState>) {
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...change } : x)))
+  }
+  /** Supprime un objet d'un clic ; « Annuler » le remet à sa place tant qu'on n'en a pas supprimé un autre. */
+  function removeItem(id: string) {
+    const index = items.findIndex((x) => x.id === id)
+    if (index < 0 || items.length <= MIN_ITEMS) return
+    setRemoved({ item: { ...items[index], busy: false, fetching: false }, index })
+    setItems((xs) => xs.filter((x) => x.id !== id))
+  }
+  function undoRemove() {
+    if (!removed) return
+    setItems((xs) => (xs.length >= MAX_ITEMS || xs.some((x) => x.id === removed.item.id) ? xs
+      : [...xs.slice(0, removed.index), removed.item, ...xs.slice(removed.index)]))
+    setRemoved(null)
   }
   function move(i: number, d: -1 | 1) {
     setItems((xs) => {
@@ -163,10 +178,14 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={small} disabled={i === 0} onClick={() => move(i, -1)}>Monter</button>
                 <button type="button" className={small} disabled={i === items.length - 1} onClick={() => move(i, 1)}>Descendre</button>
-                <button type="button" className={small} disabled={items.length <= MIN_ITEMS}
-                  onClick={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}>Retirer</button>
                 <button type="button" className={small} disabled={anyBusy} onClick={() => void replaceItem(it.id)}>
                   {it.fetching ? 'Recherche…' : '↻ Changer (au hasard)'}
+                </button>
+                <button type="button" disabled={items.length <= MIN_ITEMS} onClick={() => removeItem(it.id)}
+                  aria-label={`Supprimer l'objet ${i + 1}${it.name.trim() ? ` (${it.name.trim()})` : ''}`}
+                  title={items.length <= MIN_ITEMS ? 'Il faut au moins un objet' : 'Supprimer cet objet du ticket'}
+                  className="ml-auto rounded-xl bg-red-500/25 px-3 py-2 text-sm font-bold text-red-100 hover:bg-red-500/40 disabled:opacity-30">
+                  ✕ Supprimer
                 </button>
               </div>
               <label className="flex flex-col gap-1">Nom
@@ -200,6 +219,12 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
             </fieldset>
           )
         })}
+        {removed ? (
+          <p role="status" className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/10 px-4 py-2 text-sm">
+            Objet « {removed.item.name.trim() || 'sans nom'} » supprimé.
+            <button type="button" className={small} disabled={items.length >= MAX_ITEMS} onClick={undoRemove}>Annuler</button>
+          </p>
+        ) : null}
         <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={items.length >= MAX_ITEMS}
           onClick={() => setItems((xs) => [...xs, emptyItem(xs.map((x) => x.id))])}>Ajouter un objet</button>
         {items.length >= MAX_ITEMS ? <p className="text-sm text-cream/70">6 objets au maximum.</p> : null}
