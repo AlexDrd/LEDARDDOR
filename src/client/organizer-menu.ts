@@ -10,10 +10,20 @@ export const PHASE_LABEL: Record<OpenGame['phase'], string> = { lobby: 'Salon', 
  * sinon la plus récente. `games` arrive trié du plus récent au plus ancien.
  */
 export function focusGame(games: readonly OpenGame[], pathname: string): { focus: OpenGame | null; others: OpenGame[] } {
-  const here = /^\/animer\/([^/]+)/.exec(pathname)?.[1]
-  const code = here ? decodeURIComponent(here).toUpperCase() : null
+  const code = routeCode(pathname)
   const focus = (code ? games.find((g) => g.code === code) : undefined) ?? games[0] ?? null
   return { focus, others: games.filter((g) => g !== focus) }
+}
+
+/** Code de la soirée d'une télécommande `/animer/CODE[/…]`, en majuscules ; null ailleurs ou si l'adresse est mal encodée. */
+export function routeCode(pathname: string): string | null {
+  const here = /^\/animer\/([^/]+)/.exec(pathname)?.[1]
+  if (!here) return null
+  try {
+    return decodeURIComponent(here).toUpperCase()
+  } catch {
+    return null
+  }
 }
 
 export type MenuEntry = 'soiree' | 'nouvelle' | 'atelier' | 'compte'

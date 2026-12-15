@@ -30,14 +30,23 @@ async function fetchPublic(code: string): Promise<PublicSnapshot> {
   return res.json()
 }
 
-export function Screen({ code }: { code: string }) {
-  const [launched, setLaunched] = useState(false)
+/**
+ * `autoLaunch` : pas de clic de lancement (écran diffusé sur une Chromecast, ou page /tv déjà validée).
+ * `onCodeChange` : appelé quand l'écran suit la partie suivante ; fourni, l'adresse de la page n'est pas changée (page /tv).
+ */
+export function Screen({ code, autoLaunch = false, onCodeChange }: { code: string; autoLaunch?: boolean; onCodeChange?: (code: string) => void }) {
+  const [launched, setLaunched] = useState(autoLaunch)
   // Partie suivante lancée depuis la télécommande : la télé y passe sans recharger (ni redemander le clic de lancement).
   const [current, setCurrent] = useState(code)
   const follow = useCallback((next: string) => {
-    window.history.replaceState(null, '', `/ecran/${next}`)
+    if (onCodeChange) onCodeChange(next)
+    else window.history.replaceState(null, '', `/ecran/${next}${window.location.search}`)
     setCurrent(next)
-  }, [])
+  }, [onCodeChange])
+  // Lancé sans clic : on tente quand même d'activer le son (une Chromecast l'autorise en général).
+  useEffect(() => {
+    if (autoLaunch) unlockAudio()
+  }, [autoLaunch])
 
   function launch() {
     // Le clic débloque l'audio (contexte créé puis repris).

@@ -12,6 +12,23 @@ export function moveItem(order: string[], index: number, delta: -1 | 1): string[
   return next
 }
 
+/** Glisser-déposer : sort l'élément du rang `from` et le pose au rang `to`. Indices hors bornes : ordre inchangé. */
+export function moveTo(order: string[], from: number, to: number): string[] {
+  const next = [...order]
+  if (from < 0 || from >= order.length || to < 0 || to >= order.length) return next
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return next
+}
+
+/**
+ * Rang visé pendant un glisser : autant que de lignes (autres que celle tenue, au rang `from`)
+ * dont le milieu est au-dessus du doigt. `centers` : milieux des lignes, de haut en bas, dans le même repère que `y`.
+ */
+export function dropIndex(centers: number[], from: number, y: number): number {
+  return centers.filter((c, i) => i !== from && c < y).length
+}
+
 function isPermutation(order: string[], ids: string[]): boolean {
   return order.length === ids.length && new Set(order).size === ids.length && order.every((id) => ids.includes(id))
 }

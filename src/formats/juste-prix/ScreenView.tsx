@@ -33,20 +33,6 @@ function BigCell({ item }: { item: Item }) {
   )
 }
 
-/** Petite case de la bande du haut (manche en cours) : en ligne jusqu'à 4 objets, en colonne au-delà. */
-function SmallCell({ item, stacked }: { item: Item; stacked: boolean }) {
-  return (
-    <li className={`flex min-h-0 min-w-0 items-center overflow-hidden rounded-2xl border border-gold/30 bg-black/25 p-2 ${stacked ? 'flex-col gap-1' : 'gap-3'}`}>
-      <span className={`relative shrink-0 ${stacked ? 'min-h-0 w-full flex-1' : 'aspect-square h-full'}`}>
-        <Photo item={item} className="absolute inset-0 h-full w-full rounded-lg" />
-      </span>
-      <span className={`min-w-0 font-bold leading-tight text-cream ${stacked ? 'w-full shrink-0 truncate text-center text-2xl' : 'line-clamp-2 flex-1 text-3xl'}`}>
-        {item.name}
-      </span>
-    </li>
-  )
-}
-
 const INK = 'text-[#2B0710]'
 
 /**
@@ -188,15 +174,10 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   // Revenu ici (Préc., sommaire), on montre la proposition gagnante, jamais un doublon de l'étape 2.
   const won = closed && !!winner && last?.verdict === 'exact'
   const current = byId(turn.teamId)
-  const recent = lastGuesses(history.slice(0, -1), 6)
-  const stacked = items.length > 4
-  const lastTeam = last ? byId(last.teamId) : undefined
+  // Les 6 dernières propositions, en colonne, la plus récente en haut (en grand, avec le verdict).
+  const recent = lastGuesses(history, 6)
   return (
     <div className={wrap}>
-      {/* Rappel des objets, en petit. */}
-      <ul className={`grid shrink-0 gap-3 ${stacked ? 'h-[17vh]' : 'h-[13vh]'}`} style={{ gridTemplateColumns: `repeat(${items.length || 1}, minmax(0, 1fr))` }}>
-        {items.map((it) => <SmallCell key={it.id} item={it} stacked={stacked} />)}
-      </ul>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-10">
         {won ? null : closed ? (
           <p className="tv-fade-in text-5xl font-bold leading-tight text-cream/80">Manche terminée</p>
@@ -211,36 +192,46 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
           </>
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-hidden text-center">
-        {last ? (
-          <div key={history.length} className="tv-fade-in flex flex-col items-center gap-2">
-            <p className="flex items-center gap-8 font-bold leading-none tabular-nums text-cream">
-              {lastTeam ? <TeamDot team={lastTeam} mark={null} size="9vh" /> : null}
-              <span className="text-[10rem]">{euro(last.value)}</span>
-            </p>
-            <p className={`text-7xl font-bold leading-tight ${last.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
-              {verdictLabel(last.verdict)} {verdictArrow(last.verdict)}
-            </p>
-          </div>
-        ) : (
-          <p className="text-6xl font-bold leading-tight text-cream/70">Faites vos propositions !</p>
-        )}
+      <div className="flex min-h-0 w-full flex-1 gap-6">
+        {/* Les objets en grand, avec leurs détails, pendant toute la manche. */}
+        <div className={`${gridClass} min-w-0`} style={grid}>
+          {items.map((it) => <BigCell key={it.id} item={it} />)}
+        </div>
+        {/* Les propositions empilées, dans l'ordre où elles ont été dites (pastille de l'équipe, jamais le nom). */}
+        <aside className="flex w-[32%] shrink-0 flex-col gap-3 overflow-hidden rounded-2xl border border-gold/30 bg-black/25 px-5 py-4">
+          <p className="shrink-0 text-center text-2xl tracking-[0.4em] text-gold-light">PROPOSITIONS</p>
+          {recent.length === 0 ? (
+            <p className="flex flex-1 items-center justify-center text-center text-5xl font-bold leading-tight text-cream/70">Faites vos propositions !</p>
+          ) : (
+            <ol className="flex min-h-0 flex-1 flex-col gap-2">
+              {recent.map((g, i) => {
+                const t = byId(g.teamId)
+                const n = history.length - i
+                if (i === 0) {
+                  return (
+                    <li key={n} className="tv-fade-in flex shrink-0 flex-col items-center gap-1 rounded-xl bg-gold/15 px-3 py-3 ring-2 ring-gold/60">
+                      <span className="flex items-center gap-4 font-bold leading-none tabular-nums text-cream">
+                        {t ? <TeamDot team={t} mark={null} size="6vh" /> : null}
+                        <span className="text-7xl">{euro(g.value)}</span>
+                      </span>
+                      <span className={`text-5xl font-bold leading-tight ${g.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
+                        {verdictLabel(g.verdict)} {verdictArrow(g.verdict)}
+                      </span>
+                    </li>
+                  )
+                }
+                return (
+                  <li key={n} className={`flex shrink-0 items-center gap-4 px-3 text-5xl leading-tight tabular-nums ${i < 3 ? 'text-cream/90' : 'text-cream/55'}`}>
+                    {t ? <TeamDot team={t} mark={null} size="4.5vh" dim={i >= 3} /> : null}
+                    <span className="flex-1">{euro(g.value)}</span>
+                    <span aria-label={verdictLabel(g.verdict)} className="text-gold-light">{verdictArrow(g.verdict)}</span>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </aside>
       </div>
-      {recent.length > 0 ? (
-        // Les 6 propositions précédentes, de la plus récente à la plus ancienne (pastille de l'équipe, jamais le nom).
-        <ul className="grid shrink-0 grid-cols-3 gap-x-10 gap-y-2 border-t border-gold/25 pt-3">
-          {recent.map((g, i) => {
-            const t = byId(g.teamId)
-            return (
-              <li key={`${history.length}-${i}`} className={`flex items-center justify-center gap-4 text-5xl leading-tight tabular-nums ${i < 3 ? 'text-cream/90' : 'text-cream/55'}`}>
-                {t ? <TeamDot team={t} mark={null} size="4.5vh" dim={i >= 3} /> : null}
-                <span>{euro(g.value)}</span>
-                <span aria-label={verdictLabel(g.verdict)}>{verdictArrow(g.verdict)}</span>
-              </li>
-            )
-          })}
-        </ul>
-      ) : null}
     </div>
   )
 }

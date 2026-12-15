@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeEntry, focusGame, inviteMessage, PHASE_LABEL, type OpenGame } from '@/client/organizer-menu'
+import { activeEntry, focusGame, inviteMessage, PHASE_LABEL, routeCode, type OpenGame } from '@/client/organizer-menu'
 
 const PFYQ: OpenGame = { code: 'PFYQ', phase: 'lobby' }
 const ABCD: OpenGame = { code: 'ABCD', phase: 'playing' }
@@ -40,5 +40,21 @@ describe('invitation', () => {
   })
   it('code à échapper', () => {
     expect(inviteMessage('https://x.app', 'A B').url).toBe('https://x.app/jouer/A%20B')
+  })
+})
+
+describe('routeCode', () => {
+  it('code de la télécommande, en majuscules', () => {
+    expect(routeCode('/animer/ABCD')).toBe('ABCD')
+    expect(routeCode('/animer/abcd')).toBe('ABCD')
+    expect(routeCode('/animer/ABCD/x')).toBe('ABCD')
+  })
+  it('hors télécommande : null', () => {
+    expect(routeCode('/animer')).toBeNull()
+    expect(routeCode('/atelier')).toBeNull()
+  })
+  it('adresse mal encodée : null, sans lever', () => expect(routeCode('/animer/%E0%A4%A')).toBeNull())
+  it('focusGame retrouve la soirée d’une adresse en minuscules', () => {
+    expect(focusGame([{ code: 'XYZW', phase: 'lobby' }, { code: 'ABCD', phase: 'playing' }], '/animer/abcd').focus?.code).toBe('ABCD')
   })
 })

@@ -33,6 +33,8 @@ export function NewGameForm({ quizzes }: { quizzes: { id: string; title: string 
       if (!res.ok) throw new Error('create')
       const { code } = (await res.json()) as { code: string }
       router.push(`/${target}/${code}`)
+      // La page reste montée (<Activity>) : en y revenant (« Nouvelle soirée »), les boutons doivent être actifs.
+      setBusy(false)
     } catch {
       setError('Impossible de créer la partie, réessayez.')
       setBusy(false)

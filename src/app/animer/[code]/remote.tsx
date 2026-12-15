@@ -16,6 +16,7 @@ import { WheelPanel, type WheelCommand } from './wheel-panel'
 import { MemoAuto, type MemoCommand } from './memo-auto'
 import { OutlinePanel, type GoToCommand } from './outline-panel'
 import { InviteButton } from '@/components/InviteButton'
+import { CastButton } from '@/components/CastButton'
 import { OrganizerMenu } from '@/components/OrganizerMenu'
 import { NextGamePanel } from './next-game-panel'
 import { PlayersPanel } from './players-panel'
@@ -192,6 +193,8 @@ export function Remote({ code }: { code: string }) {
         {snapshot.phase === 'lobby' ? (
           <section className={`${card} flex flex-col items-center gap-2 text-center`}>
             <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">SUR LA TÉLÉ</p>
+            <CastButton code={snapshot.code} />
+            <p className="mt-1 text-xs text-cream/60">ou ouvrir l&apos;écran sur l&apos;ordinateur branché à la télé :</p>
             <a
               href={`/ecran/${snapshot.code}`}
               target="_blank"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayedOrder, moveItem, nextSend, orderSettled, type PendingOrder } from '@/formats/classement/order-state'
+import { displayedOrder, dropIndex, moveItem, moveTo, nextSend, orderSettled, type PendingOrder } from '@/formats/classement/order-state'
 
 const ids = ['a', 'b', 'c', 'd']
 
@@ -55,5 +55,34 @@ describe('nextSend (un seul envoi en vol)', () => {
   it('envoie si la réponse d’équipe n’est pas confirmée (envoi en attente de l’instantané)', () => {
     expect(nextSend(false, 'a,b', 'b,a', null)).toBe('a,b')
     expect(nextSend(false, 'b,a', null, 'a,b')).toBe('b,a')
+  })
+})
+
+describe('moveTo (glisser-déposer)', () => {
+  it('descend un élément de plusieurs rangs', () => expect(moveTo(ids, 0, 2)).toEqual(['b', 'c', 'a', 'd']))
+  it('monte un élément de plusieurs rangs', () => expect(moveTo(ids, 3, 0)).toEqual(['d', 'a', 'b', 'c']))
+  it('même rang : ordre inchangé', () => expect(moveTo(ids, 1, 1)).toEqual(ids))
+  it('indices hors bornes : ordre inchangé', () => {
+    expect(moveTo(ids, -1, 2)).toEqual(ids)
+    expect(moveTo(ids, 1, 9)).toEqual(ids)
+  })
+  it('ne modifie pas l’entrée', () => {
+    moveTo(ids, 0, 3)
+    expect(ids).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
+
+describe('dropIndex (rang visé par le doigt)', () => {
+  // Milieux des lignes, de haut en bas.
+  const centers = [20, 60, 100, 140]
+  it('reste en place tant que le doigt ne dépasse pas le milieu d’une voisine', () => {
+    expect(dropIndex(centers, 1, 70)).toBe(1)
+    expect(dropIndex(centers, 1, 45)).toBe(1)
+  })
+  it('passe sous la voisine du dessous quand le doigt dépasse son milieu', () => expect(dropIndex(centers, 1, 101)).toBe(2))
+  it('passe au-dessus de la voisine du dessus quand le doigt remonte sous son milieu', () => expect(dropIndex(centers, 2, 50)).toBe(1))
+  it('tout en haut et tout en bas', () => {
+    expect(dropIndex(centers, 2, -50)).toBe(0)
+    expect(dropIndex(centers, 0, 999)).toBe(3)
   })
 })

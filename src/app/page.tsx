@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
+import { HomeJoin } from '@/components/HomeLobby'
 import { TrophyScene } from '@/components/TrophyScene'
 import { JoinCodeForm } from '@/components/JoinCodeForm'
 import { Brand } from '@/components/theme/Brand'
@@ -45,7 +47,9 @@ export default function Home() {
 
         <div className="curtain-rise-late flex w-full max-w-[26em] shrink-0 flex-col items-center gap-[1.5em] text-center md:flex-1">
           <Brand size="fluid" tagline="« Le quiz le plus prestigieux de la soirée »" />
-          <JoinCodeForm compact />
+          <Suspense fallback={<JoinCodeForm compact />}>
+            <HomeJoin />
+          </Suspense>
           <div className="flex w-full max-w-[24em] items-center gap-[0.75em] text-[0.75em] tracking-[0.3em] text-cream/50">
             <span className="gold-rule flex-1" />
             OU

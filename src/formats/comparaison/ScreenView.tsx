@@ -39,19 +39,18 @@ function Card({ letter, side, unit, gold, picks, teams }: {
       <figcaption className="line-clamp-2 w-full shrink-0 break-words text-center text-5xl font-bold leading-tight text-cream">
         <span className="text-gold">{letter} · </span>{side.name}
       </figcaption>
-      {side.value === undefined ? <span /> : (
-        <p className="tv-fade-in shrink-0 text-center text-5xl font-bold leading-none text-gold">
-          {formatDisplayNumber(side.value)}{unit ? ` ${unit}` : ''}
-        </p>
-      )}
-      {picks ? (
-        <div className="tv-fade-in flex w-full shrink-0 flex-wrap content-start items-start justify-center gap-2">
-          {picks.map((r) => {
-            const t = teams.find((x) => x.id === r.teamId)
-            return t ? <TeamDot key={r.teamId} team={t} mark={r.correct ? '✓' : '✗'} label={`${t.name} : ${r.correct ? 'bonne réponse' : 'mauvaise réponse'}`} /> : null
-          })}
-        </div>
-      ) : <span />}
+      {/* Valeur et pastilles : leur place est réservée dès le départ, la photo ne bouge pas à la révélation. */}
+      <p className="h-12 shrink-0 text-center text-5xl font-bold leading-none text-gold">
+        {side.value === undefined ? null : (
+          <span className="tv-fade-in">{formatDisplayNumber(side.value)}{unit ? ` ${unit}` : ''}</span>
+        )}
+      </p>
+      <div className="flex min-h-[5vh] w-full shrink-0 flex-wrap content-start items-start justify-center gap-2">
+        {picks?.map((r) => {
+          const t = teams.find((x) => x.id === r.teamId)
+          return t ? <span key={r.teamId} className="tv-fade-in inline-flex"><TeamDot team={t} mark={r.correct ? '✓' : '✗'} label={`${t.name} : ${r.correct ? 'bonne réponse' : 'mauvaise réponse'}`} /></span> : null
+        })}
+      </div>
     </figure>
   )
 }
@@ -81,7 +80,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   // Les photos prennent toute la hauteur libre (flex-1) : en-tête, noms, valeurs et pastilles gardent leur taille.
   return (
     <div className="flex h-full min-h-0 w-full flex-col items-center gap-4 overflow-hidden px-12 py-6">
-      <div className="flex w-full shrink-0 items-center justify-center gap-10">
+      <div className="flex h-[3.75rem] w-full shrink-0 items-center justify-center gap-10">
         {data.prompt ? <h1 className="line-clamp-1 min-w-0 text-5xl font-bold leading-tight text-cream">{data.prompt}</h1> : null}
         <p className="shrink-0 text-4xl font-bold leading-tight text-cream/70">
           {(data.pairIndex ?? 0) + 1} / {data.pairCount}
@@ -102,21 +101,22 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
           picks={revealed ? results.filter((r) => r.answer === 'B') : undefined}
         />
       </div>
-      {revealed ? (
-        none.length > 0 ? (
-          <div className="tv-fade-in flex shrink-0 flex-wrap items-center justify-center gap-3">
-            <span className="text-4xl font-bold leading-tight text-cream/60">Pas de réponse</span>
-            {none.map((r) => {
-              const t = teams.find((x) => x.id === r.teamId)
-              return t ? <TeamDot key={r.teamId} team={t} mark="—" dim size="4vh" /> : null
-            })}
-          </div>
-        ) : null
-      ) : (
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-3">
-          {answered.map((t) => <TeamDot key={t.id} team={t} label={`${t.name} a voté`} />)}
-        </div>
-      )}
+      {/* Rangée du bas de hauteur fixe : l'arrivée des votes ne pousse pas les photos. */}
+      <div className="flex h-[6vh] shrink-0 flex-wrap items-center justify-center gap-3 overflow-hidden">
+        {revealed ? (
+          none.length > 0 ? (
+            <div className="tv-fade-in flex flex-wrap items-center justify-center gap-3">
+              <span className="text-4xl font-bold leading-tight text-cream/60">Pas de réponse</span>
+              {none.map((r) => {
+                const t = teams.find((x) => x.id === r.teamId)
+                return t ? <TeamDot key={r.teamId} team={t} mark="—" dim size="4vh" /> : null
+              })}
+            </div>
+          ) : null
+        ) : (
+          answered.map((t) => <TeamDot key={t.id} team={t} label={`${t.name} a voté`} />)
+        )}
+      </div>
     </div>
   )
 }

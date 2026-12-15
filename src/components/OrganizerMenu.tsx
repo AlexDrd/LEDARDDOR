@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
-import { activeEntry, focusGame, PHASE_LABEL, type MenuEntry, type OpenGame } from '@/client/organizer-menu'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { activeEntry, focusGame, PHASE_LABEL, routeCode, type MenuEntry, type OpenGame } from '@/client/organizer-menu'
 import { shareInvite } from '@/components/InviteButton'
 
 const ENTRIES: { id: Exclude<MenuEntry, 'soiree'>; href: string; label: string }[] = [
@@ -34,8 +35,9 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
     setShownPath(pathname)
     setOpen(false)
   }
-  // Page masquée (gardée montée par <Activity>) : on ne la retrouve jamais avec le menu ouvert.
-  useEffect(() => () => setOpen(false), [])
+  // Page masquée (gardée montée par <Activity>) : refermé avant d'être caché (le panneau, rendu dans <body>,
+  // ne serait pas masqué avec la page).
+  useLayoutEffect(() => () => setOpen(false), [])
 
   useEffect(() => {
     if (!open) return
@@ -45,12 +47,16 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
+  // Le focus revient au bouton ☰ (aussi quand on touche le lien de la page où l'on est déjà).
   function close() {
     setOpen(false)
     trigger.current?.focus()
   }
 
+  // Deux ouvertures rapprochées : seule la réponse de la dernière compte.
+  const request = useRef(0)
   async function openMenu() {
+    const id = ++request.current
     setOpen(true)
     setStatus(null)
     setFailed(false)
@@ -58,16 +64,32 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
       const res = await fetch('/api/host/games', { cache: 'no-store' })
       if (!res.ok) throw new Error(String(res.status))
       const data = (await res.json()) as { games: { code: string; phase: string }[] }
+      if (id !== request.current) return
       setGames(data.games.filter((g): g is OpenGame => g.phase === 'lobby' || g.phase === 'playing'))
     } catch {
+      if (id !== request.current) return
       setGames(null)
       setFailed(true)
     }
   }
 
+  // Tab reste dans le menu (boucle du dernier élément au premier, et inversement).
+  const panel = useRef<HTMLDivElement>(null)
+  function trapTab(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab' || !panel.current) return
+    const els = panel.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+    if (els.length === 0) return
+    const first = els[0]
+    const last = els[els.length - 1]
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+
   const active = activeEntry(pathname)
+  const here = routeCode(pathname)
   const { focus, others } = focusGame(games ?? [], pathname)
   const mark = (on: boolean) => (on ? 'bg-gold/15 font-bold text-gold-light' : '')
+  const enc = encodeURIComponent
 
   return (
     <>
@@ -81,12 +103,15 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
       >
         ☰
       </button>
-      {open ? (
+      {/* Dans <body> : un en-tête avec flou (télécommande) contiendrait sinon le panneau « fixed » dans sa hauteur. */}
+      {open ? createPortal(
         <div className="fixed inset-0 z-50 flex">
           <div
+            ref={panel}
             role="dialog"
             aria-modal="true"
             aria-label="Menu organisateur"
+            onKeyDown={trapTab}
             className="flex h-full w-[min(22rem,88vw)] flex-col gap-2 overflow-y-auto border-r border-gold/40 bg-velvet p-4 text-cream shadow-2xl"
           >
             <div className="mb-2 flex items-center justify-between">
@@ -96,8 +121,8 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
               </button>
             </div>
 
-            <nav className="flex flex-col gap-1" aria-label="Organisateur">
-              <Link href="/animer" onClick={() => setOpen(false)} className={`${item} ${mark(active === 'soiree' && pathname === '/animer')}`}>
+            <nav className="flex flex-1 flex-col gap-1" aria-label="Organisateur">
+              <Link href="/animer" onClick={close} className={`${item} ${mark(active === 'soiree' && pathname === '/animer')}`}>
                 🎬 Ma soirée
               </Link>
               {focus ? (
@@ -105,17 +130,17 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
                   <p className="px-4 pt-1 text-sm tracking-[0.2em] text-gold-light">
                     {focus.code} · {PHASE_LABEL[focus.phase]}
                   </p>
-                  <Link href={`/animer/${focus.code}`} onClick={() => setOpen(false)}
-                    className={`${sub} ${mark(pathname === `/animer/${focus.code}`)}`}>
+                  <Link href={`/animer/${enc(focus.code)}`} onClick={close}
+                    className={`${sub} ${mark(here === focus.code)}`}>
                     Télécommande
                   </Link>
-                  <a href={`/ecran/${focus.code}`} target="_blank" rel="noopener" className={sub}>Écran télé ↗</a>
+                  <a href={`/ecran/${enc(focus.code)}`} target="_blank" rel="noopener" className={sub}>Écran télé ↗</a>
                   <button type="button" onClick={() => { setStatus(null); void shareInvite(focus.code).then(setStatus) }} className={`${sub} text-left`}>
                     Inviter 📤
                   </button>
                   {status ? <p role="status" className="break-all px-4 text-sm text-cream/75">{status}</p> : null}
                   {others.map((g) => (
-                    <Link key={g.code} href={`/animer/${g.code}`} onClick={() => setOpen(false)} className={`${sub} text-cream/70`}>
+                    <Link key={g.code} href={`/animer/${enc(g.code)}`} onClick={close} className={`${sub} text-cream/70`}>
                       Autre soirée : {g.code} · {PHASE_LABEL[g.phase]}
                     </Link>
                   ))}
@@ -126,15 +151,19 @@ export function OrganizerMenu({ className = '' }: { className?: string }) {
                 <p className="ml-3 px-4 text-sm text-cream/60">Aucune soirée en cours</p>
               ) : null}
 
-              {ENTRIES.map((e) => (
-                <Link key={e.id} href={e.href} onClick={() => setOpen(false)} className={`${item} ${mark(active === e.id)}`}>
-                  {e.label}
-                </Link>
-              ))}
+              {/* En bas du panneau : l'arrivée de la liste des soirées ne décale jamais ces entrées sous le doigt. */}
+              <div className="mt-auto flex flex-col gap-1 border-t border-gold/20 pt-2">
+                {ENTRIES.map((e) => (
+                  <Link key={e.id} href={e.href} onClick={close} className={`${item} ${mark(active === e.id)}`}>
+                    {e.label}
+                  </Link>
+                ))}
+              </div>
             </nav>
           </div>
           <button type="button" aria-label="Fermer le menu" tabIndex={-1} onClick={close} className="flex-1 bg-black/50" />
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   )

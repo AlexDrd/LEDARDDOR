@@ -15,11 +15,15 @@ const TITLES = { orthographe: 'Duel : orthographe', calcul: 'Duel : calcul menta
 interface Data { variant?: keyof typeof TITLES; lives?: number; count?: number; seconds?: number; faces?: { image: string; name?: string }[] }
 interface TeamState { teamId: string; lives: number; alive: boolean }
 
+/**
+ * Photo entière et centrée, jamais rognée (un gros plan serré rendait certains visages méconnaissables),
+ * sur fond sombre : pas de flou, la grille peut compter 30 cases sur le navigateur d'une télé.
+ */
 function Photo({ image, className }: { image: string; className: string }) {
   // Image vide (aperçu de l'atelier) : case neutre, jamais d'<img src="">.
-  if (!image) return <span aria-hidden className={`${className} bg-white/10`} />
+  if (!image) return <span aria-hidden className={`${className} block bg-white/10`} />
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={mediaUrl(image)} alt="" className={`${className} object-cover object-[50%_15%]`} />
+  return <img src={mediaUrl(image)} alt="" className={`${className} bg-black/60 object-contain`} />
 }
 
 /** Vies en petites têtes de singe de la statuette : une tête perdue devient grise et pâle. */

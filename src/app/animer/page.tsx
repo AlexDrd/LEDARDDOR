@@ -7,6 +7,7 @@ import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
 import { CloseGameButton } from './close-game-button'
 import { InviteButton } from '@/components/InviteButton'
+import { CastButton } from '@/components/CastButton'
 import { OrganizerMenu } from '@/components/OrganizerMenu'
 
 const labels = { lobby: 'Salon', playing: 'En cours', ended: 'Terminée' } as const
@@ -35,6 +36,7 @@ async function ActiveGames() {
         >
           📺 Écran télé ↗
         </a>
+        <CastButton code={latest.code} className="max-w-xs" />
         <InviteButton code={latest.code} />
         <CloseGameButton codes={[latest.code]} label="Fermer cette soirée" className="self-center" />
       </section>
