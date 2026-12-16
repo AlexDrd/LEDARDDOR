@@ -8,9 +8,9 @@ export function isSmallScreen(width: number, height: number): boolean {
   return Math.max(width, height) < 1200
 }
 
-/** Largeur de page à imposer : 1080 px de haut à l'horizontale, jamais moins large qu'une télé (1920). */
-export function virtualWidth(width: number, height: number): number {
-  if (width < height) return 1920
+/** Largeur de page à imposer : 1080 px de haut à l'horizontale, jamais moins large qu'une télé (1920) ; null à la verticale. */
+export function virtualWidth(width: number, height: number): number | null {
+  if (width < height) return null
   return Math.max(1920, Math.round((1080 * width) / height))
 }
 
@@ -23,7 +23,9 @@ export function fitTvViewport(): () => void {
   if (!meta || !isSmallScreen(screen.width, screen.height)) return () => {}
   const original = meta.content
   const apply = () => {
-    const content = `width=${virtualWidth(screen.width, screen.height)}`
+    // À la verticale (avant la rotation, ou pour installer l'appli) : la page reste normale.
+    const width = virtualWidth(screen.width, screen.height)
+    const content = width === null ? original : `width=${width}`
     if (meta.content !== content) meta.content = content
   }
   apply()

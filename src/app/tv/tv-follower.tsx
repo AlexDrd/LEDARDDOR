@@ -8,6 +8,7 @@ import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
 import { TrophyScene } from '@/components/TrophyScene'
 import { Screen } from '../ecran/[code]/screen'
+import { InstallTvApp } from './install-tv-app'
 
 const POLL_MS = 5000
 const shell = 'flex h-dvh w-full flex-col items-center justify-center gap-6 overflow-hidden px-[4.5%] py-6 text-center text-cream'
@@ -55,6 +56,7 @@ export function TvFollower() {
 
   if (!armed) {
     return (
+      <>
       <button
         type="button"
         autoFocus
@@ -67,6 +69,9 @@ export function TvFollower() {
           <p className="mt-4 text-3xl tracking-[0.3em] text-gold-light">APPUYEZ SUR OK POUR PRÉPARER LA TÉLÉ</p>
         </Stage>
       </button>
+      {/* Hors du grand bouton : toucher « Installer » ne prépare pas la télé. */}
+      <InstallTvApp />
+      </>
     )
   }
   if (!base) {

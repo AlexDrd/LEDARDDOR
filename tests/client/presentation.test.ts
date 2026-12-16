@@ -17,5 +17,5 @@ describe('virtualWidth (page dessinée en 1080 de haut, réduite pour tenir)', (
     expect(virtualWidth(780, 360)).toBe(2340)
   })
   it('jamais moins large qu’une télé 1920', () => expect(virtualWidth(800, 600)).toBe(1920))
-  it('à la verticale : largeur de télé (en attendant la rotation)', () => expect(virtualWidth(360, 780)).toBe(1920))
+  it('à la verticale : null, la page reste normale (installation, avant la rotation)', () => expect(virtualWidth(360, 780)).toBeNull())
 })
