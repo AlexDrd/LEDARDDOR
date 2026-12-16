@@ -13,8 +13,9 @@ export const PEOPLE_CATEGORY_LABELS: Record<PeopleCategory, string> = {
 /**
  * `dead` : décédé ; `fr` : de nationalité française (d'après Wikidata, ou la liste manuelle des politiques).
  * Absents = vivant / étranger ou inconnu (personnages dessinés).
+ * `views` : visites quotidiennes moyennes de l'article du Wikipédia français (notoriété en France, au moment de la construction).
  */
-export interface RefPerson { id: string; name: string; category: PeopleCategory; fame: number; image: string; dead?: true; fr?: true }
+export interface RefPerson { id: string; name: string; category: PeopleCategory; fame: number; image: string; dead?: true; fr?: true; views?: number }
 export interface RefAnimal { id: string; name: string; weightKg: number; source: string; image: string }
 /** `fame` = nombre de langues Wikipédia (les plus connus sortent plus souvent). */
 export interface RefMonument { id: string; name: string; heightM: number; country: string; fame: number; source: string; image: string }
@@ -71,7 +72,7 @@ const source = z.string().regex(/^https:\/\/[a-z]{2}\.wikipedia\.org\/wiki\/\S+$
 const positive = z.number().positive().finite()
 
 export const refSchemas = {
-  people: z.array(z.object({ id, name, category: z.enum(PEOPLE_CATEGORIES), fame: z.number().int().min(0), image, dead: z.literal(true).optional(), fr: z.literal(true).optional() }).strict()),
+  people: z.array(z.object({ id, name, category: z.enum(PEOPLE_CATEGORIES), fame: z.number().int().min(0), image, dead: z.literal(true).optional(), fr: z.literal(true).optional(), views: z.number().int().min(0).optional() }).strict()),
   animals: z.array(z.object({ id, name, weightKg: positive, source, image }).strict()),
   monuments: z.array(z.object({ id, name, heightM: positive, country: z.string().trim().max(80), fame: z.number().int().min(0), source, image }).strict()),
   fictional: z.array(z.object({ id, name, heightM: positive, work: z.string().trim().min(1).max(80), source, image }).strict()),

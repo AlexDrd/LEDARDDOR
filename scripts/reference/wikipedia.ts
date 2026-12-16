@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { USER_AGENT } from './wikidata'
 
 const COMMONS = 'https://commons.wikimedia.org/w/api.php'
@@ -72,6 +75,62 @@ export async function pageImages(titles: string[], lang: 'fr' | 'en', fetchFn: t
       const url = cleanThumb(byTitle.get(key)?.thumbnail?.source)
       if (url) out.set(t, url)
     }
+  }
+  return out
+}
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '')
+const DAY = 86_400_000
+
+/**
+ * Visites quotidiennes moyennes de chaque article sur les 60 jours complets avant hier (un jour sans visite compte 0) ;
+ * articles introuvables absents. API de statistiques de Wikimedia, une requête par article, 2 à la fois : elle refuse
+ * (429) les rafales, on attend alors une minute. Long (près d'une heure pour 10 000 articles) mais reprenable :
+ * cache disque par lot de 50 (`cacheDir`).
+ */
+export async function pageViews(
+  titles: string[],
+  lang: 'fr' | 'en',
+  o: { fetchFn?: typeof fetch; cacheDir?: string; progress?: (done: number, total: number) => void; now?: Date } = {},
+): Promise<Map<string, number>> {
+  const fetchFn = o.fetchFn ?? fetch
+  const now = o.now ?? new Date()
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const end = ymd(new Date(today - 2 * DAY))
+  const start = ymd(new Date(today - 61 * DAY))
+  const one = async (title: string): Promise<number | null> => {
+    const path = encodeURIComponent(title.replace(/ /g, '_')).replace(/%28/g, '(').replace(/%29/g, ')')
+    const url = `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${lang}.wikipedia/all-access/user/${path}/daily/${start}/${end}`
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (attempt) await pause(60_000)
+      const res = await fetchFn(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30_000) }).catch(() => null)
+      if (res?.ok) {
+        const body = (await res.json()) as { items?: { views?: number }[] }
+        return Math.round((body.items ?? []).reduce((a, x) => a + (x.views ?? 0), 0) / 60)
+      }
+      if (res?.status === 404) return null
+    }
+    throw new Error(`Visites Wikimedia indisponibles (${title})`)
+  }
+  const out = new Map<string, number>()
+  const batches = chunks([...new Set(titles)], BATCH)
+  for (const [n, batch] of batches.entries()) {
+    if (n % 20 === 0) o.progress?.(n, batches.length)
+    const file = o.cacheDir && join(o.cacheDir, `vues-${lang}-${start}-${createHash('sha1').update(batch.join('|')).digest('hex').slice(0, 12)}.json`)
+    let got: Record<string, number> = {}
+    if (file && existsSync(file)) got = JSON.parse(readFileSync(file, 'utf8')) as Record<string, number>
+    else {
+      for (const group of chunks(batch, 2)) {
+        const views = await Promise.all(group.map(one))
+        group.forEach((t, i) => { if (views[i] !== null) got[t] = views[i]! })
+        await pause(250)
+      }
+      if (file) {
+        mkdirSync(o.cacheDir!, { recursive: true })
+        writeFileSync(file, JSON.stringify(got))
+      }
+    }
+    for (const [t, v] of Object.entries(got)) out.set(t, v)
   }
   return out
 }

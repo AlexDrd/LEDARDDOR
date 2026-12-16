@@ -32,34 +32,31 @@ function asSwapPerson(p: RefPerson): SwapPerson | null {
 
 /**
  * Tirage des Swap Face, pour un public français : surtout des vivants (un visage échangé parle quand on connaît
- * la tête d'aujourd'hui) et surtout des Français, mêlés à des vedettes étrangères très connues.
- * - Français : notoriété × FRENCH_BOOST (le nombre de langues Wikipédia les sous-estime face aux stars mondiales).
- * - Mort très très connu (DEAD_FAMOUS langues, ou une icône française d'ICONIC_FR) : possible mais rare.
+ * la tête d'aujourd'hui) connus en France, Français en tête, mêlés à des vedettes étrangères très connues.
+ * La notoriété est celle en France : visites quotidiennes de l'article du Wikipédia français (`views`),
+ * plafonnées à VIEWS_CAP (un pic d'actualité ne doit pas tout écraser), élevées à VIEWS_POWER (les très connus dominent).
+ * - Français : × FRENCH_BOOST.
+ * - Mort très très connu (au moins DEAD_VIEWS visites par jour : de Gaulle, Johnny, Michael Jackson…) : possible mais rare.
  * - Autre mort : dernier recours seulement (une famille qui n'a qu'eux).
  */
-export const FRENCH_BOOST = 2.5
-export const DEAD_FAMOUS = 200
-export const DEAD_FACTOR = 0.02
+export const VIEWS_CAP = 6000
+export const VIEWS_POWER = 2
+export const FRENCH_BOOST = 1.2
+export const DEAD_VIEWS = 1400
+export const DEAD_FACTOR = 0.03
 const LAST_RESORT = 1e-9
-/** Morts que tout le public français reconnaît, mais peu traduits à l'étranger (moins de DEAD_FAMOUS langues). */
-export const ICONIC_FR = new Set([
-  'Johnny Hallyday', 'Édith Piaf', 'Coluche', 'Louis de Funès', 'Jean-Paul Belmondo', 'Alain Delon', 'Serge Gainsbourg',
-  'Charles Aznavour', 'Jacques Brel', 'Dalida', 'Bourvil', 'Jean Gabin', 'Lino Ventura',
-  'Jacques Chirac', 'François Mitterrand', 'Charles de Gaulle', 'Simone Veil', 'Gaspard Ulliel',
-  'Annie Girardot', 'Romy Schneider', 'France Gall', 'Georges Brassens',
-].map(normalizeAnswer))
 
 /** Poids d'une personne dans le tirage des duos. */
-export function swapWeight(p: Pick<RefPerson, 'name' | 'fame' | 'dead' | 'fr'>): number {
-  const weight = (p.fame * (p.fr ? FRENCH_BOOST : 1)) ** 4
+export function swapWeight(p: Pick<RefPerson, 'views' | 'dead' | 'fr'>): number {
+  const views = p.views ?? 0
+  const weight = (Math.min(views, VIEWS_CAP) * (p.fr ? FRENCH_BOOST : 1)) ** VIEWS_POWER
   if (!p.dead) return weight
-  const famous = p.fame >= DEAD_FAMOUS || ICONIC_FR.has(normalizeAnswer(p.name))
-  return weight * (famous ? DEAD_FACTOR : LAST_RESORT)
+  return weight * (views >= DEAD_VIEWS ? DEAD_FACTOR : LAST_RESORT)
 }
 
 /**
- * Duos pour un Swap Face : deux célébrités de la même famille (cinéma avec cinéma…), tirées selon la notoriété puissance 4
- * (les très connus dominent, comme pour les visages du Duel), pondérée par swapWeight (vivants et Français d'abord),
+ * Duos pour un Swap Face : avec « Toutes », deux célébrités de familles différentes (cinéma avec politique, sport…) ;
+ * avec une famille choisie, deux de cette famille. Tirées selon swapWeight (vivants connus en France, Français d'abord),
  * sans prénom ni nom en commun, et sans personne déjà dans un Swap Face de la banque.
  */
 export function pickSwapPairs(
@@ -74,6 +71,8 @@ export function pickSwapPairs(
     return [{ s, weight: swapWeight(p) }]
   })
   const ordered = weightedOrder(pool, (x) => x.weight, rand).map((x) => x.s)
+  // Mélange des familles avec « Toutes », s'il y en a au moins deux à mélanger.
+  const mix = (o.categories === 'all' || o.categories.length > 1) && new Set(ordered.map((x) => x.category)).size > 1
   const used = new Set<SwapPerson>()
   const pairs: [SwapPerson, SwapPerson][] = []
   const differ = (a: SwapPerson, b: SwapPerson) =>
@@ -81,7 +80,9 @@ export function pickSwapPairs(
   for (const a of ordered) {
     if (pairs.length >= count) break
     if (used.has(a)) continue
-    const b = ordered.find((x) => x !== a && !used.has(x) && x.category === a.category && differ(a, x))
+    const free = (x: SwapPerson) => x !== a && !used.has(x) && differ(a, x)
+    // « Toutes » : un partenaire d'une autre famille (une actrice avec un président…) ; une famille choisie : de cette famille.
+    const b = ordered.find((x) => free(x) && (mix ? x.category !== a.category : x.category === a.category))
     if (!b) continue
     used.add(a)
     used.add(b)

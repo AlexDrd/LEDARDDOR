@@ -146,12 +146,12 @@ describe('searchPeople', () => {
     (async (url: string) => ({ ok: true, json: async () => respond(url, down) })) as unknown as typeof fetch
 
   it('faute -> suggestion -> Wikidata', async () => {
-    const r = await searchPeople('fabien barthes', mk(false))
+    const r = await searchPeople('fabien barthes', mk(false), [])
     expect(r[0]).toMatchObject({ title: 'Fabien Barthez', firstName: 'Fabien', lastName: 'Barthez', image: 'B.jpg', thumbUrl: 'http://t/b.jpg' })
     expect(r.map((x) => x.title)).toContain('Roland Barthes')
   })
   it('panne Wikidata -> repli par le titre', async () => {
-    const r = await searchPeople('fabien barthes', mk(true))
+    const r = await searchPeople('fabien barthes', mk(true), [])
     expect(r[0]).toMatchObject({ title: 'Fabien Barthez', firstName: 'Fabien', lastName: 'Barthez' })
   })
   it('titre sans parenthèse', async () => {
@@ -163,16 +163,37 @@ describe('searchPeople', () => {
           : {}
       return { ok: true, json: async () => body }
     }) as unknown as typeof fetch
-    const r = await searchPeople('thierry henry', f)
+    const r = await searchPeople('thierry henry', f, [])
     expect(r[0]).toMatchObject({ title: 'Thierry Henry', firstName: 'Thierry', lastName: 'Henry' })
   })
   it('pas de seconde recherche si la suggestion égale q (casse ignorée)', async () => {
     let calls = 0
-    const f = (async () => {
-      calls++
+    const f = (async (url: string) => {
+      if (new URL(url).searchParams.get('gsrsearch')) calls++
       return { ok: true, json: async () => wikiJson([page('Fabien Barthez', 1, null)], 'Fabien Barthez') }
     }) as unknown as typeof fetch
-    await searchPeople('fabien barthez', f)
+    await searchPeople('fabien barthez', f, [])
     expect(calls).toBe(1)
+  })
+  const giroud = { id: 'Q1911', name: 'Olivier Giroud', category: 'sport' as const, fame: 89, views: 884, image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/Olivier_Giroud_2018.jpg/960px-Olivier_Giroud_2018.jpg' }
+  it('saisie partielle : la base d’abord, puis Wikipédia par début de titre et par mots, sans doublon, 12 au plus', async () => {
+    const f = (async (url: string) => {
+      const sp = new URL(url).searchParams
+      const pages = sp.get('gpssearch')
+        ? [page('Olivier Giroud', 1, 'Q1911'), page('Olivier Girard', 2, 'Q2')]
+        : Array.from({ length: 12 }, (_, i) => page(`Personne ${i}`, i + 1, null))
+      return { ok: true, json: async () => (sp.get('props') ? {} : wikiJson(pages)) }
+    }) as unknown as typeof fetch
+    const r = await searchPeople('olivier gir', f, [giroud])
+    expect(r[0]).toMatchObject({ title: 'Olivier Giroud', firstName: 'Olivier', lastName: 'Giroud', image: 'Olivier_Giroud_2018.jpg' })
+    expect(r[0].thumbUrl).toContain('250px-Olivier_Giroud_2018.jpg')
+    expect(r.filter((x) => x.title === 'Olivier Giroud')).toHaveLength(1)
+    expect(r[1].title).toBe('Olivier Girard')
+    expect(r).toHaveLength(12)
+  })
+  it('Wikipédia en panne : les résultats de la base suffisent ; sans eux, erreur', async () => {
+    const down = (async () => { throw new Error('down') }) as unknown as typeof fetch
+    expect((await searchPeople('giroud', down, [giroud])).map((x) => x.title)).toEqual(['Olivier Giroud'])
+    await expect(searchPeople('giroud', down, [])).rejects.toThrow()
   })
 })

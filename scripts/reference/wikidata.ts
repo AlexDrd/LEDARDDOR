@@ -101,6 +101,25 @@ async function qidsWith(ids: readonly string[], claim: string, key: string, opts
   return found
 }
 
+/**
+ * Titre de l'article du Wikipédia français de chaque QID, par lots (service de requêtes, mis en cache :
+ * l'API de Wikidata refuse vite les appels en rafale).
+ */
+export async function frTitlesOf(ids: readonly string[], opts: ClaimOptions = {}): Promise<Map<string, string>> {
+  const qids = ids.filter((id) => /^Q\d+$/.test(id))
+  const size = opts.batch ?? 300
+  const out = new Map<string, string>()
+  for (let i = 0; i < qids.length; i += size) {
+    const values = qids.slice(i, i + size).map((q) => `wd:${q} `).join('')
+    const rows = await sparql(
+      `SELECT ?item ?article WHERE { VALUES ?item { ${values}} ?article schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/> . }`,
+      { ...opts, cacheKey: `titres-fr-${i}` },
+    )
+    for (const r of rows) out.set(r.item, decodeURIComponent(r.article.replace('https://fr.wikipedia.org/wiki/', '')).replace(/_/g, ' '))
+  }
+  return out
+}
+
 /** QID des personnes décédées (date de décès P570 renseignée). */
 export const deceasedOf = (ids: readonly string[], opts: ClaimOptions = {}) => qidsWith(ids, 'wdt:P570 ?d', 'deces', opts)
 /**

@@ -1,3 +1,8 @@
+import { loadReference } from '@/data/reference'
+import { PEOPLE_CATEGORY_LABELS, type RefPerson } from '@/data/reference/types'
+import { commonsFile } from '@/lib/generate/swap-pairs'
+import { normalizeAnswer } from '@/lib/matching'
+import { searchRefPeople } from '@/lib/people-search'
 import { splitFullName } from '@/lib/person-name'
 import { getJson } from '@/server/wikimedia'
 
@@ -22,6 +27,10 @@ export type WikiPage = {
 const WIKI_FR = 'https://fr.wikipedia.org/w/api.php'
 const WIKIDATA = 'https://www.wikidata.org/w/api.php'
 const MAX_RESULTS = 8
+/** Propositions affichées au total (base, puis Wikipédia) ; la liste défile. */
+export const MAX_PROPOSALS = 12
+/** Au plus autant de propositions venues de la base, pour laisser place à Wikipédia. */
+const BASE_RESULTS = 6
 // Les noms Wikidata sont un bonus (repli sur le titre) : délai court.
 const NAMES_TIMEOUT = 3000
 
@@ -155,34 +164,52 @@ async function wikidataNames(
   return out
 }
 
+const WIKI_PROPS = {
+  prop: 'pageimages|description|pageprops',
+  ppprop: 'wikibase_item|disambiguation',
+  piprop: 'thumbnail|name',
+  pithumbsize: '200',
+}
+
+/** Recherche par mots entiers (tolère les fautes : suggestion). */
 const wikiSearch = async (q: string, fetchFn: typeof fetch) =>
   parseWikiSearch(
     await getJson(
       WIKI_FR,
-      {
-        action: 'query',
-        generator: 'search',
-        gsrsearch: q,
-        gsrlimit: String(MAX_RESULTS),
-        gsrinfo: 'suggestion',
-        prop: 'pageimages|description|pageprops',
-        ppprop: 'wikibase_item|disambiguation',
-        piprop: 'thumbnail|name',
-        pithumbsize: '200',
-      },
+      { action: 'query', generator: 'search', gsrsearch: q, gsrlimit: String(MAX_RESULTS), gsrinfo: 'suggestion', ...WIKI_PROPS },
       fetchFn,
     ),
   )
 
-export async function searchPeople(q: string, fetchFn: typeof fetch = fetch): Promise<PersonCandidate[]> {
-  const first = await wikiSearch(q, fetchFn)
-  let pages = first.pages
-  if (first.suggestion && first.suggestion.toLowerCase() !== q.trim().toLowerCase()) {
+/** Recherche par début de titre : trouve « Olivier Giroud » dès « Olivier Gir », pendant la frappe. */
+const wikiPrefix = async (q: string, fetchFn: typeof fetch) =>
+  parseWikiSearch(
+    await getJson(WIKI_FR, { action: 'query', generator: 'prefixsearch', gpssearch: q, gpslimit: String(MAX_RESULTS), ...WIKI_PROPS }, fetchFn),
+  ).pages
+
+/** Miniature légère pour la liste (palier standard de Wikimedia) à partir de la photo de la base. */
+const smallThumb = (url: string) => url.replace(/\/960px-([^/]+)$/, '/250px-$1')
+
+function fromBase(p: RefPerson): PersonCandidate {
+  const { first, last } = splitFullName(p.name)
+  return { title: p.name, description: PEOPLE_CATEGORY_LABELS[p.category], thumbUrl: smallThumb(p.image), image: commonsFile(p.image), firstName: first, lastName: last }
+}
+
+async function wikipediaPeople(q: string, fetchFn: typeof fetch): Promise<PersonCandidate[]> {
+  const [full, prefix] = await Promise.allSettled([wikiSearch(q, fetchFn), wikiPrefix(q, fetchFn)])
+  if (full.status === 'rejected' && prefix.status === 'rejected') throw full.reason
+  let pages = full.status === 'fulfilled' ? full.value.pages : []
+  const suggestion = full.status === 'fulfilled' ? full.value.suggestion : null
+  if (suggestion && suggestion.toLowerCase() !== q.trim().toLowerCase()) {
     // La recherche corrigée est un bonus : sa panne ne doit pas faire échouer la recherche.
-    const second = await wikiSearch(first.suggestion, fetchFn).catch(() => null)
-    if (second) pages = mergeResults(first.pages, second.pages)
+    const second = await wikiSearch(suggestion, fetchFn).catch(() => null)
+    if (second) pages = mergeResults(pages, second.pages)
   }
-  pages = pages.slice(0, MAX_RESULTS)
+  // Début de titre d'abord (ce qu'on est en train de taper), puis les mots entiers.
+  const seen = new Set<string>()
+  pages = [...(prefix.status === 'fulfilled' ? prefix.value : []), ...pages]
+    .filter((p) => (seen.has(p.title) ? false : (seen.add(p.title), true)))
+    .slice(0, MAX_PROPOSALS)
   // Une panne de Wikidata ne doit pas faire échouer la recherche : repli sur le titre.
   const names = await wikidataNames(pages, fetchFn).catch(() => new Map<string, { given: string | null; family: string | null }>())
   return pages.map((p) => {
@@ -195,4 +222,24 @@ export async function searchPeople(q: string, fetchFn: typeof fetch = fetch): Pr
       ...namesFor(p.title, n?.given ?? null, n?.family ?? null),
     }
   })
+}
+
+/**
+ * Personnes proposées pendant la frappe : la base d'abord (saisie partielle, connus en France d'abord), puis Wikipédia.
+ * Wikipédia en panne : les résultats de la base suffisent ; sans eux, erreur.
+ */
+export async function searchPeople(
+  q: string,
+  fetchFn: typeof fetch = fetch,
+  base: readonly RefPerson[] = loadReference().people,
+): Promise<PersonCandidate[]> {
+  const local = searchRefPeople(base, q, BASE_RESULTS).map(fromBase)
+  const wiki = await wikipediaPeople(q, fetchFn).catch((e: unknown) => {
+    if (local.length === 0) throw e
+    return []
+  })
+  const seen = new Set<string>()
+  return [...local, ...wiki]
+    .filter((c) => { const k = normalizeAnswer(c.title); return seen.has(k) ? false : (seen.add(k), true) })
+    .slice(0, MAX_PROPOSALS)
 }

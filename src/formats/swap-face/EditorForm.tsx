@@ -6,7 +6,7 @@ import { saveQuestion } from '@/app/atelier/actions'
 import { afterSavePath } from '@/client/quiz-draft'
 import { validateQuestionContent } from '../registry'
 import { btn, field } from '@/components/AtelierShell'
-import { deriveSwappedNames, type Person, type SwapFaceContent } from './definition'
+import { deriveSwappedNames, shownAnswers, type Person, type SwapFaceContent } from './definition'
 import { PersonStep } from './PersonStep'
 import { Preview } from './Preview'
 import { RemakerStep } from './RemakerStep'
@@ -17,7 +17,7 @@ import type { PersonCandidate } from '@/server/people'
 type Names = [string, string]
 
 const FIELD_LABELS: [string, string][] = [
-  ['personA', 'Personne A (prénom et nom)'], ['personB', 'Personne B (prénom et nom)'],
+  ['personA', 'Personne A (au moins un prénom ou un nom)'], ['personB', 'Personne B (au moins un prénom ou un nom)'],
   ['swappedNames', 'Noms inversés'], ['swapImages', 'Image échangée'], ['originalImages', 'Photos originales (A et B)'],
 ]
 /** Messages zod (chemin : message) -> phrases françaises, dédoublonnées. */
@@ -115,6 +115,14 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
             </label>
           ))}
         </div>
+        {a.aliases?.length || b.aliases?.length ? (
+          <div className="flex flex-col gap-2 rounded-2xl bg-white/5 p-3">
+            <p className="text-sm text-cream/70">Réponses acceptées (majuscules, accents et ordre des mots libres) :</p>
+            <ul className="flex flex-wrap gap-2">
+              {shownAnswers(content).map((t) => <li key={t} className="rounded-full bg-white/10 px-3 py-1 text-sm">{t}</li>)}
+            </ul>
+          </div>
+        ) : null}
         <label className="flex flex-col gap-1">Note pour l&apos;animateur
           <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
         </label>

@@ -2,8 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { categoryOf, deceasedOf, dominant, sparql, toMeters } from '../../scripts/reference/wikidata'
-import { cleanThumb, pageImages, setPause, thumbUrls } from '../../scripts/reference/wikipedia'
+import { categoryOf, deceasedOf, dominant, frTitlesOf, sparql, toMeters } from '../../scripts/reference/wikidata'
+import { cleanThumb, pageImages, pageViews, setPause, thumbUrls } from '../../scripts/reference/wikipedia'
 
 setPause(async () => {})
 
@@ -107,6 +107,41 @@ describe('images Wikimedia', () => {
     expect(m.get('goku')).toBe('https://upload.wikimedia.org/en/goku.png')
     expect(body).toContain('pilicense=any')
     expect(url).toContain('en.wikipedia.org')
+  })
+})
+
+describe('notoriété en France', () => {
+  it('frTitlesOf : titre de l’article français de chaque QID, par le service de requêtes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ref-cache-'))
+    let url = ''
+    const fetchFn = (async (u: string) => {
+      url = u
+      return json({ results: { bindings: [{ item: { value: 'http://www.wikidata.org/entity/Q1' }, article: { value: 'https://fr.wikipedia.org/wiki/Jul_(rappeur)' } }] } })
+    }) as typeof fetch
+    const m = await frTitlesOf(['Q1', 'Q2', 'seed:x'], { cacheDir: dir, fetchFn, sleep: async () => {} })
+    expect(m.get('Q1')).toBe('Jul (rappeur)')
+    expect(m.has('Q2')).toBe(false)
+    expect(url).toContain('query.wikidata.org')
+  })
+  it('pageViews : moyenne sur 60 jours (jour absent = 0), page introuvable écartée, une requête par article', async () => {
+    const urls: string[] = []
+    const fetchFn = (async (u: string) => {
+      urls.push(u)
+      if (u.includes('Inconnu')) return json({}, 404)
+      return json({ items: [{ views: 90 }, { views: 30 }] })
+    }) as typeof fetch
+    const m = await pageViews(['Jul (rappeur)', 'Inconnu'], 'fr', { fetchFn, now: new Date('2026-12-16T10:00:00Z') })
+    expect(m.get('Jul (rappeur)')).toBe(2)
+    expect(m.has('Inconnu')).toBe(false)
+    expect(urls[0]).toBe('https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/fr.wikipedia/all-access/user/Jul_(rappeur)/daily/20261016/20261214')
+  })
+  it('pageViews : un lot déjà reçu est relu sur le disque, sans nouvel appel', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ref-cache-'))
+    let calls = 0
+    const fetchFn = (async () => { calls++; return json({ items: [{ views: 2400 }] }) }) as typeof fetch
+    expect((await pageViews(['Jul'], 'fr', { fetchFn, cacheDir: dir })).get('Jul')).toBe(40)
+    expect((await pageViews(['Jul'], 'fr', { fetchFn, cacheDir: dir })).get('Jul')).toBe(40)
+    expect(calls).toBe(1)
   })
 })
 

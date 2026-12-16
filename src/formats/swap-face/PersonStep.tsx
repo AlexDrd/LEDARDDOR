@@ -6,6 +6,7 @@ import { mediaUrl } from '@/client/media'
 import { slugFileName, uploadImage, userMessage } from '@/client/image-tools'
 import { splitFullName } from '@/lib/person-name'
 import type { Person } from './definition'
+import { AliasField } from './AliasField'
 import { CropBox } from './CropBox'
 import { ImageSourcePicker } from './ImageSourcePicker'
 import type { PersonCandidate } from '@/server/people'
@@ -69,7 +70,8 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto, preset }: 
 
   function typed(text: string) {
     setFullName(text)
-    onPerson(splitFullName(text))
+    // Corriger le nom garde les variantes déjà saisies.
+    onPerson({ ...splitFullName(text), ...(person.aliases?.length ? { aliases: person.aliases } : {}) })
     // Un cadrage ouvert automatiquement (pas encore validé) est abandonné ; un cadrage manuel reste.
     if (source?.auto) setSource(null)
     // Retaper après un choix annule le flux photo automatique de la personne précédente.
@@ -122,6 +124,8 @@ export function PersonStep({ label, person, onPerson, photo, onPhoto, preset }: 
           <button type="button" className="underline" onClick={() => setEditingParts(true)}>Modifier</button>
         </p>
       )}
+      <AliasField label={label} aliases={person.aliases ?? []}
+        onChange={(next) => onPerson({ first: person.first, last: person.last, ...(next.length ? { aliases: next } : {}) })} />
       {source ? (
         <>
           <p className="font-semibold">3. Cadrage</p>

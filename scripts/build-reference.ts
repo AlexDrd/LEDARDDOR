@@ -7,8 +7,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MIN_COUNTS, refSchemas, type RefAnimal, type RefDatasets, type RefFictional, type RefMonument, type RefPerson, type RefPongiste, type RefPrice, type RefRecord } from '../src/data/reference/types'
 import { normalizeAnswer } from '../src/lib/matching'
-import { USER_AGENT, deceasedOf, dominant, frenchOf, sparql, toMeters } from './reference/wikidata'
-import { pageImages, thumbUrls } from './reference/wikipedia'
+import { USER_AGENT, deceasedOf, dominant, frTitlesOf, frenchOf, sparql, toMeters } from './reference/wikidata'
+import { pageImages, pageViews, thumbUrls } from './reference/wikipedia'
 import { ANIMALS } from './reference-seeds/animals'
 import { CHARACTERS } from './reference-seeds/characters'
 import { POLITICIANS } from './reference-seeds/politicians'
@@ -156,19 +156,29 @@ async function buildPeople(): Promise<RefPerson[]> {
 }
 
 /**
- * Marque les personnes décédées (`dead`) et françaises (`fr`), pour que le Swap Face tire surtout des vivants
- * et des Français : Wikidata pour les QID, la liste manuelle pour les politiques sans fiche.
+ * Marque les personnes décédées (`dead`), françaises (`fr`) et leur notoriété en France (`views`), pour que le Swap Face
+ * tire surtout des vivants connus des Français : Wikidata pour les QID, la liste manuelle pour les politiques sans fiche.
  */
 async function markPeople(people: RefPerson[]): Promise<RefPerson[]> {
   const ids = people.map((p) => p.id)
   const dead = await deceasedOf(ids)
   const french = await frenchOf(ids)
   const seeds = new Map(POLITICIANS.map((x) => [`seed:${slug(x.name ?? x.wiki)}`, x]))
+  log('titres des articles français…')
+  const titles = await frTitlesOf(ids)
+  for (const [id, x] of seeds) titles.set(id, x.wiki)
+  log(`visites Wikipédia de ${titles.size} articles (long : près d'une heure sans cache)…`)
+  const views = await pageViews([...titles.values()], 'fr', {
+    cacheDir: join(process.cwd(), 'scripts', '.cache'),
+    progress: (done, total) => log(`  visites : lot ${done} sur ${total}`),
+  })
   const out = people.map(({ id, name, category, fame, image }): RefPerson => {
     const p = { id, name, category, fame, image }
     const seed = seeds.get(id)
+    const v = views.get(titles.get(id) ?? '')
     return {
       ...p,
+      ...(v !== undefined ? { views: v } : {}),
       ...((seed ? seed.dead : dead.has(p.id)) ? { dead: true as const } : {}),
       ...((seed ? seed.fr : french.has(p.id)) ? { fr: true as const } : {}),
     }

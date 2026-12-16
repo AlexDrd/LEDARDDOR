@@ -55,7 +55,7 @@ export function PersonPicker({ label, value, onText, onChoose }: {
     try {
       const found = await searchPeople(q)
       if (token.current !== mine) return
-      setItems(found.slice(0, 8))
+      setItems(found)
       setActive(-1)
       setSearched(true)
       setError(null)

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { RefPerson } from '@/data/reference/types'
 import { bankExclusions } from '@/lib/generate/exclusions'
 import { seeded } from '@/lib/generate/random'
-import { commonsFile, DEAD_FAMOUS, pickSwapPairs, swapWeight } from '@/lib/generate/swap-pairs'
+import { commonsFile, DEAD_VIEWS, pickSwapPairs, swapWeight } from '@/lib/generate/swap-pairs'
 import { tallyThemeStats } from '@/server/atelier'
 import { loadReference } from '@/data/reference'
 
 const IMG = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Une_photo_%282025%29.jpg/960px-Une_photo_%282025%29.jpg'
-const person = (name: string, category: RefPerson['category'], fame = 50, dead = false, fr = false): RefPerson =>
-  ({ id: name, name, category, fame, image: IMG, ...(dead ? { dead: true as const } : {}), ...(fr ? { fr: true as const } : {}) })
+const person = (name: string, category: RefPerson['category'], views = 500, dead = false, fr = false): RefPerson =>
+  ({ id: name, name, category, fame: 50, views, image: IMG, ...(dead ? { dead: true as const } : {}), ...(fr ? { fr: true as const } : {}) })
 
 describe('duos du Swap Face', () => {
   const people = [
@@ -16,14 +16,27 @@ describe('duos du Swap Face', () => {
     person('Zinédine Zidane', 'sport'), person('Teddy Riner', 'sport'),
     person('Madonna', 'musique'), person('Louis XIV', 'histoire'), person('Mario', 'jeu-video'), person('Sangoku Le Saiyan Rouge', 'manga'),
   ]
-  it('deux personnes de la même famille, sans prénom ni nom en commun', () => {
+  it('« Toutes » : deux familles différentes (cinéma avec sport…), sans prénom ni nom en commun', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      for (const [a, b] of pickSwapPairs(people, { categories: 'all', exclude: new Set() }, seeded(seed))) {
-        expect(a.category).toBe(b.category)
+      const pairs = pickSwapPairs(people, { categories: 'all', exclude: new Set() }, seeded(seed))
+      expect(pairs.length).toBeGreaterThan(0)
+      for (const [a, b] of pairs) {
+        expect(a.category).not.toBe(b.category)
         expect(a.first).not.toBe(b.first)
         expect(a.last).not.toBe(b.last)
       }
     }
+  })
+  it('une seule famille choisie : les deux de cette famille', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      for (const [a, b] of pickSwapPairs(people, { categories: ['cinema'], exclude: new Set() }, seeded(seed))) {
+        expect([a.category, b.category]).toEqual(['cinema', 'cinema'])
+      }
+    }
+  })
+  it('« Toutes » sans autre famille disponible : duo de la même famille plutôt que rien', () => {
+    const pool = [person('Brad Pitt', 'cinema'), person('Omar Sy', 'cinema')]
+    expect(pickSwapPairs(pool, { categories: 'all', exclude: new Set() }, seeded(1))).toHaveLength(1)
   })
   it('écarte les noms d’un seul mot, les numéros de règne et les personnages dessinés', () => {
     const names = pickSwapPairs(people, { categories: 'all', exclude: new Set() }, seeded(1)).flat().map((p) => p.name)
@@ -56,11 +69,13 @@ describe('duos du Swap Face', () => {
     const pool = [person('Albert Einstein', 'histoire', 70, true), person('Marie Curie', 'histoire', 70, true)]
     expect(pickSwapPairs(pool, { categories: ['histoire'], exclude: new Set() }, seeded(1))).toHaveLength(1)
   })
-  it('poids : un Français passe devant un étranger un peu plus connu ; un mort très très connu reste possible, les autres non', () => {
-    expect(swapWeight({ name: 'Omar Sy', fame: 56, fr: true })).toBeGreaterThan(swapWeight({ name: 'Jude Law', fame: 100 }))
-    expect(swapWeight({ name: 'Albert Einstein', fame: DEAD_FAMOUS + 100, dead: true })).toBeGreaterThan(swapWeight({ name: 'X Y', fame: 80 }))
-    expect(swapWeight({ name: 'Johnny Hallyday', fame: 76, dead: true, fr: true })).toBeGreaterThan(swapWeight({ name: 'X Y', fame: 30 }))
-    expect(swapWeight({ name: 'Karl Popper', fame: 150, dead: true })).toBeLessThan(swapWeight({ name: 'X Y', fame: 5 }))
+  it('poids : notoriété en France (visites, plafonnées), bonus français ; un mort très très connu reste possible, les autres non', () => {
+    expect(swapWeight({ views: 2200, fr: true })).toBeGreaterThan(swapWeight({ views: 2500 }))
+    expect(swapWeight({ views: 40 })).toBeLessThan(swapWeight({ views: 400 }) / 50)
+    expect(swapWeight({ views: 40000 })).toBe(swapWeight({ views: 8000 }))
+    expect(swapWeight({ views: DEAD_VIEWS + 500, dead: true })).toBeGreaterThan(swapWeight({ views: 100 }))
+    expect(swapWeight({ views: 900, dead: true })).toBeLessThan(swapWeight({ views: 5 }))
+    expect(swapWeight({})).toBe(0)
   })
   it('vraie base : très majoritairement des vivants, et plus de Français que d’étrangers', () => {
     const ref = loadReference().people
