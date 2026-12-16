@@ -25,6 +25,21 @@ export function deriveSwappedNames(a: Person, b: Person): [string, string] {
 }
 
 /**
+ * Noms inversés à garder figés quand on rouvre une question : seulement ceux corrigés à la main (différents du calcul).
+ * Les autres (null) suivent les personnes : changer « Maïté » recalcule « Olivier MAÏTÉ ».
+ * Un nom incomplet de l'ancien calcul (« Olivier » sans nom, personne d'un seul nom) n'est pas figé non plus.
+ */
+export function frozenNames(c: Pick<SwapFaceContent, 'personA' | 'personB' | 'swappedNames'>): [string | null, string | null] {
+  const derived = deriveSwappedNames(c.personA, c.personB)
+  const old = [`${c.personA.first} ${c.personB.last.toUpperCase()}`, `${c.personB.first} ${c.personA.last.toUpperCase()}`]
+  const keep = (i: 0 | 1) => {
+    const n = c.swappedNames[i].trim()
+    return n === derived[i] || n === old[i].trim() ? null : c.swappedNames[i]
+  }
+  return [keep(0), keep(1)]
+}
+
+/**
  * Variantes d'une partie (`first` : prénom, `last` : nom) : la partie, puis pour chaque variante le premier mot
  * (prénom) ou la suite (nom) d'une variante de plusieurs mots, et la variante entière (« Maïté », « La Maïté »).
  * `whole: false` écarte la variante entière de plusieurs mots (« Marie-Thérèse Ordonez DUJARDIN » : accepté, pas affiché).

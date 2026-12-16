@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { deriveSwappedNames, swapAnswers, swapFace, type SwapFaceContent } from '@/formats/swap-face/definition'
+import { deriveSwappedNames, frozenNames, swapAnswers, swapFace, type SwapFaceContent } from '@/formats/swap-face/definition'
 import { matchesAnswer } from '@/lib/matching'
 import { getFormat } from '@/formats/registry'
 
@@ -94,6 +94,13 @@ describe('swap-face', () => {
       expect(swapFace.publicView(solo, 2).realNames).toEqual(['Maïté', 'Jean Dujardin'])
       expect(swapAnswers(solo)).toEqual(['Maïté DUJARDIN', 'Jean MAÏTÉ'])
     })
+  })
+  it('question rouverte : un nom inversé n’est figé que s’il a été corrigé à la main', () => {
+    expect(frozenNames(sample)).toEqual([null, null])
+    expect(frozenNames({ ...sample, swappedNames: ['Lionel P.', 'Vladimir MESSI'] })).toEqual(['Lionel P.', null])
+    // Noms enregistrés avec l'ancien calcul (Maïté sans nom) : recalculés, plus figés.
+    const solo = { ...sample, personA: { first: 'Olivier', last: 'Giroud' }, personB: { first: 'Maïté', last: '' }, swappedNames: ['Olivier ', 'Maïté GIROUD'] as [string, string] }
+    expect(frozenNames(solo)).toEqual([null, null])
   })
   it('le registre retrouve le format', () => expect(getFormat('swap-face').id).toBe('swap-face'))
   it('le registre lève sur id inconnu', () => expect(() => getFormat('nope' as never)).toThrow())

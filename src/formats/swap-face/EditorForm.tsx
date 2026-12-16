@@ -6,7 +6,7 @@ import { saveQuestion } from '@/app/atelier/actions'
 import { afterSavePath } from '@/client/quiz-draft'
 import { validateQuestionContent } from '../registry'
 import { btn, field } from '@/components/AtelierShell'
-import { deriveSwappedNames, shownAnswers, type Person, type SwapFaceContent } from './definition'
+import { deriveSwappedNames, frozenNames, shownAnswers, type Person, type SwapFaceContent } from './definition'
 import { PersonStep } from './PersonStep'
 import { Preview } from './Preview'
 import { RemakerStep } from './RemakerStep'
@@ -36,8 +36,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const router = useRouter()
   const [a, setA] = useState<Person>(initial?.personA ?? { first: '', last: '' })
   const [b, setB] = useState<Person>(initial?.personB ?? { first: '', last: '' })
-  // Un nom inversé modifié à la main est gelé (null = encore calculé).
-  const [edited, setEdited] = useState<[string | null, string | null]>(initial ? [...initial.swappedNames] : [null, null])
+  // Un nom inversé modifié à la main est gelé (null = encore calculé) ; à la réouverture, seuls les noms corrigés à la main le restent.
+  const [edited, setEdited] = useState<[string | null, string | null]>(initial ? frozenNames(initial) : [null, null])
   const [swap1, setSwap1] = useState(initial?.swapImages[0] ?? '')
   const [swap2, setSwap2] = useState(initial?.swapImages[1] ?? '')
   const [orig1, setOrig1] = useState(initial?.originalImages[0] ?? '')
@@ -109,10 +109,15 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
         <h2 className={h2}>5. Vérifier et enregistrer</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {[0, 1].map((i) => (
-            <label key={i} className="flex flex-col gap-1">
-              Nom inversé {i === 0 ? 'A' : 'B'}{edited[i] === null ? ' (calculé)' : ''}
-              <input value={swappedNames[i]} onChange={(e) => setEdited(i === 0 ? [e.target.value, edited[1]] : [edited[0], e.target.value])} className={field} />
-            </label>
+            <div key={i} className="flex flex-col gap-1">
+              <span className="flex flex-wrap items-baseline gap-2">
+                <label htmlFor={`swapped-${i}`}>Nom inversé {i === 0 ? 'A' : 'B'}{edited[i] === null ? ' (calculé)' : ' (corrigé à la main)'}</label>
+                {edited[i] !== null ? (
+                  <button type="button" className="text-sm underline" onClick={() => setEdited(i === 0 ? [null, edited[1]] : [edited[0], null])}>Recalculer</button>
+                ) : null}
+              </span>
+              <input id={`swapped-${i}`} value={swappedNames[i]} onChange={(e) => setEdited(i === 0 ? [e.target.value, edited[1]] : [edited[0], e.target.value])} className={field} />
+            </div>
           ))}
         </div>
         {a.aliases?.length || b.aliases?.length ? (
