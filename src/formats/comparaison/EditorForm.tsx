@@ -17,6 +17,8 @@ import type { EditorProps } from '../types'
 import type { ComparaisonContent, ComparaisonItem } from './definition'
 import { formatNumber, parseNumber } from './parse-number'
 import { Preview } from './Preview'
+import { InvertDirection } from '../shared/InvertDirection'
+import { invertPrompt } from '@/lib/invert-prompt'
 
 /**
  * `busy` : envoi de l'image ; `fetching` : récupération en cours (recherche Wikimedia, lien ou base).
@@ -100,6 +102,13 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
     } catch (e) {
       patch(id, side, { fetching: false, error: e instanceof Error ? e.message : 'Élément introuvable dans la base.' })
     }
+  }
+  /** Sens inversé : consigne réécrite (le plus grand ↔ le plus petit) ; les bonnes réponses suivent le sens. */
+  function invert(): boolean {
+    setDirection((d) => (d === 'max' ? 'min' : 'max'))
+    const next = invertPrompt(prompt)
+    if (next) setPrompt(next)
+    return next !== null
   }
   /** Modifie un élément par l'identifiant stable de sa paire (jamais par index : sûr pendant un envoi). */
   function patch(id: number, side: Side, change: Partial<ItemState>) {
@@ -209,6 +218,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
             <option value="min">Le plus petit gagne</option>
           </select>
         </label>
+        <InvertDirection onInvert={invert} hint="La consigne et la bonne réponse de chaque paire s’inversent." />
         <label className="flex flex-col gap-1">Unité
           <input value={unit} onChange={(e) => setUnit(e.target.value)} className={`${field} w-48`} placeholder="ex. m, km²" />
         </label>

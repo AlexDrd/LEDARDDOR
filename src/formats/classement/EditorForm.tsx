@@ -17,6 +17,8 @@ import { normalizeAnswer } from '@/lib/matching'
 import type { EditorProps } from '../types'
 import type { ClassementContent, ClassementItem } from './definition'
 import { Preview } from './Preview'
+import { InvertDirection } from '../shared/InvertDirection'
+import { invertPrompt } from '@/lib/invert-prompt'
 
 /**
  * `busy` : envoi de l'image ; `fetching` : récupération en cours (recherche Wikimedia, lien ou base).
@@ -79,6 +81,14 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
     ...(note.trim() ? { note: note.trim() } : {}),
   }
 
+  /** Sens inversé : consigne réécrite (du plus bas au plus haut ↔ du plus haut au plus bas), éléments saisis retournés. */
+  function invert(): boolean {
+    setDirection((d) => (d === 'asc' ? 'desc' : 'asc'))
+    setItems((xs) => [...xs].reverse())
+    const next = invertPrompt(prompt)
+    if (next) setPrompt(next)
+    return next !== null
+  }
   /** Modifie un élément par son identifiant stable (jamais par index : sûr pendant un envoi). */
   function patch(id: string, change: Partial<ItemState>) {
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...change } : x)))
@@ -186,6 +196,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
             <option value="desc">Valeurs décroissantes</option>
           </select>
         </label>
+        <InvertDirection onInvert={invert} hint="La consigne, le bon ordre et l’ordre des éléments saisis s’inversent." />
         <label className="flex flex-col gap-1">Unité
           <input value={unit} onChange={(e) => setUnit(e.target.value)} className={`${field} w-48`} placeholder="ex. m, km²" />
         </label>
