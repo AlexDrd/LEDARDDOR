@@ -1,6 +1,6 @@
 /**
- * Écran télé affiché par un téléphone (dupliqué sur une Chromecast) : plein écran à l'horizontale,
- * page dessinée comme sur une télé 1080p puis réduite pour tenir, et pas de mise en veille.
+ * Écran télé affiché par un téléphone (dupliqué sur une Chromecast) : page dessinée comme sur une télé 1080p
+ * puis réduite pour tenir, et pas de mise en veille. Pas de plein écran de Chrome : il annule la réduction.
  */
 
 /** Écran de téléphone (côté le plus long sous 1200 px CSS) ; un ordinateur ou une télé n'est pas concerné. */
@@ -31,25 +31,6 @@ export function fitTvViewport(): () => void {
   return () => {
     window.removeEventListener('resize', apply)
     meta.content = original
-  }
-}
-
-export function isFullscreen(): boolean {
-  return document.fullscreenElement !== null
-}
-
-export function canFullscreen(): boolean {
-  return typeof document.documentElement.requestFullscreen === 'function'
-}
-
-/** Plein écran (sans barre d'adresse) puis verrouillage à l'horizontale ; à appeler sur un toucher. Échec : sans effet. */
-export async function enterFullscreen(): Promise<void> {
-  try {
-    await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-    const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
-    await orientation.lock?.('landscape')
-  } catch {
-    // Refusé ou non pris en charge : la page reste utilisable.
   }
 }
 

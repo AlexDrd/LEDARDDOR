@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { unlockAudio } from '@/client/audio'
+import { fitTvViewport, keepAwake } from '@/client/presentation'
 import { shouldSwitch } from '@/client/cast'
 import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
@@ -21,6 +22,10 @@ export function TvFollower() {
   const [base, setBase] = useState<string | null>(null)
   const shown = useRef<string | null>(null)
   const follow = useCallback((code: string) => { shown.current = code }, [])
+  // Téléphone (appli « Écran télé ») : écrans d'attente réduits comme l'écran de jeu.
+  useEffect(() => fitTvViewport(), [])
+  // Télé préparée : l'écran ne s'éteint pas pendant l'attente de la soirée.
+  useEffect(() => (armed ? keepAwake() : undefined), [armed])
 
   useEffect(() => {
     if (!armed) return

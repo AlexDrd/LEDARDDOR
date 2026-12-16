@@ -1,13 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { JokerWheel } from '@/components/JokerWheel'
 import { DrapeauxCover } from '@/formats/drapeaux/ScreenView'
 import { RacisteCover } from '@/formats/raciste/ScreenView'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { unlockAudio } from '@/client/audio'
-import { canFullscreen, enterFullscreen, fitTvViewport, isFullscreen, isSmallScreen, keepAwake } from '@/client/presentation'
+import { fitTvViewport, keepAwake } from '@/client/presentation'
 import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
 import { QrJoin } from '@/components/QrJoin'
@@ -50,6 +50,8 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
   }, [autoLaunch])
 
   // Sur un téléphone (écran dupliqué sur la télé) : page dessinée comme sur une télé puis réduite pour tenir.
+  // Jamais le plein écran de Chrome : il remet la page à la taille du téléphone (tout paraît zoomé) ;
+  // pour masquer la barre d'adresse, l'appli « Écran télé » (/tv installée) s'ouvre en plein écran.
   useEffect(() => fitTvViewport(), [])
   // Soirée lancée : l'écran ne s'éteint plus.
   useEffect(() => (launched ? keepAwake() : undefined), [launched])
@@ -57,8 +59,6 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
   function launch() {
     // Le clic débloque l'audio (contexte créé puis repris).
     unlockAudio()
-    // Téléphone : plein écran sans barre d'adresse, à l'horizontale (le toucher le permet).
-    if (isSmallScreen(screen.width, screen.height)) void enterFullscreen()
     setLaunched(true)
   }
 
@@ -73,34 +73,7 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
       </button>
     )
   }
-  return (
-    <>
-      <Game key={current} code={current} onNext={follow} />
-      <FullscreenButton />
-    </>
-  )
-}
-
-const noSubscribe = () => () => {}
-const subscribeFullscreen = (cb: () => void) => {
-  document.addEventListener('fullscreenchange', cb)
-  return () => document.removeEventListener('fullscreenchange', cb)
-}
-
-/** Téléphone sorti du plein écran (geste retour, notification) : un petit bouton pour y revenir. */
-function FullscreenButton() {
-  const small = useSyncExternalStore(noSubscribe, () => isSmallScreen(screen.width, screen.height) && canFullscreen(), () => false)
-  const full = useSyncExternalStore(subscribeFullscreen, isFullscreen, () => true)
-  if (!small || full) return null
-  return (
-    <button
-      type="button"
-      onClick={() => void enterFullscreen()}
-      className="fixed right-6 top-6 z-50 rounded-full border-2 border-gold/70 bg-black/70 px-8 py-4 text-3xl font-bold text-gold-light"
-    >
-      ⛶ Plein écran
-    </button>
-  )
+  return <Game key={current} code={current} onNext={follow} />
 }
 
 function Game({ code, onNext }: { code: string; onNext: (next: string) => void }) {
