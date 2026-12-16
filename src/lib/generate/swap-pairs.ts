@@ -31,8 +31,36 @@ function asSwapPerson(p: RefPerson): SwapPerson | null {
 }
 
 /**
+ * Tirage des Swap Face, pour un public français : surtout des vivants (un visage échangé parle quand on connaît
+ * la tête d'aujourd'hui) et surtout des Français, mêlés à des vedettes étrangères très connues.
+ * - Français : notoriété × FRENCH_BOOST (le nombre de langues Wikipédia les sous-estime face aux stars mondiales).
+ * - Mort très très connu (DEAD_FAMOUS langues, ou une icône française d'ICONIC_FR) : possible mais rare.
+ * - Autre mort : dernier recours seulement (une famille qui n'a qu'eux).
+ */
+export const FRENCH_BOOST = 2.5
+export const DEAD_FAMOUS = 200
+export const DEAD_FACTOR = 0.02
+const LAST_RESORT = 1e-9
+/** Morts que tout le public français reconnaît, mais peu traduits à l'étranger (moins de DEAD_FAMOUS langues). */
+export const ICONIC_FR = new Set([
+  'Johnny Hallyday', 'Édith Piaf', 'Coluche', 'Louis de Funès', 'Jean-Paul Belmondo', 'Alain Delon', 'Serge Gainsbourg',
+  'Charles Aznavour', 'Jacques Brel', 'Dalida', 'Bourvil', 'Jean Gabin', 'Lino Ventura',
+  'Jacques Chirac', 'François Mitterrand', 'Charles de Gaulle', 'Simone Veil', 'Gaspard Ulliel',
+  'Annie Girardot', 'Romy Schneider', 'France Gall', 'Georges Brassens',
+].map(normalizeAnswer))
+
+/** Poids d'une personne dans le tirage des duos. */
+export function swapWeight(p: Pick<RefPerson, 'name' | 'fame' | 'dead' | 'fr'>): number {
+  const weight = (p.fame * (p.fr ? FRENCH_BOOST : 1)) ** 4
+  if (!p.dead) return weight
+  const famous = p.fame >= DEAD_FAMOUS || ICONIC_FR.has(normalizeAnswer(p.name))
+  return weight * (famous ? DEAD_FACTOR : LAST_RESORT)
+}
+
+/**
  * Duos pour un Swap Face : deux célébrités de la même famille (cinéma avec cinéma…), tirées selon la notoriété puissance 4
- * (les très connus dominent, comme pour les visages du Duel), sans prénom ni nom en commun, et sans personne déjà dans un Swap Face de la banque.
+ * (les très connus dominent, comme pour les visages du Duel), pondérée par swapWeight (vivants et Français d'abord),
+ * sans prénom ni nom en commun, et sans personne déjà dans un Swap Face de la banque.
  */
 export function pickSwapPairs(
   people: readonly RefPerson[],
@@ -43,9 +71,9 @@ export function pickSwapPairs(
   const pool = people.flatMap((p) => {
     const s = asSwapPerson(p)
     if (!s || (o.categories !== 'all' && !o.categories.includes(s.category)) || o.exclude.has(normalizeAnswer(p.name))) return []
-    return [{ s, fame: p.fame }]
+    return [{ s, weight: swapWeight(p) }]
   })
-  const ordered = weightedOrder(pool, (x) => x.fame ** 4, rand).map((x) => x.s)
+  const ordered = weightedOrder(pool, (x) => x.weight, rand).map((x) => x.s)
   const used = new Set<SwapPerson>()
   const pairs: [SwapPerson, SwapPerson][] = []
   const differ = (a: SwapPerson, b: SwapPerson) =>

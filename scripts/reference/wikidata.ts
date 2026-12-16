@@ -82,6 +82,37 @@ export interface SparqlOptions {
 }
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+type ClaimOptions = Partial<Omit<SparqlOptions, 'cacheKey'>> & { batch?: number }
+
+/**
+ * Parmi `ids`, les QID qui ont la déclaration `claim` (motif SPARQL sur ?item), par lots (URL courte, requête rapide).
+ * Les identifiants manuels (`seed:…`) sont ignorés : ils n'ont pas de fiche Wikidata.
+ */
+async function qidsWith(ids: readonly string[], claim: string, key: string, opts: ClaimOptions): Promise<Set<string>> {
+  const qids = ids.filter((id) => /^Q\d+$/.test(id))
+  const size = opts.batch ?? 300
+  const found = new Set<string>()
+  for (let i = 0; i < qids.length; i += size) {
+    const values = qids.slice(i, i + size).map((q) => `wd:${q} `).join('')
+    const rows = await sparql(`SELECT DISTINCT ?item WHERE { VALUES ?item { ${values}} ?item ${claim} . }`, { ...opts, cacheKey: `${key}-${i}` })
+    for (const r of rows) found.add(r.item)
+  }
+  return found
+}
+
+/** QID des personnes décédées (date de décès P570 renseignée). */
+export const deceasedOf = (ids: readonly string[], opts: ClaimOptions = {}) => qidsWith(ids, 'wdt:P570 ?d', 'deces', opts)
+/**
+ * QID des personnes que le public français tient pour françaises : nationalité française (P27) et soit nées en France,
+ * soit sans autre nationalité (George Clooney, naturalisé, reste américain ; Jean Reno, né à Casablanca, est français).
+ */
+export async function frenchOf(ids: readonly string[], opts: ClaimOptions = {}): Promise<Set<string>> {
+  const citizens = await qidsWith(ids, 'wdt:P27 wd:Q142', 'francais', opts)
+  const born = await qidsWith([...citizens], 'wdt:P19/wdt:P17 wd:Q142', 'nes-en-france', opts)
+  const other = await qidsWith([...citizens], 'wdt:P27 ?c . FILTER(?c != wd:Q142)', 'autre-nationalite', opts)
+  return new Set([...citizens].filter((q) => born.has(q) || !other.has(q)))
+}
 let lastCall = 0
 
 /**

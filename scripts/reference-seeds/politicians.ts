@@ -1,20 +1,31 @@
 import type { SeedPolitician } from './types'
 
 const p = (wiki: string, name?: string): SeedPolitician => (name ? { wiki, name } : { wiki })
+const fr = (wiki: string, name?: string): SeedPolitician => ({ ...p(wiki, name), fr: true })
+
+/** Décédés (titre Wikipédia), pour que le Swap Face les écarte : les entrées manuelles n'ont pas de fiche Wikidata. */
+const DEAD = new Set([
+  "Valéry Giscard d'Estaing", 'Jacques Chirac', 'François Mitterrand', 'Georges Pompidou', 'Charles de Gaulle', 'Jean-Marie Le Pen',
+  'Simone Veil', 'Bernard Tapie', 'Robert Badinter', 'Jimmy Carter', 'Richard Nixon', 'John F. Kennedy', 'Ronald Reagan',
+  'George H. W. Bush', 'Colin Powell', 'Henry Kissinger', 'Helmut Kohl', 'Margaret Thatcher', 'Silvio Berlusconi', 'Václav Havel',
+  'Boris Eltsine', 'Mikhaïl Gorbatchev', 'Alexeï Navalny', 'Elizabeth II', 'Diana Spencer', 'Shinzō Abe', 'Hugo Chávez',
+  'Yasser Arafat', 'Mouammar Kadhafi', 'Saddam Hussein', 'Hosni Moubarak', 'Abdelaziz Bouteflika', 'Robert Mugabe', 'Kofi Annan',
+  'François (pape)', 'Benoît XVI', 'Jean-Paul II',
+])
 
 /**
  * Politiques récents très connus en France (Mémoire, catégorie « Politique »). Complète la requête Wikidata,
  * qui expire sur les politiques nés après 1950. Un titre introuvable est simplement ignoré à la construction.
  */
-export const POLITICIANS: SeedPolitician[] = [
+const LIST: SeedPolitician[] = [
   // France
-  p('Nicolas Sarkozy'), p('François Hollande'), p('Emmanuel Macron'), p('Jacques Chirac'), p('François Mitterrand'), p("Valéry Giscard d'Estaing"),
-  p('Georges Pompidou'), p('Charles de Gaulle'), p('Marine Le Pen'), p('Jean-Marie Le Pen'), p('Jean-Luc Mélenchon'), p('Édouard Philippe'),
-  p('Gabriel Attal'), p('Jordan Bardella'), p('Éric Zemmour'), p('Ségolène Royal'), p('Christiane Taubira'), p('Simone Veil'),
-  p('Dominique de Villepin'), p('Lionel Jospin'), p('Rachida Dati'), p('Anne Hidalgo'), p('Valérie Pécresse'), p('Élisabeth Borne'),
-  p('Michel Barnier'), p('François Bayrou'), p('Gérald Darmanin'), p('Bruno Le Maire'), p('Laurent Fabius'), p('Jean Castex'),
-  p('Manuel Valls'), p('Arnaud Montebourg'), p('Bernard Tapie'), p('Alain Juppé'), p('François Fillon'), p('Jack Lang'),
-  p('Robert Badinter'), p('Martine Aubry'), p('Dominique Strauss-Kahn'), p('Christine Lagarde'), p('Brigitte Macron'),
+  fr('Nicolas Sarkozy'), fr('François Hollande'), fr('Emmanuel Macron'), fr('Jacques Chirac'), fr('François Mitterrand'), fr("Valéry Giscard d'Estaing"),
+  fr('Georges Pompidou'), fr('Charles de Gaulle'), fr('Marine Le Pen'), fr('Jean-Marie Le Pen'), fr('Jean-Luc Mélenchon'), fr('Édouard Philippe'),
+  fr('Gabriel Attal'), fr('Jordan Bardella'), fr('Éric Zemmour'), fr('Ségolène Royal'), fr('Christiane Taubira'), fr('Simone Veil'),
+  fr('Dominique de Villepin'), fr('Lionel Jospin'), fr('Rachida Dati'), fr('Anne Hidalgo'), fr('Valérie Pécresse'), fr('Élisabeth Borne'),
+  fr('Michel Barnier'), fr('François Bayrou'), fr('Gérald Darmanin'), fr('Bruno Le Maire'), fr('Laurent Fabius'), fr('Jean Castex'),
+  fr('Manuel Valls'), fr('Arnaud Montebourg'), fr('Bernard Tapie'), fr('Alain Juppé'), fr('François Fillon'), fr('Jack Lang'),
+  fr('Robert Badinter'), fr('Martine Aubry'), fr('Dominique Strauss-Kahn'), fr('Christine Lagarde'), fr('Brigitte Macron'),
   // États-Unis
   p('Barack Obama'), p('Michelle Obama'), p('Joe Biden'), p('Donald Trump'), p('Kamala Harris'), p('Hillary Clinton'), p('Bill Clinton'),
   p('George W. Bush'), p('George H. W. Bush'), p('Jimmy Carter'), p('Richard Nixon'), p('John F. Kennedy'), p('Ronald Reagan'),
@@ -38,3 +49,5 @@ export const POLITICIANS: SeedPolitician[] = [
   p('Greta Thunberg'), p('Malala Yousafzai'), p('Tenzin Gyatso', 'Dalaï-lama'), p('François (pape)', 'Pape François'),
   p('Benoît XVI'), p('Jean-Paul II'),
 ]
+
+export const POLITICIANS: SeedPolitician[] = LIST.map((x) => (DEAD.has(x.wiki) ? { ...x, dead: true } : x))

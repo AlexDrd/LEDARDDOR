@@ -7,7 +7,8 @@ export interface SeedFictional { name: string; heightM: number; work: string; wi
 /** Personnage très connu en France pour la Mémoire ; `wiki` = titre exact de l'article en.wikipedia. */
 export interface SeedCharacter { name: string; category: Extract<PeopleCategory, 'manga' | 'jeu-video' | 'dessin-anime'>; wiki: string }
 /** Personnalité politique récente (Wikidata expire sur les politiques nés après 1950) ; `wiki` = titre de l'article fr.wikipedia, `name` = nom affiché (titre par défaut). */
-export interface SeedPolitician { wiki: string; name?: string }
+/** `fr` : de nationalité française ; `dead` : décédé (ces entrées n'ont pas de fiche Wikidata pour le dire). */
+export interface SeedPolitician { wiki: string; name?: string; fr?: true; dead?: true }
 import type { PriceTheme } from '../../src/data/reference/types'
 /** Objet ou prestation du Juste Prix : prix indicatif moyen en France (2025), en euros ; `wiki` = article fr.wikipedia dont on prend l'image. */
 export interface SeedPrice { name: string; price: number; theme: PriceTheme; wiki: string }

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MIN_COUNTS, refSchemas, type RefAnimal, type RefDatasets, type RefFictional, type RefMonument, type RefPerson, type RefPongiste, type RefPrice, type RefRecord } from '../src/data/reference/types'
 import { normalizeAnswer } from '../src/lib/matching'
-import { USER_AGENT, dominant, sparql, toMeters } from './reference/wikidata'
+import { USER_AGENT, deceasedOf, dominant, frenchOf, sparql, toMeters } from './reference/wikidata'
 import { pageImages, thumbUrls } from './reference/wikipedia'
 import { ANIMALS } from './reference-seeds/animals'
 import { CHARACTERS } from './reference-seeds/characters'
@@ -67,22 +67,24 @@ const PEOPLE_OCCUPATIONS: [string, number, string?, string?][] = [
   ['Q4964182', 80], ['Q169470', 80], ['Q36180', 90], ['Q1028181', 80], ['Q205375', 60],
 ]
 
-async function buildPeople(): Promise<RefPerson[]> {
-  const found = new Map<string, { name: string; fame: number; file: string; occs: Set<string> }>()
-  for (const [occ, min, extra = '', tag = ''] of PEOPLE_OCCUPATIONS) {
+type Found = Map<string, { name: string; fame: number; file: string; occs: Set<string> }>
+
+/** Personnes d'une liste d'occupations (une requête chacune ; `extra` = filtre SPARQL en plus pour toutes), fusionnées dans `found`. */
+async function queryPeople(list: readonly [string, number, string?, string?][], found: Found, extra = '', prefix = 'people'): Promise<void> {
+  for (const [occ, min, own = '', tag = ''] of list) {
     const label = tag ? `${occ}-${tag}` : occ
     const rows = await sparql(`
       SELECT ?item ?article ?s (SAMPLE(?img) AS ?image) (GROUP_CONCAT(DISTINCT ?o; separator="|") AS ?occs) WHERE {
         ?item wdt:P106 wd:${occ}; wikibase:sitelinks ?s . FILTER(?s >= ${min})
-        ${extra}
+        ${own}${extra}
         ?item wdt:P31 wd:Q5; wdt:P18 ?img; wdt:P106 ?o .
         ?article schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/> .
-      } GROUP BY ?item ?article ?s`, { cacheKey: `people-${label}` }).catch((e: unknown) => {
+      } GROUP BY ?item ?article ?s`, { cacheKey: `${prefix}-${label}` }).catch((e: unknown) => {
       // Une occupation qui expire ne bloque pas les autres (relancer plus tard la complète, grâce au cache).
-      log(`personnes ${label} : ÉCHEC (${e instanceof Error ? e.message : String(e)})`)
+      log(`${prefix} ${label} : ÉCHEC (${e instanceof Error ? e.message : String(e)})`)
       return [] as Record<string, string>[]
     })
-    log(`personnes ${label} : ${rows.length}`)
+    log(`${prefix} ${label} : ${rows.length}`)
     for (const r of rows) {
       const prev = found.get(r.item)
       // GROUP_CONCAT rend des URI complètes après la première : ne garder que le QID.
@@ -90,6 +92,41 @@ async function buildPeople(): Promise<RefPerson[]> {
       found.set(r.item, { name: stripParen(frTitle(r.article)), fame: Number(r.s), file: fileOf(r.image), occs })
     }
   }
+}
+
+/**
+ * Français vivants (nés après 1920, sans date de décès), seuil de notoriété bien plus bas : la base est faite
+ * sur la notoriété internationale (nombre de langues Wikipédia) et laisserait de côté les vedettes connues surtout en France.
+ */
+const FRENCH_OCCUPATIONS: [string, number][] = [
+  ['Q33999', 12], ['Q10800557', 12], ['Q10798782', 12], ['Q2526255', 15], // cinéma
+  ['Q177220', 12], ['Q639669', 15], ['Q36834', 20], ['Q2252262', 10], ['Q488205', 12], // musique
+  ['Q937857', 25], ['Q3665646', 20], ['Q10833314', 20], ['Q11513337', 20], ['Q10841764', 15], ['Q11338576', 15],
+  ['Q2309784', 25], ['Q10843402', 15], ['Q11607585', 15], ['Q13474373', 15], ['Q10873124', 15], // sport
+  ['Q947873', 8], ['Q245068', 8], ['Q4610556', 15], ['Q17125263', 4], ['Q57414145', 4], ['Q50279140', 4], ['Q2906862', 4], ['Q2045208', 4], // télé, internet
+  ['Q82955', 20], ['Q11900058', 10], ['Q2873500', 10], ['Q11631', 10], // politique, aventure
+  ['Q4964182', 30], ['Q169470', 30], ['Q36180', 30], ['Q1028181', 30], // histoire, sciences, lettres, arts
+]
+const FRENCH_ALIVE = `?item wdt:P27 wd:Q142; wdt:P569 ?born . FILTER(?born >= "1920-01-01"^^xsd:dateTime) FILTER NOT EXISTS { ?item wdt:P570 ?dead }`
+
+/** Ajoute à `people` les Français vivants absents (catégorie connue seulement), photo comprise. */
+async function addFrench(people: RefPerson[]): Promise<RefPerson[]> {
+  const found: Found = new Map()
+  await queryPeople(FRENCH_OCCUPATIONS, found, FRENCH_ALIVE, 'francais-vivants')
+  const known = new Set(people.flatMap((p) => [p.id, normalizeAnswer(p.name)]))
+  const fresh = [...found.entries()].filter(([id, p]) => !known.has(id) && !known.has(normalizeAnswer(p.name)) && dominant([...p.occs]) !== 'autre')
+  const thumbs = await thumbUrls(fresh.map(([, p]) => p.file))
+  const added = fresh.flatMap(([id, p]) => {
+    const image = thumbs.get(p.file)
+    return image ? [{ id, name: p.name, category: dominant([...p.occs]), fame: p.fame, image }] : []
+  })
+  log(`français vivants ajoutés : ${added.length}`)
+  return dedupeByName([...people, ...added])
+}
+
+async function buildPeople(): Promise<RefPerson[]> {
+  const found: Found = new Map()
+  await queryPeople(PEOPLE_OCCUPATIONS, found)
   const all = [...found.entries()].sort((a, b) => b[1].fame - a[1].fame).slice(0, 8000)
   const thumbs = await thumbUrls(all.map(([, p]) => p.file))
   const people: RefPerson[] = []
@@ -115,7 +152,29 @@ async function buildPeople(): Promise<RefPerson[]> {
     // Notoriété inconnue (titre redirigé) : 80, ils sont choisis pour être très connus.
     people.push({ id: `seed:${slug(name)}`, name, category: 'politique', fame: polFame.get(x.wiki) ?? 80, image })
   }
-  return dedupeByName(people)
+  return markPeople(await addFrench(dedupeByName(people)))
+}
+
+/**
+ * Marque les personnes décédées (`dead`) et françaises (`fr`), pour que le Swap Face tire surtout des vivants
+ * et des Français : Wikidata pour les QID, la liste manuelle pour les politiques sans fiche.
+ */
+async function markPeople(people: RefPerson[]): Promise<RefPerson[]> {
+  const ids = people.map((p) => p.id)
+  const dead = await deceasedOf(ids)
+  const french = await frenchOf(ids)
+  const seeds = new Map(POLITICIANS.map((x) => [`seed:${slug(x.name ?? x.wiki)}`, x]))
+  const out = people.map(({ id, name, category, fame, image }): RefPerson => {
+    const p = { id, name, category, fame, image }
+    const seed = seeds.get(id)
+    return {
+      ...p,
+      ...((seed ? seed.dead : dead.has(p.id)) ? { dead: true as const } : {}),
+      ...((seed ? seed.fr : french.has(p.id)) ? { fr: true as const } : {}),
+    }
+  })
+  log(`personnes : ${out.filter((p) => p.dead).length} décédées, ${out.filter((p) => p.fr).length} françaises, sur ${out.length}`)
+  return out
 }
 
 /** Nombre de langues Wikipédia des articles (notoriété), via Wikidata. */
@@ -470,6 +529,12 @@ async function main() {
     ['records', buildRecords],
     ['pongistes', buildPongistes],
   ]
+  // `francais` : complète people.json existant (Français vivants, décès, nationalité) sans re-télécharger le reste.
+  if (only === 'francais') {
+    const current = JSON.parse(readFileSync(join(OUT, 'people.json'), 'utf8')) as RefPerson[]
+    if (!write('people', await markPeople(await addFrench(current)))) process.exitCode = 1
+    return
+  }
   let ok = true
   for (const [k, run] of steps) {
     if (only && only !== k) continue

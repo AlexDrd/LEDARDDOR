@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { categoryOf, dominant, sparql, toMeters } from '../../scripts/reference/wikidata'
+import { categoryOf, deceasedOf, dominant, sparql, toMeters } from '../../scripts/reference/wikidata'
 import { cleanThumb, pageImages, setPause, thumbUrls } from '../../scripts/reference/wikipedia'
 
 setPause(async () => {})
@@ -56,6 +56,24 @@ describe('sparql', () => {
     expect(calls).toBe(2)
     expect(await sparql('SELECT', opts)).toEqual([{ item: 'Q140', n: '3' }])
     expect(calls).toBe(2)
+  })
+})
+
+describe('deceasedOf', () => {
+  it('interroge la date de décès par lots de QID et ignore les identifiants manuels', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ref-cache-'))
+    const queries: string[] = []
+    const fetchFn = (async (url: string) => {
+      const q = decodeURIComponent(new URL(url).searchParams.get('query') ?? '')
+      queries.push(q)
+      const dead = ['Q1', 'Q3'].filter((id) => q.includes(`wd:${id} `))
+      return json({ results: { bindings: dead.map((id) => ({ item: { value: `http://www.wikidata.org/entity/${id}` } })) } })
+    }) as typeof fetch
+    const out = await deceasedOf(['Q1', 'Q2', 'seed:x', 'Q3'], { cacheDir: dir, fetchFn, sleep: async () => {}, batch: 2 })
+    expect([...out].sort()).toEqual(['Q1', 'Q3'])
+    expect(queries).toHaveLength(2)
+    expect(queries.join(' ')).toContain('P570')
+    expect(queries.join(' ')).not.toContain('seed')
   })
 })
 
