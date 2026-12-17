@@ -1,6 +1,6 @@
 import { PEOPLE_CATEGORY_LABELS, type PeopleCategory, type RecordSet, type RefDatasets, type RefPerson } from '@/data/reference/types'
 import { teamCountry } from '@/lib/pongistes'
-import type { DuelContent } from '@/formats/duel/definition'
+import { CALC_COUNT, CALC_TARGET, type DuelContent } from '@/formats/duel/definition'
 import type { ClassementContent, ClassementItem } from '@/formats/classement/definition'
 import type { ComparaisonContent, ComparaisonItem } from '@/formats/comparaison/definition'
 import type { DrapeauxContent } from '@/formats/drapeaux/definition'
@@ -10,7 +10,8 @@ import type { FormatId } from '@/formats/types'
 import { flagSourceUrl } from '@/lib/countries'
 import { normalizeAnswer } from '@/lib/matching'
 import { pickCountries } from '@/lib/generate/drapeaux'
-import { flagPointsOf, type FlagLevel } from '@/lib/flag-levels'
+import type { FlagLevel } from '@/lib/flag-levels'
+import { defaultPoints } from '@/lib/default-points'
 import { YEAR_UNIT } from '@/formats/classement/definition'
 import { bankExclusions, type BankExclusions } from '@/lib/generate/exclusions'
 import { pickFaces } from '@/lib/generate/faces'
@@ -235,7 +236,7 @@ export async function generateContent(req: GenerateRequest, deps: GenDeps): Prom
     return checked('duel', { variant: 'orthographe', lives: 3, words: words.map((w) => w.word), defs: words.map((w) => w.def) })
   }
   if (req.kind === 'calcul') {
-    return checked('duel', { variant: 'calcul', lives: 3, calcs: pickCalcs({ levels: req.levels, count: req.count }, rand) })
+    return checked('duel', { variant: 'calcul', lives: CALC_TARGET, calcs: pickCalcs({ levels: req.levels, count: req.count ?? CALC_COUNT }, rand) })
   }
 
   if (req.kind === 'classement') {
@@ -411,8 +412,7 @@ export async function fillReserve(
       if (made.length > 0 && (e instanceof NotEnoughError || e instanceof ImagesUnavailableError)) return { created: made.length, questions: made, stopped: e.message }
       throw e
     }
-    // Drapeaux : 2 points pour les très difficiles ; 1 point ailleurs.
-    const points = format === 'drapeaux' ? flagPointsOf(content) : 1
+    const points = defaultPoints(format, content)
     const { id } = await deps.db.saveQuestion({ themeId: req.themeId, format, content, points })
     const row: QuestionRow = { id, themeId: req.themeId, format, content, points }
     questions.push(row)

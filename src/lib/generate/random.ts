@@ -27,6 +27,21 @@ export function shuffle<T>(items: readonly T[], rand: Rand): T[] {
   return out
 }
 
+/**
+ * Bouton « Mélanger » : les éléments `filled` dans un nouvel ordre (toujours différent s'il y en a au moins deux),
+ * les autres (cases vides) à la fin, dans leur ordre.
+ */
+export function reshuffle<T>(items: readonly T[], filled: (x: T) => boolean, rand: Rand): T[] {
+  const full = items.filter(filled)
+  const empty = items.filter((x) => !filled(x))
+  if (full.length < 2) return [...full, ...empty]
+  let out = shuffle(full, rand)
+  for (let i = 0; i < 5 && out.every((x, k) => x === full[k]); i++) out = shuffle(full, rand)
+  // Aléa malchanceux : on décale d'un cran (l'ordre change forcément).
+  if (out.every((x, k) => x === full[k])) out = [...full.slice(1), full[0]]
+  return [...out, ...empty]
+}
+
 /** Tous les éléments dans un ordre aléatoire pondéré (les plus lourds sortent plus tôt) — Efraimidis-Spirakis. */
 export function weightedOrder<T>(items: readonly T[], weight: (t: T) => number, rand: Rand): T[] {
   return items

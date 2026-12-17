@@ -13,7 +13,7 @@ const GOLD = 'text-gold'
 const TITLES = { orthographe: 'Duel : orthographe', calcul: 'Duel : calcul mental', visages: 'Duel : grille de visages' } as const
 
 interface Data { variant?: keyof typeof TITLES; lives?: number; count?: number; seconds?: number; faces?: { image: string; name?: string }[] }
-interface TeamState { teamId: string; lives: number; alive: boolean }
+interface TeamState { teamId: string; lives: number; alive: boolean; found?: number }
 
 /**
  * Photo entière et centrée, jamais rognée (un gros plan serré rendait certains visages méconnaissables),
@@ -32,6 +32,17 @@ function Hearts({ lives, max, small }: { lives: number; max: number; small?: boo
     <span className="inline-flex gap-2" aria-label={`${lives} vie${lives > 1 ? 's' : ''}`}>
       {heartsArray(lives, max).map((full, i) => (
         <MonkeyHead key={i} className={`${small ? 'h-10' : 'h-14'} transition duration-700 ${full ? '' : 'scale-75 opacity-25 grayscale'}`} />
+      ))}
+    </span>
+  )
+}
+
+/** Course : bonnes réponses, têtes de singe qui s'allument une à une jusqu'au nombre à atteindre (4 pour un BO7). */
+function Points({ found, target, small }: { found: number; target: number; small?: boolean }) {
+  return (
+    <span className="inline-flex gap-2" aria-label={`${found} bonne${found > 1 ? 's' : ''} réponse${found > 1 ? 's' : ''} sur ${target}`}>
+      {Array.from({ length: Math.max(target, found) }, (_, i) => (
+        <MonkeyHead key={i} className={`${small ? 'h-10' : 'h-14'} transition duration-700 ${i < found ? 'scale-110' : 'scale-75 opacity-25 grayscale'}`} />
       ))}
     </span>
   )
@@ -91,7 +102,7 @@ function SpellLog({ log, teams }: { log: { text: string; teamId: string | null; 
   )
 }
 
-function TeamRow({ team, state, max, turn, compact }: { team: TeamView | undefined; state: TeamState; max: number; turn: boolean; compact?: boolean }) {
+function TeamRow({ team, state, max, turn, compact, race }: { team: TeamView | undefined; state: TeamState; max: number; turn: boolean; compact?: boolean; race?: boolean }) {
   const color = team?.color ?? '#888'
   return (
     <li
@@ -99,15 +110,16 @@ function TeamRow({ team, state, max, turn, compact }: { team: TeamView | undefin
       style={turn ? { backgroundColor: color, boxShadow: '0 0 0 4px #fff' } : { boxShadow: `inset 0 0 0 3px ${color}` }}
     >
       <span className={`max-w-full truncate font-bold leading-tight text-cream ${compact ? 'text-4xl' : 'text-5xl'}`}>{team?.name ?? '?'}</span>
-      {state.alive ? <Hearts lives={state.lives} max={max} small={compact} /> : <span className="text-4xl font-bold leading-tight text-cream">Éliminée</span>}
+      {race ? <Points found={state.found ?? 0} target={max} small={compact} />
+        : state.alive ? <Hearts lives={state.lives} max={max} small={compact} /> : <span className="text-4xl font-bold leading-tight text-cream">Éliminée</span>}
     </li>
   )
 }
 
-function Teams({ states, teams, max, turnId, compact }: { states: TeamState[]; teams: TeamView[]; max: number; turnId: string | null; compact?: boolean }) {
+function Teams({ states, teams, max, turnId, compact, race }: { states: TeamState[]; teams: TeamView[]; max: number; turnId: string | null; compact?: boolean; race?: boolean }) {
   return (
     <ul className="flex shrink-0 flex-wrap items-stretch justify-center gap-4">
-      {states.map((s) => <TeamRow key={s.teamId} team={teams.find((t) => t.id === s.teamId)} state={s} max={max} turn={s.teamId === turnId && s.alive} compact={compact} />)}
+      {states.map((s) => <TeamRow key={s.teamId} team={teams.find((t) => t.id === s.teamId)} state={s} max={max} turn={s.teamId === turnId && s.alive} compact={compact} race={race} />)}
     </ul>
   )
 }
@@ -252,7 +264,12 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
         ) : (
           <>
             <h1 className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream">{TITLES[variant]}</h1>
-            <Teams states={states} teams={teams} max={max} turnId={null} />
+            {variant === 'calcul' ? (
+              <p className="tv-fade-in text-center text-4xl tracking-[0.2em] text-gold-light">
+                {data.count ?? 0} CALCULS · LA PREMIÈRE ÉQUIPE À {max} BONNE{max > 1 ? 'S' : ''} RÉPONSE{max > 1 ? 'S' : ''} GAGNE
+              </p>
+            ) : null}
+            <Teams states={states} teams={teams} max={max} turnId={null} race={variant === 'calcul'} />
           </>
         )}
       </div>
@@ -303,7 +320,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
           ) : (
             <p className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream/80">Pas de gagnant</p>
           )}
-          <Teams states={states} teams={teams} max={max} turnId={null} />
+          <Teams states={states} teams={teams} max={max} turnId={null} race />
           <div className="min-h-0 flex-1" />
           <RaceLog log={log} teams={teams} />
         </div>
@@ -326,12 +343,12 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
     )
   }
 
-  // Course en cours : le calcul en grand, sans résultat ; la plus rapide retire une vie à l'adversaire.
+  // Course en cours : le calcul en grand, sans résultat ; la plus rapide marque un point.
   if (race) {
     const current = duel?.current
     return (
       <div className={wrap}>
-        <Teams states={states} teams={teams} max={max} turnId={null} />
+        <Teams states={states} teams={teams} max={max} turnId={null} race />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           {last ? (
             <p key={`last-${duel?.n}`} className="tv-fade-in text-4xl text-cream/80">
@@ -345,7 +362,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
               {current} = ?
             </p>
           ) : duel?.exhausted ? (
-            <p className="text-5xl font-bold leading-tight text-cream/80">Plus de calculs</p>
+            <p className="text-6xl font-bold leading-tight text-cream">Égalité ! Calcul décisif…</p>
           ) : null}
         </div>
         <RaceLog log={log} teams={teams} />

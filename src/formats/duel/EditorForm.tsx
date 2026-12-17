@@ -13,8 +13,10 @@ import { validateQuestionContent } from '../registry'
 import { ItemPhoto } from '../shared/ItemPhoto'
 import { NameSearch } from '../shared/NameSearch'
 import { normalizeAnswer } from '@/lib/matching'
+import { reshuffle } from '@/lib/generate/random'
+import { defaultPoints } from '@/lib/default-points'
 import type { EditorProps } from '../types'
-import type { DuelContent } from './definition'
+import { CALC_COUNT, CALC_TARGET, type DuelContent } from './definition'
 import { Preview } from './Preview'
 import { TestOnScreen } from '../shared/TestOnScreen'
 
@@ -44,7 +46,9 @@ const small = 'rounded-xl bg-white/15 px-3 py-2 text-sm disabled:opacity-40'
 export function EditorForm({ themeId, questionId, initial, initialPoints = 1, returnTo, origin }: EditorProps<DuelContent>) {
   const router = useRouter()
   const [variant, setVariant] = useState<Variant>(initial?.variant ?? 'orthographe')
-  const [livesText, setLivesText] = useState(String(initial?.lives ?? 3))
+  // Nouvelle question : 3 vies, ou 4 bonnes réponses pour gagner au calcul mental (BO7), tant qu'on ne les change pas.
+  const [ownLives, setOwnLives] = useState<string | null>(initial ? String(initial.lives) : null)
+  const livesText = ownLives ?? String(variant === 'calcul' ? CALC_TARGET : 3)
   // Un brouillon par variante : changer de variante ne perd rien, seule la variante active est enregistrée.
   // Une ligne par mot, « mot | définition » (la définition est facultative).
   const [wordsText, setWordsText] = useState(initial?.variant === 'orthographe'
@@ -56,14 +60,15 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
       : times(5, emptyCalc))
   const [wordQuery, setWordQuery] = useState('')
   const [calcLevels, setCalcLevels] = useState<CalcLevel[]>([])
-  const [calcCount, setCalcCount] = useState(20)
+  const [calcCount, setCalcCount] = useState(CALC_COUNT)
   const [faces, setFaces] = useState<FaceState[]>(() =>
     initial?.variant === 'visages' && initial.faces.length
       ? initial.faces.map((f) => ({ ...emptyFace(), name: f.name, image: f.image }))
       : times(8, emptyFace))
   const [secondsText, setSecondsText] = useState(String(initial?.variant === 'visages' ? initial.seconds : 30))
   const [note, setNote] = useState(initial?.note ?? '')
-  const [pointsText, setPointsText] = useState(String(initialPoints))
+  // Nouvelle question : les points suivent la variante (Visages : 3) tant qu'on ne les change pas.
+  const [ownPoints, setOwnPoints] = useState<string | null>(questionId ? String(initialPoints) : null)
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
 
@@ -81,6 +86,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const filledFaces = faces.filter((f) => f.name.trim() !== '' || f.image !== '')
 
   const common = { lives: Number(livesText.trim()), ...(note.trim() ? { note: note.trim() } : {}) }
+  const pointsText = ownPoints ?? String(defaultPoints('duel', { variant }))
   const content: DuelContent =
     variant === 'orthographe' ? { variant, ...common, words, ...(defs.some(Boolean) ? { defs } : {}) }
     : variant === 'calcul' ? { variant, ...common, calcs: filledCalcs }
@@ -147,7 +153,10 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
     e.preventDefault()
     const points = Number(pointsText.trim())
     const errs: string[] = []
-    if (livesText.trim() === '' || !Number.isInteger(content.lives) || content.lives < 1 || content.lives > 5) errs.push('Vies : entier entre 1 et 5.')
+    const maxLives = variant === 'calcul' ? 10 : 5
+    if (livesText.trim() === '' || !Number.isInteger(content.lives) || content.lives < 1 || content.lives > maxLives) {
+      errs.push(variant === 'calcul' ? 'Bonnes réponses pour gagner : entier entre 1 et 10.' : 'Vies : entier entre 1 et 5.')
+    }
     if (variant === 'orthographe') {
       if (words.length < 1 || words.length > 60) errs.push('Mots : de 1 à 60 attendus.')
       words.forEach((w, i) => { if (w.length < 1 || w.length > 60) errs.push(`Mot ${i + 1} : de 1 à 60 caractères.`) })
@@ -198,8 +207,9 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
         {variant === 'visages' ? (
           <p className="text-sm text-cream/70">Une seule vie : la première équipe qui se trompe (ou ne répond pas dans le temps) a perdu.</p>
         ) : (
-          <label className="flex flex-col gap-1">Vies par équipe
-            <input type="number" min={1} max={5} value={livesText} onChange={(e) => setLivesText(e.target.value)} className={`${field} w-28`} />
+          <label className="flex flex-col gap-1">{variant === 'calcul' ? 'Bonnes réponses pour gagner' : 'Vies par équipe'}
+            <input type="number" min={1} max={variant === 'calcul' ? 10 : 5} value={livesText} onChange={(e) => setOwnLives(e.target.value)} className={`${field} w-28`} />
+            {variant === 'calcul' ? <CalcRule calcs={filledCalcs.length} target={Number(livesText)} /> : null}
           </label>
         )}
       </section>
@@ -235,7 +245,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
               </fieldset>
               <label className="flex items-center gap-2 text-sm">Nombre de calculs
                 <select value={calcCount} onChange={(e) => setCalcCount(Number(e.target.value))} className={`${field} w-24`}>
-                  {[10, 15, 20, 30, 40].map((k) => <option key={k} value={k}>{k}</option>)}
+                  {[5, 7, 9, 11, 15, 20, 30, 40].map((k) => <option key={k} value={k}>{k}</option>)}
                 </select>
               </label>
               <button type="button" className={`${btn} w-fit`} onClick={generateCalcs}>Générer</button>
@@ -296,8 +306,15 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
                 </div>
               </fieldset>
             ))}
-            <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={faces.length >= MAX_FACES}
-              onClick={() => setFaces((xs) => [...xs, emptyFace()])}>Ajouter un visage</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={faces.length >= MAX_FACES}
+                onClick={() => setFaces((xs) => [...xs, emptyFace()])}>Ajouter un visage</button>
+              <button type="button" className={`${small} w-fit`} disabled={anyBusy || filledFaces.length < 2}
+                title="Mélange l’ordre des visages déjà remplis (les cases vides restent à la fin)"
+                onClick={() => setFaces((xs) => reshuffle(xs, (f) => f.name.trim() !== '' || f.image !== '', Math.random))}>
+                🔀 Mélanger l&apos;ordre
+              </button>
+            </div>
             <p className="text-sm text-cream/70">{filledFaces.length} visage{filledFaces.length > 1 ? 's' : ''} (de 4 à 30). Les cases entièrement vides sont ignorées.</p>
           </>
         ) : null}
@@ -309,7 +326,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
           <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
         </label>
         <label className="flex flex-col gap-1">Points
-          <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
+          <input type="number" min={0} value={pointsText} onChange={(e) => setOwnPoints(e.target.value)} className={`${field} w-28`} />
         </label>
         <TestOnScreen format="duel" content={content} points={pointsText} />
         <Preview content={content} />
@@ -321,5 +338,19 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
         <button type="submit" disabled={saving || anyBusy} className={btn}>Enregistrer la question</button>
       </section>
     </form>
+  )
+}
+
+/** Calcul mental : la règle telle qu'elle se jouera (7 calculs, la première à 4 : un BO7). */
+function CalcRule({ calcs, target }: { calcs: number; target: number }) {
+  if (!Number.isInteger(target) || target < 1) return null
+  const bo = 2 * target - 1
+  return (
+    <span className="text-sm text-cream/70">
+      La première équipe à {target} bonne{target > 1 ? 's' : ''} réponse{target > 1 ? 's' : ''} gagne
+      {calcs > 0 ? ` (${calcs} calcul${calcs > 1 ? 's' : ''})` : ''}.
+      {calcs > 0 && calcs < bo ? ` Prévois au moins ${bo} calculs pour un BO${bo}.` : ''}
+      {' '}Calculs épuisés : l&apos;équipe en tête gagne ; à égalité, un calcul décisif s&apos;ajoute depuis la télécommande.
+    </span>
   )
 }

@@ -15,7 +15,8 @@ const note = z.string().optional()
 const schema: z.ZodType<DuelContent> = z.discriminatedUnion('variant', [
   z.object({ variant: z.literal('orthographe'), lives, words: z.array(text).min(1).max(60), defs: z.array(z.string().trim().max(200)).max(60).optional(), note }),
   z.object({
-    variant: z.literal('calcul'), lives, note,
+    // Calcul : `lives` = bonnes réponses pour gagner (4 pour un BO7).
+    variant: z.literal('calcul'), lives: z.number().int().min(1).max(10), note,
     calcs: z.array(z.object({ q: text, a: text })).min(1).max(60),
   }),
   z.object({
@@ -28,6 +29,10 @@ const schema: z.ZodType<DuelContent> = z.discriminatedUnion('variant', [
 /** Visages : une seule vie, la première équipe qui se trompe (ou sèche) a perdu. */
 const livesOf = (c: DuelContent): number => (c.variant === 'visages' ? 1 : c.lives)
 const byName = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity: 'base' })
+
+/** Calcul mental par défaut : un BO7, 7 calculs et la première équipe à 4 bonnes réponses gagne. */
+export const CALC_COUNT = 7
+export const CALC_TARGET = 4
 
 /** Secondes du chrono que l'animateur peut lancer quand une équipe tarde à répondre. */
 export const DUEL_TIMER_SECONDS = 10
@@ -45,7 +50,7 @@ export const duel: FormatDef<DuelContent> = {
     playStep: (c) => (c.variant === 'visages' ? 2 : 1),
     resultStep: (c) => (c.variant === 'visages' ? 3 : 2),
     lives: livesOf,
-    // Calcul mental : course, la première équipe qui trouve retire une vie aux autres.
+    // Calcul mental : course, la première équipe à `lives` bonnes réponses gagne.
     kind: (c) => (c.variant === 'visages' ? 'faces' : c.variant === 'calcul' ? 'race' : 'list'),
     itemCount: count,
     reveal(c, i) {

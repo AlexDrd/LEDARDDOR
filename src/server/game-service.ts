@@ -9,6 +9,7 @@ import type { DuelContent } from '@/formats/duel/definition'
 import type { RefDatasets } from '@/data/reference/types'
 import { loadReference } from '@/data/reference'
 import { pickHarderWords } from '@/lib/generate/words'
+import { calcAt, calcLevelOf } from '@/lib/generate/calculs'
 import { NotEnoughError } from '@/lib/generate/random'
 import { normalizeAnswer } from '@/lib/matching'
 import { DUEL_TIMER_SECONDS } from '@/formats/duel/definition'
@@ -310,6 +311,8 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
             lastFace: history.length > 0 && history[history.length - 1].ok ? (history[history.length - 1].face ?? null) : null,
           }
         : {}),
+      // Course : nombre de calculs (garde du bouton « calcul décisif »).
+      ...(cfg.kind(content) === 'race' ? { words: cfg.itemCount(content) } : {}),
       ...(cfg.kind(content) === 'list'
         ? {
             words: cfg.itemCount(content),
@@ -512,10 +515,22 @@ async function addDuelWords(d: Deps, code: string, g: GameRow, cmd: Extract<Host
   const row = rows[st.index]
   const q = row?.question
   const c = q?.content as DuelContent | undefined
-  if (!q || q.format !== 'duel' || c?.variant !== 'orthographe') return
+  if (!q || q.format !== 'duel' || (c?.variant !== 'orthographe' && c?.variant !== 'calcul')) return
   const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
   const dc = duelContext(row, st, teamIds)
   if (!dc || st.phase !== 'playing' || st.round?.key !== dc.key || st.round.status !== 'open' || dc.status.winnerTeamId) return
+  if (c.variant === 'calcul') {
+    // Calcul mental, égalité une fois les calculs épuisés : un calcul décisif, du niveau du dernier.
+    if (cmd.expected !== dc.history.length || cmd.words !== c.calcs.length || !dc.status.exhausted) return
+    if (c.calcs.length >= MAX_DUEL_WORDS) throw new ValidationError('Plus de calculs possibles (60 au plus).')
+    const level = calcLevelOf(c.calcs[c.calcs.length - 1]?.q ?? '') ?? 'mixtes'
+    const extra = calcAt(level, new Set(c.calcs.map((x) => x.q)), Math.random)
+    const next: DuelContent = { ...c, calcs: [...c.calcs, extra] }
+    if (!validateQuestionContent('duel', next).ok) throw new ValidationError('Calcul invalide.')
+    await d.store.updateQuestionContent(q.id, next)
+    await touch(d, code)
+    return
+  }
   if (cmd.expected !== dc.history.length || cmd.words !== c.words.length) return
   const room = MAX_DUEL_WORDS - c.words.length
   if (room <= 0) throw new ValidationError('Plus de mots disponibles (60 au plus).')

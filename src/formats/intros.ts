@@ -56,7 +56,7 @@ const DUEL_VARIANTS: Record<string, IntroText> = {
   calcul: {
     title: 'Calcul mental',
     tagline: 'Le plus rapide gagne',
-    rule: 'Le calcul s’affiche : la première équipe qui donne le bon résultat retire une vie à l’adversaire.',
+    rule: 'Le calcul s’affiche : la première équipe qui donne le bon résultat marque un point. La première à atteindre le score annoncé gagne le duel !',
   },
   visages: {
     title: 'Duel de visages',

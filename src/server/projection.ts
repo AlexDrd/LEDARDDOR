@@ -131,7 +131,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         const over = s.round.status === 'closed' || status.winnerTeamId !== null
         const inGrid = (index: number) => index >= 0 && index < cfg.itemCount(content)
         round.duel = {
-          teams: ids.map((teamId) => ({ teamId, lives: status.lives[teamId], alive: status.alive.includes(teamId) })),
+          teams: ids.map((teamId) => ({ teamId, lives: status.lives[teamId], alive: status.alive.includes(teamId), ...(race ? { found: status.found[teamId] ?? 0 } : {}) })),
           turnTeamId: s.round.status === 'open' ? status.turnTeamId : null,
           last,
           cited: status.cited.filter(inGrid).map((index) => {

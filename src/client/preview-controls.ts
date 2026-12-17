@@ -31,7 +31,10 @@ export function simulationButtons(r: PreviewResult): PreviewButton[] {
   if (r.can.teamAnswers) out.push({ label: 'Les équipes répondent', action: { type: 'teamAnswers' } })
   if (r.can.guess) out.push({ label: 'Proposer un prix', action: { type: 'guess' } })
   const duel = r.duel
-  if (r.can.duel && duel) {
+  const exhausted = r.snapshot.current?.round?.duel?.exhausted === true
+  if (r.can.duel && duel && exhausted && duel.kind !== 'faces') {
+    out.push({ label: duel.kind === 'race' ? 'Calcul décisif' : 'Ajouter 5 mots', action: { type: 'duelAdd' } })
+  } else if (r.can.duel && duel) {
     if (duel.kind === 'faces') {
       for (const f of duel.faces ?? []) if (!f.cited) out.push({ label: `${f.name} trouvé`, action: { type: 'duel', ok: true, face: f.index } })
       out.push({ label: 'Raté', action: { type: 'duel', ok: false } })
@@ -41,7 +44,7 @@ export function simulationButtons(r: PreviewResult): PreviewButton[] {
       out.push(...teams.map((t, i) => ({ label: `${t.name} trouve`, action: { type: 'duel', ok: true, team: i } as const })))
       out.push({ label: 'Personne', action: { type: 'duel', ok: false } })
     }
-    if (duel.expected > 0) out.push({ label: 'Annuler le dernier', action: { type: 'duelUndo' } })
   }
+  if (r.can.duel && duel && duel.expected > 0) out.push({ label: 'Annuler le dernier', action: { type: 'duelUndo' } })
   return out
 }

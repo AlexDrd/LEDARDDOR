@@ -63,12 +63,18 @@ describe('generateContent', () => {
     expect(c.defs).toHaveLength(20)
   })
   it('Calcul mental : 20 calculs valides, catégories choisies respectées', async () => {
-    const c = await generateContent({ kind: 'calcul', levels: ['additions', 'mixtes'] }, deps())
+    const c = await generateContent({ kind: 'calcul', levels: ['additions', 'mixtes'], count: 20 }, deps())
     expect(valid('duel', c)).toBe(true)
     if (!('variant' in c) || c.variant !== 'calcul') throw new Error('variante')
     expect(c.calcs).toHaveLength(20)
     expect(c.calcs.slice(0, 10).every((x) => x.q.includes('+') && !x.q.includes('×'))).toBe(true)
     expect(c.calcs.slice(10).every((x) => x.q.includes('×'))).toBe(true)
+  })
+  it('Calcul mental par défaut : un BO7 (7 calculs, la première équipe à 4 bonnes réponses gagne)', async () => {
+    const c = await generateContent({ kind: 'calcul' }, deps())
+    if (!('variant' in c) || c.variant !== 'calcul') throw new Error('variante')
+    expect(c.calcs).toHaveLength(7)
+    expect(c.lives).toBe(4)
   })
   it('Classement animaux : valide, en kg, sources Wikipédia', async () => {
     const c = await generateContent({ kind: 'classement', set: 'animaux-poids' }, deps())
@@ -211,6 +217,11 @@ describe('fillReserve', () => {
     const easy = memoryDb()
     await fillReserve({ themeId: 'geo', count: 3, request: { kind: 'drapeaux', level: 1 } }, { ...deps(), db: easy.db })
     expect(easy.saved.map((x) => x.points)).toEqual([1, 1, 1])
+  })
+  it('Duel Visages : 3 points', async () => {
+    const { db, saved } = memoryDb()
+    await fillReserve({ themeId: 'v', count: 1, request: { kind: 'visages', categories: 'all' } }, { ...deps(), db })
+    expect(saved.map((x) => x.points)).toEqual([3])
   })
   it('Juste Prix : jamais deux fois le même objet dans la fournée', async () => {
     const { db, saved } = memoryDb()

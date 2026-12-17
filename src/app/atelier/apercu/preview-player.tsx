@@ -14,6 +14,8 @@ function subscribeStorage(cb: () => void) {
 const readDraft = () => localStorage.getItem(PREVIEW_DRAFT_KEY)
 
 const chip = 'rounded-lg bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20 disabled:opacity-40'
+// Bouton principal : classes à part (deux fonds dans la même classe, c'est le premier défini qui gagne).
+const primary = 'rounded-lg bg-gold px-4 py-1.5 text-sm font-bold text-velvet hover:bg-gold-light'
 
 /**
  * Aperçu télé : l'écran exact de la soirée pour une seule question, rejoué par le serveur à chaque action
@@ -126,7 +128,7 @@ export function PreviewPlayer({ question }: { question?: PreviewDraft }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-gold px-2 py-1 text-xs font-bold text-velvet">APERÇU</span>
             <button type="button" className={chip} onClick={() => act({ type: 'prev' })} title="Flèche gauche">← Précédent</button>
-            <button type="button" className={`${chip} bg-gold/80 font-bold text-velvet hover:bg-gold`} onClick={() => act({ type: 'next' })} title="Flèche droite ou Espace">Suivant →</button>
+            <button type="button" className={primary} onClick={() => act({ type: 'next' })} title="Flèche droite ou Espace">Suivant →</button>
             <span className="px-2 text-sm text-cream/80">{where}</span>
             {notice ? <span className="text-sm text-gold-light">{notice}</span> : null}
             <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -142,9 +144,17 @@ export function PreviewPlayer({ question }: { question?: PreviewDraft }) {
               <button type="button" className={chip} onClick={() => setBar(false)} title="H">Masquer</button>
             </span>
           </div>
+          {result && sims.length === 0 && cur?.kind === 'question' && cur.step + 1 < cur.steps ? (
+            <p className="text-xs text-cream/50">Rien à simuler à cette étape : « Suivant → » pour continuer.</p>
+          ) : null}
           {sims.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase tracking-widest text-cream/50">Simuler</span>
+              {result?.duel?.prompt && result.can.duel ? (
+                <span className="rounded-lg bg-gold/20 px-2 py-1 text-sm">
+                  {result.duel.kind === 'list' ? 'À épeler' : 'En jeu'} : <b className="text-gold-light">{result.duel.prompt}</b>
+                </span>
+              ) : null}
               {sims.map((b) => (
                 <button key={`${b.label}-${JSON.stringify(b.action)}`} type="button" className={chip} onClick={() => act(b.action)}>{b.label}</button>
               ))}

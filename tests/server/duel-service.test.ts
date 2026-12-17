@@ -221,14 +221,14 @@ describe('service duel — calcul mental (course)', () => {
     expect(pub).not.toContain('"89"')
     expect((await getHostSnapshot(rd, rcode)).duel).toMatchObject({ kind: 'race', prompt: '12 × 7 + 5 → 89' })
   })
-  it('B trouve : A perd une vie, le calcul reste dans l’historique, le suivant s’affiche', async () => {
+  it('B trouve : un point pour B, le calcul reste dans l’historique, le suivant s’affiche', async () => {
     await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 0 })
     const v = await duelView()
-    expect(v?.teams.find((t) => t.teamId === ta)?.lives).toBe(1)
+    expect(v?.teams.map((t) => [t.teamId === tb ? 'b' : 'a', t.found])).toEqual([['a', 0], ['b', 1]])
     expect(v?.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: tb }])
     expect(v?.current).toBe('9 × 9')
   })
-  it('personne : aucune vie perdue ; deux fois B : B remporte le duel', async () => {
+  it('personne : aucun point ; deux fois B (2 pour gagner) : B remporte le duel', async () => {
     await hostAction(rd, rcode, { type: 'duelJudge', ok: false, expected: 0 })
     expect((await duelView())?.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: null }])
     await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 1 })
@@ -236,6 +236,21 @@ describe('service duel — calcul mental (course)', () => {
     const v = await duelView()
     expect(v?.winnerTeamId).toBe(tb)
     expect(v?.current).toBeNull()
+  })
+  it('calculs épuisés à égalité : l’animateur ajoute un calcul décisif, puis le premier qui trouve gagne', async () => {
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: ta, expected: 0 })
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 1 })
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: false, expected: 2 })
+    let v = await duelView()
+    expect(v?.exhausted).toBe(true)
+    expect(v?.winnerTeamId).toBeNull()
+    expect((await getHostSnapshot(rd, rcode)).duel?.words).toBe(3)
+    await hostAction(rd, rcode, { type: 'duelAddWords', expected: 3, words: 3 })
+    v = await duelView()
+    expect(v?.exhausted).toBe(false)
+    expect(v?.current).toMatch(/\d/)
+    await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 3 })
+    expect((await duelView())?.winnerTeamId).toBe(tb)
   })
 })
 

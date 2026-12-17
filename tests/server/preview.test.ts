@@ -70,6 +70,30 @@ describe('aperçu télé (rejeu sans base)', () => {
     expect(judged.snapshot.current?.round?.duel?.cited[0].index).toBe(2)
   })
 
+  it('duel orthographe : à l’étape de jeu, on juge « bien écrit » ou « raté »', async () => {
+    const words = { variant: 'orthographe', lives: 2, words: ['jouet', 'ballon', 'jardin', 'singe', 'camion'] }
+    const before = await previewGame({ format: 'duel', content: words, actions: [{ type: 'next' }] })
+    expect(before.can.duel).toBe(false) // étape 1 : le duel n'a pas commencé
+    const play = [{ type: 'next' }, { type: 'next' }] as const
+    const open = await previewGame({ format: 'duel', content: words, actions: [...play] })
+    expect(open.can.duel).toBe(true)
+    expect(open.duel?.prompt).toBeTruthy()
+    const judged = await previewGame({ format: 'duel', content: words, actions: [...play, { type: 'duel', ok: true }, { type: 'duel', ok: false }] })
+    expect(judged.snapshot.current?.round?.duel?.log?.map((e) => e.ok)).toEqual([true, false])
+    expect(judged.ignored).toBe(0)
+  })
+
+  it('calcul mental (BO) : égalité une fois les calculs épuisés, calcul décisif, puis gagnant', async () => {
+    const calc = { variant: 'calcul', lives: 2, calcs: [{ q: '9 × 9', a: '81' }, { q: '6 × 7', a: '42' }] }
+    const tie = [{ type: 'next' }, { type: 'next' }, { type: 'duel', ok: true, team: 0 }, { type: 'duel', ok: true, team: 1 }] as const
+    const p = await previewGame({ format: 'duel', content: calc, actions: [...tie] })
+    expect(p.snapshot.current?.round?.duel?.exhausted).toBe(true)
+    expect(p.snapshot.current?.round?.duel?.teams.map((t) => t.found)).toEqual([1, 1])
+    const won = await previewGame({ format: 'duel', content: calc, actions: [...tie, { type: 'duelAdd' }, { type: 'duel', ok: true, team: 1 }] })
+    expect(won.snapshot.current?.round?.duel?.winnerTeamId).toBe(won.snapshot.teams[1].id)
+    expect(won.ignored).toBe(0)
+  })
+
   it('refuse un contenu invalide avec les erreurs du formulaire', async () => {
     await expect(previewGame({ format: 'swap-face', content: { personA: {} }, actions: [] })).rejects.toThrow(/personA/)
   })

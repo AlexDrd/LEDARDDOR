@@ -21,7 +21,9 @@ const btn = 'min-h-16 rounded-2xl text-xl font-bold disabled:opacity-40 active:b
  * Orthographe, égalité : ajoute 5 mots plus difficiles à la fin de la liste. Commande à part (clé dédiée) :
  * elle ne change pas le nombre de jugements, les boutons ✅/❌ ne doivent pas rester bloqués.
  */
-function AddWords({ expected, words, run }: { expected: number; words: number; run: (key: string, cmd: DuelCommand) => Promise<boolean> }) {
+function AddWords({ expected, words, run, label = '➕ Ajouter 5 mots plus difficiles' }: {
+  expected: number; words: number; run: (key: string, cmd: DuelCommand) => Promise<boolean>; label?: string
+}) {
   const [busy, setBusy] = useState(false)
   if (words >= 60) return null
   return (
@@ -31,7 +33,7 @@ function AddWords({ expected, words, run }: { expected: number; words: number; r
       onClick={() => { setBusy(true); void run('duelAddWords', { type: 'duelAddWords', expected, words }).finally(() => setBusy(false)) }}
       className="min-h-12 rounded-2xl border-2 border-gold/60 bg-black/30 text-lg font-bold text-gold-light disabled:opacity-40"
     >
-      {busy ? 'Ajout…' : '➕ Ajouter 5 mots plus difficiles'}
+      {busy ? 'Ajout…' : label}
     </button>
   )
 }
@@ -153,8 +155,10 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
 
   if (host.kind === 'race') {
     const alive = duel.teams.filter((t) => t.alive)
-    // Trouvé qui éliminerait toutes les autres équipes : second appui nécessaire.
-    const decisiveFor = (teamId: string) => alive.every((t) => t.teamId === teamId || t.lives <= 1)
+    // `lives` = bonnes réponses pour gagner ; le point qui fait gagner demande un second appui.
+    const target = duel.teams[0]?.lives ?? 1
+    const score = (teamId: string) => duel.teams.find((t) => t.teamId === teamId)?.found ?? 0
+    const decisiveFor = (teamId: string) => score(teamId) + 1 >= target
     const found = (teamId: string) => {
       const what = `team:${teamId}`
       if (decisiveFor(teamId) && !(confirmFor?.expected === expected && confirmFor.what === what)) setConfirmFor({ expected, what })
@@ -164,11 +168,15 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
       <section className="flex flex-col gap-3 rounded-2xl border border-gold/30 bg-black/25 p-4" aria-label="Duel">
         <p className="text-sm tracking-[0.3em] text-gold-light">CALCUL MENTAL · LE PLUS RAPIDE</p>
         {duel.exhausted ? (
-          <p className="rounded-xl bg-black/30 p-3 text-lg">Plus de calculs : passe à l&apos;étape suivante ou corrige les scores à la main.</p>
+          <>
+            <p className="rounded-xl bg-black/30 p-3 text-lg">Plus de calculs et égalité : ajoute un calcul décisif (ou passe à l&apos;étape suivante).</p>
+            {round.status === 'open' && !duel.winnerTeamId && host.words !== undefined
+              ? <AddWords expected={expected} words={host.words} run={run} label="➕ Calcul décisif" /> : null}
+          </>
         ) : (
           <>
             {host.prompt ? <p className="whitespace-pre-line break-words text-center text-4xl font-bold">{host.prompt}</p> : null}
-            <p className="text-center text-sm text-cream/70">Qui a trouvé en premier ? L&apos;autre équipe perd une vie.</p>
+            <p className="text-center text-sm text-cream/70">Qui a trouvé en premier ? Un point pour elle ; la première à {target} gagne.</p>
             <div className="grid grid-cols-2 gap-3">
               {alive.map((t) => {
                 const team = snapshot.teams.find((x) => x.id === t.teamId)
@@ -183,7 +191,7 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
                     className={`${btn} px-2`}
                     style={{ backgroundColor: color, color: textOn(color) }}
                   >
-                    {asking ? `Confirmer : ${name(t.teamId)} gagne le duel ?` : `${name(t.teamId)} a trouvé`}
+                    {asking ? `Confirmer : ${name(t.teamId)} gagne le duel ?` : `${name(t.teamId)} a trouvé (${score(t.teamId)}/${target})`}
                   </button>
                 )
               })}

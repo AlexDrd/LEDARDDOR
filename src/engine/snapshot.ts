@@ -39,7 +39,8 @@ export interface PublicSnapshot {
         history: { teamId: string; value: number; verdict: 'plus' | 'moins' | 'exact' }[]
       }
       duel?: {
-        teams: { teamId: string; lives: number; alive: boolean }[]
+        /** `found` : course (calcul mental), bonnes réponses de l'équipe ; `lives` = nombre à atteindre pour gagner. */
+        teams: { teamId: string; lives: number; alive: boolean; found?: number }[]
         turnTeamId: string | null
         last: null | { teamId: string; ok: boolean; text: string; image?: string }
         /** `teamId` : l'équipe qui a trouvé ce visage. */

@@ -129,38 +129,55 @@ describe('reducer', () => {
   })
 })
 
-describe('duelStatus — course (calcul mental)', () => {
-  const race = (teams: string[], lives: number, n: number, h: { ok: boolean; teamId?: string }[]) => duelStatus(teams, 0, lives, 'race', n, h)
+describe('duelStatus — course (calcul mental) : la première équipe à N bonnes réponses gagne', () => {
+  // `lives` = nombre de bonnes réponses pour gagner (7 calculs, 4 pour gagner : un BO7).
+  const race = (teams: string[], target: number, n: number, h: { ok: boolean; teamId?: string }[]) => duelStatus(teams, 0, target, 'race', n, h)
   const found = (teamId: string) => ({ ok: true, teamId })
   const nobody = { ok: false }
 
   it('pas de tour : le calcul en cours est le premier non joué', () => {
-    const s = race(T2, 3, 5, [])
+    const s = race(T2, 4, 7, [])
     expect(s.turnTeamId).toBeNull()
     expect(s.nextItem).toBe(0)
+    expect(s.found).toEqual({ a: 0, b: 0 })
   })
-  it('la première équipe qui trouve retire une vie à l’adversaire', () => {
-    expect(race(T2, 3, 5, [found('a')]).lives).toEqual({ a: 3, b: 2 })
-    expect(race(T2, 3, 5, [found('a'), found('b')]).lives).toEqual({ a: 2, b: 2 })
+  it('chaque bonne réponse compte un point pour l’équipe qui trouve ; personne n’est éliminé', () => {
+    const s = race(T2, 4, 7, [found('a'), found('b'), found('a')])
+    expect(s.found).toEqual({ a: 2, b: 1 })
+    expect(s.alive).toEqual(['a', 'b'])
+    expect(s.winnerTeamId).toBeNull()
+    expect(s.nextItem).toBe(3)
   })
-  it('personne n’a trouvé : aucune vie perdue, calcul suivant', () => {
-    const s = race(T2, 3, 5, [nobody])
-    expect(s.lives).toEqual({ a: 3, b: 3 })
+  it('personne n’a trouvé : aucun point, calcul suivant', () => {
+    const s = race(T2, 4, 7, [nobody])
+    expect(s.found).toEqual({ a: 0, b: 0 })
     expect(s.nextItem).toBe(1)
   })
-  it('à 3 équipes, toutes les autres équipes encore en vie perdent une vie', () => {
-    expect(race(T3, 2, 9, [found('a'), found('a')]).alive).toEqual(['a'])
-    expect(race(T3, 2, 9, [found('a'), found('a')]).winnerTeamId).toBe('a')
-  })
-  it('dernière vie perdue : l’équipe qui trouve gagne', () => {
-    const s = race(T2, 2, 9, [found('b'), found('b')])
-    expect(s.winnerTeamId).toBe('b')
+  it('BO7 : la première à 4 bonnes réponses gagne, même si l’autre en a 3', () => {
+    const h = [found('a'), found('b'), found('b'), found('a'), found('b'), found('a')]
+    expect(race(T2, 4, 7, h).winnerTeamId).toBeNull()
+    const s = race(T2, 4, 7, [...h, found('a')])
+    expect(s.winnerTeamId).toBe('a')
+    expect(s.found).toEqual({ a: 4, b: 3 })
     expect(s.nextItem).toBeNull()
   })
-  it('calculs épuisés', () => {
-    expect(race(T2, 3, 2, [nobody, found('a')]).exhausted).toBe(true)
+  it('à 3 équipes : toujours la première à N, les autres ne perdent rien', () => {
+    const s = race(T3, 2, 9, [found('a'), found('b'), found('c'), found('b')])
+    expect(s.winnerTeamId).toBe('b')
+    expect(s.found).toEqual({ a: 1, b: 2, c: 1 })
   })
-  it('canJudge : il faut une équipe encore en vie pour « trouvé », aucune pour « personne »', () => {
+  it('calculs épuisés sans gagnant : l’équipe en tête gagne', () => {
+    const s = race(T2, 4, 7, [found('a'), nobody, found('b'), found('a'), nobody, found('a'), nobody])
+    expect(s.exhausted).toBe(true)
+    expect(s.winnerTeamId).toBe('a')
+  })
+  it('calculs épuisés à égalité : pas de gagnant (calcul décisif à ajouter)', () => {
+    const s = race(T2, 4, 4, [found('a'), found('b'), nobody, nobody])
+    expect(s.exhausted).toBe(true)
+    expect(s.winnerTeamId).toBeNull()
+    expect(s.nextItem).toBeNull()
+  })
+  it('canJudge : une équipe pour « trouvé », aucune pour « personne »', () => {
     const s = race(T3, 1, 9, [])
     expect(canJudge(s, 'race', found('a'), 9)).toBe(true)
     expect(canJudge(s, 'race', { ok: true }, 9)).toBe(false)

@@ -28,6 +28,8 @@ export const PreviewAction = z.discriminatedUnion('type', [
   /** Duel : jugement de l'animateur (visage trouvé `face`, équipe `team` pour une course). */
   z.object({ type: z.literal('duel'), ok: z.boolean(), face: z.number().int().min(0).optional(), team: z.number().int().min(0).max(3).optional() }),
   z.object({ type: z.literal('duelUndo') }),
+  /** Duel épuisé sans gagnant : calcul décisif (calcul mental) ou 5 mots de plus (orthographe). */
+  z.object({ type: z.literal('duelAdd') }),
 ])
 export type PreviewAction = z.infer<typeof PreviewAction>
 
@@ -138,6 +140,11 @@ async function apply(
     case 'guess':
       await simulateTurnGuess(d, code, ctx.rand)
       return
+    case 'duelAdd': {
+      const duel = (await getHostSnapshot(d, code)).duel
+      if (!duel || duel.words === undefined) return
+      return hostAction(d, code, { type: 'duelAddWords', expected: duel.expected, words: duel.words })
+    }
     case 'duel':
     case 'duelUndo': {
       const expected = (await getHostSnapshot(d, code)).duel?.expected
