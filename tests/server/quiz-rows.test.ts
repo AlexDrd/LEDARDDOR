@@ -101,4 +101,10 @@ describe('tableaux du jeu du raciste', () => {
       done: [{ photo: 'h0.jpg', name: 'Joueur 0', country: 'Pays 0' }, { photo: 'h1.jpg', name: 'Joueur 1', country: 'Pays 1' }],
     })
   })
+  it('case déjà jouée : le petit drapeau du pays, s’il est connu', () => {
+    const rows = withBoards([q('h0', 'raciste', { name: 'Han Ying', photo: 'h0.jpg', country: 'Allemagne' }), ...heads(2).slice(1)])
+    expect(boardPage(rows, rows.findIndex((r) => r.id === 'h1'))?.done).toEqual([
+      { photo: 'h0.jpg', name: 'Han Ying', country: 'Allemagne', flag: 'https://flagcdn.com/w160/de.png' },
+    ])
+  })
 })

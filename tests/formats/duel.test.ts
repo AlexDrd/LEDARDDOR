@@ -23,6 +23,10 @@ describe('schéma', () => {
     expect(ok({ ...ortho, words: ['  '] })).toBe(false)
     expect(ok({ ...ortho, words: ['a'.repeat(61)] })).toBe(false)
   })
+  it('calcul mental : toujours un BO7, la première équipe à 4 bonnes réponses gagne (quel que soit l’ancien réglage)', () => {
+    expect(duel.duel!.lives(calcul)).toBe(4)
+    expect(duel.publicView(calcul, 0)).toMatchObject({ lives: 4 })
+  })
   it('refuse un calcul vide', () => {
     expect(ok({ ...calcul, calcs: [{ q: '', a: '2' }] })).toBe(false)
   })
@@ -56,7 +60,7 @@ describe('publicView', () => {
     for (const c of [ortho, calcul]) for (let step = 0; step < 3; step++) {
       const json = JSON.stringify(duel.publicView(c, step))
       expect(json).not.toMatch(/SECRET|autre|7 ×|56|NOTE/)
-      expect(duel.publicView(c, step)).toEqual({ variant: c.variant, lives: 3, count: 2 })
+      expect(duel.publicView(c, step)).toEqual({ variant: c.variant, lives: c.variant === 'calcul' ? 4 : 3, count: 2 })
     }
   })
   it('visages : images sans noms à l’étape 1, rien à l’étape 2, noms à l’étape 3', () => {

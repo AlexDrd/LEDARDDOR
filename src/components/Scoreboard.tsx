@@ -22,7 +22,7 @@ const MEDALS: Record<number, string> = {
 const DIM_MEDAL = 'linear-gradient(160deg,#8a6a38 0%,#5c4320 100%)'
 
 /** Jetons de roue : un par tour restant (les tours utilisés restent en creux). */
-function WheelTokens({ used }: { used: number }) {
+export function WheelTokens({ used }: { used: number }) {
   const left = Math.max(0, WHEEL_SPINS_PER_TEAM - used)
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1.5" aria-label={`${left} tour${left > 1 ? 's' : ''} de roue restant${left > 1 ? 's' : ''}`}>

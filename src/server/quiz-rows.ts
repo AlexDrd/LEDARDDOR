@@ -1,5 +1,7 @@
 import { getFormat } from '@/formats/registry'
 import { introText } from '@/formats/intros'
+import { smallFlagOf } from '@/lib/pongistes'
+import { readFocus } from '@/lib/photo-focus'
 import type { FormatId } from '@/formats/types'
 import type { GameIntro, QuizItemRow } from './store'
 
@@ -39,9 +41,13 @@ export const FLAGS_PER_PAGE = BOARD_SIZE.drapeaux!
 
 const str = (v: unknown) => String(v ?? '')
 /** Ce qui reste affiché dans une case déjà jouée (allow-list : jamais tout le contenu). */
-function doneCell(format: FormatId, content: unknown): Record<string, string> {
+function doneCell(format: FormatId, content: unknown): Record<string, unknown> {
   const c = (content ?? {}) as Record<string, unknown>
-  if (format === 'raciste') return { photo: str(c.photo), name: str(c.name), country: str(c.country) }
+  if (format === 'raciste') {
+    const flag = smallFlagOf(str(c.country))
+    const focus = readFocus(c.focus)
+    return { photo: str(c.photo), name: str(c.name), country: str(c.country), ...(flag ? { flag } : {}), ...(focus ? { focus } : {}) }
+  }
   return { flagImage: str(c.flagImage), country: str(c.country) }
 }
 
@@ -89,7 +95,7 @@ export interface BoardPage {
   number: number
   count: number
   /** Cases déjà jouées du tableau, avec leur réponse (drapeau et pays ; tête, nom et pays). */
-  done: Record<string, string>[]
+  done: Record<string, unknown>[]
 }
 
 /**

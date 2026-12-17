@@ -17,6 +17,8 @@ import type { EditorProps } from '../types'
 import type { RacisteContent } from './definition'
 import { Preview } from './Preview'
 import { TestOnScreen } from '../shared/TestOnScreen'
+import { FocusPicker } from '../shared/FocusPicker'
+import type { PhotoFocus } from '@/lib/photo-focus'
 
 /** Pays de jeu reconnu (nom ou variante, accents et casse ignorés). */
 function findTeamCountry(text: string) {
@@ -31,7 +33,10 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const [name, setName] = useState(initial?.name ?? '')
   const [country, setCountry] = useState(initial?.country ?? '')
   const [aliasText, setAliasText] = useState((initial?.aliases ?? []).join('\n'))
-  const [photo, setPhoto] = useState(initial?.photo ?? '')
+  const [photo, setPhotoRaw] = useState(initial?.photo ?? '')
+  const [focus, setFocus] = useState<PhotoFocus | undefined>(initial?.focus)
+  // Nouvelle photo : l'ancien cadrage ne vaut plus.
+  const setPhoto = (p: string) => { setPhotoRaw(p); setFocus(undefined) }
   const [anecdote, setAnecdote] = useState(initial?.anecdote ?? '')
   const [note, setNote] = useState(initial?.note ?? '')
   const [pointsText, setPointsText] = useState(String(initialPoints))
@@ -45,7 +50,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
 
   const recognized = findTeamCountry(country)
   const content: RacisteContent = {
-    name: name.trim(), photo, country: recognized?.name ?? country.trim(), aliases: lines(aliasText).filter((a) => normalizeAnswer(a) !== normalizeAnswer(recognized?.name ?? country)),
+    name: name.trim(), photo, ...(focus ? { focus } : {}), country: recognized?.name ?? country.trim(), aliases: lines(aliasText).filter((a) => normalizeAnswer(a) !== normalizeAnswer(recognized?.name ?? country)),
     ...(anecdote.trim() ? { anecdote: anecdote.trim() } : {}),
     ...(note.trim() ? { note: note.trim() } : {}),
   }
@@ -125,7 +130,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
           </button>
           {message ? <p role="alert" className="text-sm text-red-300">{message}</p> : null}
         </div>
-        <label className="flex flex-col gap-1">Nom (affiché en indice)
+        <label className="flex flex-col gap-1">Nom (affiché avec la photo)
           <NameSearch questionId={questionId} value={name} onChange={setName} onPick={(r) => void draw(r.name)} kind="pongiste" className={field}
             busy={drawing} disabled={drawing} placeholder="Tape un nom : pays, photo et anecdote viennent de la base" />
         </label>
@@ -143,10 +148,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
       </section>
       <section className="flex flex-col gap-4">
         <h2 className={h2}>2. La photo</h2>
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={mediaUrl(photo)} alt={name || 'Pongiste'} className="h-48 w-40 rounded-2xl object-cover object-top" />
-        ) : null}
+        {photo ? <FocusPicker src={mediaUrl(photo)} alt={name || 'Pongiste'} focus={focus} onChange={setFocus} /> : null}
         <ItemPhoto name={name.trim()} label={photo ? 'Changer la photo' : 'Photo'} uploading={uploading} onPick={(b) => void upload(b)} onBusy={setSearching} />
       </section>
       <section className="flex flex-col gap-4">

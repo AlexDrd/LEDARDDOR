@@ -36,7 +36,7 @@ function Card({ letter, side, unit, gold, picks, teams }: {
           </>
         ) : null}
       </div>
-      <figcaption className="line-clamp-2 w-full shrink-0 break-words text-center text-5xl font-bold leading-tight text-cream">
+      <figcaption className="w-full shrink-0 text-center text-4xl font-bold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]">
         <span className="text-gold">{letter} · </span>{side.name}
       </figcaption>
       {/* Valeur et pastilles : leur place est réservée dès le départ, la photo ne bouge pas à la révélation. */}

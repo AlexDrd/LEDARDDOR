@@ -1,11 +1,15 @@
 import { z } from 'zod'
 import type { FormatDef } from '../types'
+import { smallFlagOf } from '@/lib/pongistes'
+import { photoFocusSchema, type PhotoFocus } from '@/lib/photo-focus'
 
 /** Le jeu du raciste : une tête de pongiste, il faut trouver le pays pour lequel il ou elle joue. */
 export interface RacisteContent {
-  /** Nom du joueur ou de la joueuse, affiché en indice à l'étape 2. */
+  /** Nom du joueur ou de la joueuse, affiché avec sa photo. */
   name: string
   photo: string
+  /** Cadrage de la photo (point du visage et zoom), réglé dans l'atelier ; sans lui, calée sur le haut. */
+  focus?: PhotoFocus
   /** Pays pour lequel il ou elle joue (la réponse), et ses variantes acceptées. */
   country: string
   aliases: string[]
@@ -19,6 +23,7 @@ const nonEmpty = z.string().trim().min(1)
 const schema: z.ZodType<RacisteContent> = z.object({
   name: nonEmpty.max(80),
   photo: nonEmpty,
+  focus: photoFocusSchema.optional(),
   country: nonEmpty.max(80),
   aliases: z.array(z.string()),
   anecdote: z.string().max(200).optional(),
@@ -29,19 +34,21 @@ export const raciste: FormatDef<RacisteContent> = {
   id: 'raciste',
   label: 'Le jeu du raciste',
   schema,
-  // La tête seule, puis son nom en indice (on peut encore répondre), puis le pays.
-  steps: 3,
+  // La tête avec son nom (on répond), puis le pays avec son petit drapeau.
+  steps: 2,
   speed: {
     openStep: 0,
-    revealStep: 2,
+    revealStep: 1,
     acceptedAnswers: (c) => [c.country, ...c.aliases],
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.
   publicView(c, step) {
-    const view: Record<string, unknown> = { photo: c.photo }
-    if (step >= 1) view.name = c.name
-    if (step >= 2) view.country = c.country
-    if (step >= 2 && c.anecdote && c.anecdote.trim() !== '') view.anecdote = c.anecdote
+    const view: Record<string, unknown> = { photo: c.photo, name: c.name, ...(c.focus ? { focus: c.focus } : {}) }
+    if (step < 1) return view
+    view.country = c.country
+    const flag = smallFlagOf(c.country)
+    if (flag) view.flag = flag
+    if (c.anecdote && c.anecdote.trim() !== '') view.anecdote = c.anecdote
     return view
   },
   hostView: (c) => ({ answer: [c.country, ...c.aliases].join(' / '), notes: [c.name, c.note].filter(Boolean).join(' — ') }),

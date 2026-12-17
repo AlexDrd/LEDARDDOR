@@ -10,11 +10,11 @@ interface Item { id: string; name: string; image: string }
 interface Revealed extends Item { value: number }
 
 /**
- * Vignette à la hauteur de la rangée, en 4/3 (moins rognée qu'un carré), sans dépasser 28 % de la largeur :
+ * Vignette à la hauteur de la rangée, en 4/3 (moins rognée qu'un carré), jusqu'à 44 % de la largeur (on apprend en regardant) :
  * un cadre dimensionné (un fichier cassé ou lent ne décale pas la rangée). L'image entière tient dans le cadre,
  * jamais recadrée (une photo large perdait la tête de l'animal) ; le vide autour est comblé par la même photo, floutée.
  */
-const thumbClass = 'relative aspect-[4/3] h-[88%] max-h-[24vh] max-w-[28%] shrink-0 overflow-hidden rounded-xl'
+const thumbClass = 'relative aspect-[4/3] h-[94%] max-w-[44%] shrink-0 overflow-hidden rounded-xl'
 
 function Thumb({ item }: { item: Item }) {
   const src = item.image ? mediaUrl(item.image) : ''
@@ -67,8 +67,9 @@ function RightHere({ teams, results, rank, item, revealed }: {
   )
 }
 
-const rowClass ='flex h-full min-h-0 min-w-0 items-center gap-3 overflow-hidden rounded-2xl bg-white/10 px-4'
-const nameClass = 'min-w-0 flex-1 truncate text-5xl font-bold leading-none text-cream'
+const rowClass ='flex h-full min-h-0 min-w-0 items-center gap-3 overflow-hidden rounded-2xl bg-white/10 px-3 py-1'
+// Nom toujours en entier : plus petit, il passe à la ligne au besoin (jamais coupé par « … »).
+const nameClass = 'min-w-0 flex-1 text-4xl font-bold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]'
 
 export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const data = view.data as { prompt?: string; unit?: string; items?: Item[]; revealed?: Revealed[]; final?: boolean }
@@ -89,7 +90,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   // + ligne d'état / pastilles 2 lignes 120 + gap-4 x 2 = 32 -> 368 px fixes ; grille : gap-y-3 x 4 = 48 px.
   // 1080 px : (1080 - 368 - 48) / 5 = 132 px par rangée ; 720 px : 60 px (88 px pendant la révélation : ni ligne d'état ni son gap).
   // Largeur d'une colonne (2 colonnes, marges latérales 144, gap-x-8) : 1280 px -> 552 ; rang 56 + vignette 58
-  // + gaps 36 + px-4 32 -> ~370 px pour le nom et la valeur, sur une seule ligne (le nom trop long est coupé par « … »).
+  // + gaps -> le nom passe à la ligne (plus petit) plutôt que d'être coupé ; la vignette peut prendre 44 % de la largeur.
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden px-12 py-6">
       <div className="flex shrink-0 items-end justify-center gap-4">
@@ -118,22 +119,21 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
               const last = r === revealed.length - 1 && !data.final
               return (
                 <div key={it ? it.id : `?${r}`} className={`${rowClass} ${last ? 'tv-fade-in' : ''}`}>
-                  <span className="w-14 shrink-0 text-center text-5xl font-bold leading-none text-gold">{r + 1}</span>
+                  <span className="w-10 shrink-0 text-center text-4xl font-bold leading-none text-gold">{r + 1}</span>
                   {it ? (
                     <>
                       <Thumb item={it} />
-                      {/* Toujours sur une ligne : le nom (coupé par « … » s'il est trop long) puis, calée à droite, la
-                          valeur et son unité, au même endroit pour toutes les réponses.
-                          Dessous, en petit : les équipes qui avaient mis cet élément à ce rang. */}
-                      <div className="flex min-w-0 flex-1 flex-col justify-center gap-[1.2vh]">
-                        <div className="flex min-w-0 items-baseline gap-x-3">
-                          <span className="min-w-0 flex-1 truncate text-5xl font-bold leading-none text-cream">{it.name}</span>
-                          <span className="shrink-0 whitespace-nowrap text-right text-5xl font-bold leading-none text-gold">
+                      {/* Le nom en entier (il passe à la ligne au besoin), puis la valeur et son unité,
+                          et en petit les équipes qui avaient mis cet élément à ce rang. */}
+                      <div className="flex min-w-0 flex-1 flex-col justify-center gap-[0.8vh]">
+                        <span className="min-w-0 text-3xl font-bold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]">{it.name}</span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                          <span className="shrink-0 whitespace-nowrap text-4xl font-bold leading-none text-gold">
                             {formatDisplayNumber(it.value)}
-                            {unit && valueUnit(unit) ? <span className="ml-2 text-3xl">{valueUnit(unit)}</span> : null}
+                            {unit && valueUnit(unit) ? <span className="ml-2 text-2xl">{valueUnit(unit)}</span> : null}
                           </span>
+                          <RightHere teams={teams} results={results} rank={r} item={it} revealed={revealed} />
                         </div>
-                        <RightHere teams={teams} results={results} rank={r} item={it} revealed={revealed} />
                       </div>
                     </>
                   ) : (

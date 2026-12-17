@@ -208,11 +208,16 @@ h1 {
 }
 .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
 
+/* Entracte des scores : la jauge se remplit quand la plaque entre en scène. */
+@keyframes intermission-gauge { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.intermission-gauge { transform-origin: left center; animation: intermission-gauge 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
 @media (prefers-reduced-motion: reduce) {
   .curtain-open-left, .curtain-open-right, .curtain-sweep-left, .curtain-sweep-right { display: none; }
   .curtain-content { animation: none; }
   .curtain-rise, .curtain-rise-late { animation: none; }
   .twinkle { animation: none; opacity: 0.8; }
+  .intermission-gauge { animation: none; }
 }
 
 /* Accueil proportionnel à l'écran : tout ce qui est en em grandit avec la fenêtre (16 px sur téléphone). */

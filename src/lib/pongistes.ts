@@ -1,4 +1,5 @@
 import { COUNTRIES, type Country } from './countries'
+import { normalizeAnswer } from './matching'
 
 /**
  * Pays pour lesquels on joue au ping (Le jeu du raciste) : la liste des Drapeaux, plus les associations ITTF
@@ -19,6 +20,19 @@ export const TEAM_COUNTRY_CODE = /^([a-z]{2}|gb-(eng|wls|sct))$/
 /** Pays de jeu d'après son code (`de`, `gb-eng`…) ; null s'il est inconnu. */
 export function teamCountry(code: string): Country | null {
   return TEAM_COUNTRIES.find((c) => c.code === code) ?? null
+}
+
+/** Code du pays de jeu d'après son nom tel qu'enregistré (« Allemagne », « Angleterre »…) ; null s'il est inconnu. */
+export function teamCountryCode(name: string): string | null {
+  const n = normalizeAnswer(name)
+  if (n === '') return null
+  return (TEAM_COUNTRIES.find((c) => normalizeAnswer(c.name) === n) ?? TEAM_COUNTRIES.find((c) => c.aliases.some((a) => normalizeAnswer(a) === n)))?.code ?? null
+}
+
+/** Petit drapeau (vignette distante) d'un pays de jeu, pour l'écran ; null s'il est inconnu. */
+export function smallFlagOf(name: string): string | null {
+  const code = teamCountryCode(name)
+  return code ? `https://flagcdn.com/w160/${code}.png` : null
 }
 
 /**

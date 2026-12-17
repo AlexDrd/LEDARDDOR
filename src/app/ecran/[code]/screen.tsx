@@ -20,6 +20,7 @@ import { Stage } from '@/components/theme/Stage'
 import { textOn } from '@/lib/team-colors'
 import { Confetti } from './Confetti'
 import { GoldDust } from './GoldDust'
+import { ScoresIntermission } from './ScoresIntermission'
 import { CurtainSweep, GameIntro } from '@/components/GameIntro'
 
 // Une télé ne défile pas : la page est figée à la taille de la fenêtre.
@@ -264,7 +265,7 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
       </div>
     )
   }
-  if (cur.kind === 'scores') return <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} />
+  if (cur.kind === 'scores') return <ScoresIntermission key={cur.itemId} teams={snapshot.teams} spins={snapshot.wheelSpins} />
   if (cur.view) {
     const ui = FORMAT_UI[cur.view.format]
     if (!ui) return null // format inconnu de ce client (version plus ancienne)

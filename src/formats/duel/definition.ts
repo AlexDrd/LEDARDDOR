@@ -15,7 +15,7 @@ const note = z.string().optional()
 const schema: z.ZodType<DuelContent> = z.discriminatedUnion('variant', [
   z.object({ variant: z.literal('orthographe'), lives, words: z.array(text).min(1).max(60), defs: z.array(z.string().trim().max(200)).max(60).optional(), note }),
   z.object({
-    // Calcul : `lives` = bonnes réponses pour gagner (4 pour un BO7).
+    // Calcul : `lives` n'est plus lu (BO7 fixe : 4 bonnes réponses pour gagner), gardé pour les questions existantes.
     variant: z.literal('calcul'), lives: z.number().int().min(1).max(10), note,
     calcs: z.array(z.object({ q: text, a: text })).min(1).max(60),
   }),
@@ -26,8 +26,11 @@ const schema: z.ZodType<DuelContent> = z.discriminatedUnion('variant', [
   }),
 ])
 
-/** Visages : une seule vie, la première équipe qui se trompe (ou sèche) a perdu. */
-const livesOf = (c: DuelContent): number => (c.variant === 'visages' ? 1 : c.lives)
+/**
+ * Visages : une seule vie, la première équipe qui se trompe (ou sèche) a perdu.
+ * Calcul mental : toujours un BO7, la première équipe à 4 bonnes réponses gagne (le `lives` enregistré est ignoré).
+ */
+const livesOf = (c: DuelContent): number => (c.variant === 'visages' ? 1 : c.variant === 'calcul' ? CALC_TARGET : c.lives)
 const byName = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity: 'base' })
 
 /** Calcul mental par défaut : un BO7, 7 calculs et la première équipe à 4 bonnes réponses gagne. */

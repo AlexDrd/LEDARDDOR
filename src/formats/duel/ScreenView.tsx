@@ -265,8 +265,8 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
           <>
             <h1 className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream">{TITLES[variant]}</h1>
             {variant === 'calcul' ? (
-              <p className="tv-fade-in text-center text-4xl tracking-[0.2em] text-gold-light">
-                {data.count ?? 0} CALCULS · LA PREMIÈRE ÉQUIPE À {max} BONNE{max > 1 ? 'S' : ''} RÉPONSE{max > 1 ? 'S' : ''} GAGNE
+              <p className="tv-fade-in max-w-full text-center font-elegant text-5xl italic leading-tight text-gold-light [text-wrap:balance]">
+                BO{2 * max - 1} : la première équipe à {max} bonne{max > 1 ? 's' : ''} réponse{max > 1 ? 's' : ''} gagne
               </p>
             ) : null}
             <Teams states={states} teams={teams} max={max} turnId={null} race={variant === 'calcul'} />

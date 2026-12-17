@@ -9,16 +9,27 @@ import type { RefPongiste } from '@/data/reference/types'
 const c: RacisteContent = { name: 'Han Ying', photo: 'p.jpg', country: 'Allemagne', aliases: [], anecdote: 'Née à Anshan (Chine)', note: 'secret' }
 
 describe('format Le jeu du raciste', () => {
-  it('trois étapes : la tête, le nom en indice (réponses encore ouvertes), puis le pays', () => {
-    expect(raciste.steps).toBe(3)
-    expect(raciste.speed).toMatchObject({ openStep: 0, revealStep: 2 })
-    expect(raciste.publicView(c, 0)).toEqual({ photo: 'p.jpg' })
-    expect(raciste.publicView(c, 1)).toEqual({ photo: 'p.jpg', name: 'Han Ying' })
-    expect(raciste.publicView(c, 2)).toEqual({ photo: 'p.jpg', name: 'Han Ying', country: 'Allemagne', anecdote: 'Née à Anshan (Chine)' })
+  it('deux étapes : la tête avec son nom (réponses ouvertes), puis le pays avec son petit drapeau', () => {
+    expect(raciste.steps).toBe(2)
+    expect(raciste.speed).toMatchObject({ openStep: 0, revealStep: 1 })
+    expect(raciste.publicView(c, 0)).toEqual({ photo: 'p.jpg', name: 'Han Ying' })
+    expect(raciste.publicView(c, 1)).toEqual({
+      photo: 'p.jpg', name: 'Han Ying', country: 'Allemagne', flag: 'https://flagcdn.com/w160/de.png', anecdote: 'Née à Anshan (Chine)',
+    })
+  })
+  it('drapeau des nations britanniques ; pas de drapeau pour un pays inconnu', () => {
+    expect(raciste.publicView({ ...c, country: 'Angleterre' }, 1).flag).toBe('https://flagcdn.com/w160/gb-eng.png')
+    expect(raciste.publicView({ ...c, country: 'Atlantide' }, 1)).not.toHaveProperty('flag')
   })
   it('jamais la note ni les variantes à l’écran ; l’animateur voit la réponse et le nom', () => {
-    for (const step of [0, 1, 2]) for (const k of ['note', 'aliases']) expect(raciste.publicView(c, step)).not.toHaveProperty(k)
+    for (const step of [0, 1]) for (const k of ['note', 'aliases']) expect(raciste.publicView(c, step)).not.toHaveProperty(k)
     expect(raciste.hostView(c)).toEqual({ answer: 'Allemagne', notes: 'Han Ying — secret' })
+  })
+  it('cadrage de la photo : enregistré et transmis à l’écran ; invalide refusé', () => {
+    const framed = { ...c, focus: { x: 60, y: 20, zoom: 1.8 } }
+    expect(raciste.schema.safeParse(framed).success).toBe(true)
+    expect(raciste.publicView(framed, 0)).toMatchObject({ focus: { x: 60, y: 20, zoom: 1.8 } })
+    expect(raciste.schema.safeParse({ ...c, focus: { x: 60, y: 20, zoom: 9 } }).success).toBe(false)
   })
   it('schéma : nom, photo et pays obligatoires', () => {
     expect(raciste.schema.safeParse(c).success).toBe(true)

@@ -228,7 +228,7 @@ describe('service duel — calcul mental (course)', () => {
     expect(v?.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: tb }])
     expect(v?.current).toBe('9 × 9')
   })
-  it('personne : aucun point ; deux fois B (2 pour gagner) : B remporte le duel', async () => {
+  it('personne : aucun point ; puis B deux fois, calculs épuisés : B, en tête, remporte le duel', async () => {
     await hostAction(rd, rcode, { type: 'duelJudge', ok: false, expected: 0 })
     expect((await duelView())?.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: null }])
     await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 1 })

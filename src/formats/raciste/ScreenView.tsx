@@ -1,5 +1,6 @@
 import { mediaUrl } from '@/client/media'
 import { TeamName } from '@/components/TeamName'
+import { focusStyle, readFocus } from '@/lib/photo-focus'
 import type { ScreenViewProps } from '../types'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -9,7 +10,7 @@ interface Page {
   size: number
   number: number
   count: number
-  done: { photo?: string; name?: string; country?: string }[]
+  done: { photo?: string; name?: string; country?: string; flag?: string; focus?: unknown }[]
 }
 
 function readPage(v: unknown): Page | null {
@@ -18,10 +19,10 @@ function readPage(v: unknown): Page | null {
   return { slot: p.slot, size: p.size, number: p.number ?? 1, count: p.count ?? 1, done: p.done }
 }
 
-function Photo({ src, alt }: { src: string; alt: string }) {
-  // Cadrage sur le haut de la photo : c'est là qu'est la tête (photos de match, souvent en pied).
+function Photo({ src, alt, focus }: { src: string; alt: string; focus?: unknown }) {
+  // Cadrage réglé dans l'atelier (point du visage, zoom) ; sinon calée sur le haut, là où est la tête.
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={mediaUrl(src)} alt={alt} className="absolute inset-0 h-full w-full rounded-[14px] object-cover object-top" /> : null
+  return src ? <img src={mediaUrl(src)} alt={alt} className="absolute inset-0 h-full w-full object-cover" style={focusStyle(readFocus(focus))} /> : null
 }
 
 function Header({ page, children }: { page: Pick<Page, 'number' | 'count'>; children?: React.ReactNode }) {
@@ -36,15 +37,21 @@ function Header({ page, children }: { page: Pick<Page, 'number' | 'count'>; chil
   )
 }
 
-/** Deux lignes sous chaque tête : le nom (indice), puis le pays (réponse) ; hauteur fixe, le tableau ne bouge pas. */
-function Caption({ name, country, current }: { name: string; country: string; current?: boolean }) {
+/** Deux lignes sous chaque tête : le nom (affiché avec la photo), puis le pays et son petit drapeau (réponse) ; hauteur fixe. */
+function Caption({ name, country, flag, current }: { name: string; country: string; flag?: string; current?: boolean }) {
   return (
-    <figcaption className="flex h-28 shrink-0 flex-col items-center justify-start gap-1 text-center">
-      <span className="h-12 w-full truncate text-4xl font-semibold leading-[3rem] text-cream">
-        {name ? <span key="name" className={current ? 'tv-fade-in' : undefined}>{name}</span> : <span className="text-cream/40">?</span>}
-      </span>
-      <span className="h-14 w-full truncate text-5xl font-bold leading-[3.5rem] text-gold">
-        {country ? <span key="country" className={current ? 'tv-fade-in' : undefined}>{country}</span> : null}
+    <figcaption className="flex h-36 shrink-0 flex-col items-center justify-start gap-1 text-center">
+      <span className="flex min-h-12 w-full items-center justify-center text-3xl font-semibold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]">{name || <span className="text-cream/40">?</span>}</span>
+      <span className="flex min-h-14 w-full items-center justify-center gap-3 text-4xl font-bold leading-tight text-gold">
+        {country ? (
+          <span key="country" className={`flex min-w-0 items-center gap-3 ${current ? 'tv-fade-in' : ''}`}>
+            {flag ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={flag} alt="" className="h-10 w-auto shrink-0 rounded-md shadow-[0_0_0_2px_rgba(232,199,122,0.6)]" />
+            ) : null}
+            <span className="leading-tight [overflow-wrap:anywhere]">{country}</span>
+          </span>
+        ) : null}
       </span>
     </figcaption>
   )
@@ -56,7 +63,7 @@ function EmptySlot({ n }: { n: number }) {
       <div className="flex min-h-0 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-gold/30 bg-black/20">
         <span className="font-display text-8xl font-black text-gold/25">{n}</span>
       </div>
-      <span aria-hidden className="h-28 shrink-0" />
+      <span aria-hidden className="h-36 shrink-0" />
     </div>
   )
 }
@@ -80,7 +87,7 @@ export function RacisteCover({ board }: { board: { number: number; count: number
 
 /**
  * Tableau de 3 têtes : les têtes déjà jouées restent avec leur nom et leur pays, la tête en jeu est mise en valeur
- * (son nom arrive en indice à l'étape 2, son pays à la fin), les cases suivantes attendent leur tour.
+ * (avec son nom ; son pays et son drapeau à la réponse), les cases suivantes attendent leur tour.
  */
 export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const photo = str(view.data.photo)
@@ -106,20 +113,20 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
           if (done) {
             return (
               <figure key={i} className="flex min-h-0 flex-col gap-3">
-                <div className="relative min-h-0 flex-1 rounded-2xl border-2 border-gold/50 bg-black/30">
-                  <Photo src={str(done.photo)} alt={str(done.name)} />
+                <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-2 border-gold/50 bg-black/30">
+                  <Photo src={str(done.photo)} alt={str(done.name)} focus={done.focus} />
                 </div>
-                <Caption name={str(done.name)} country={str(done.country)} />
+                <Caption name={str(done.name)} country={str(done.country)} flag={str(done.flag)} />
               </figure>
             )
           }
           if (i === page.slot) {
             return (
               <figure key={i} className="tv-fade-in flex min-h-0 flex-col gap-3">
-                <div className="relative min-h-0 flex-1 rounded-2xl border-4 border-gold bg-black/30 shadow-[0_0_40px_rgba(232,199,122,0.45)]">
-                  <Photo key={photo} src={photo} alt={name || 'Pongiste à deviner'} />
+                <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-4 border-gold bg-black/30 shadow-[0_0_40px_rgba(232,199,122,0.45)]">
+                  <Photo key={photo} src={photo} alt={name || 'Pongiste à deviner'} focus={view.data.focus} />
                 </div>
-                <Caption name={name} country={country} current />
+                <Caption name={name} country={country} flag={str(view.data.flag)} current />
               </figure>
             )
           }

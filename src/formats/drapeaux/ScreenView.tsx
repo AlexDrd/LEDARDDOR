@@ -42,7 +42,7 @@ function EmptySlot({ n }: { n: number }) {
       <div className="flex min-h-0 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-gold/30 bg-black/20">
         <span className="font-display text-7xl font-black text-gold/25">{n}</span>
       </div>
-      <span aria-hidden className="h-14 shrink-0" />
+      <span aria-hidden className="h-[5rem] shrink-0" />
     </div>
   )
 }
@@ -99,7 +99,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                 <div className="relative min-h-0 flex-1 rounded-2xl border-2 border-gold/50 bg-white">
                   <Flag src={done.flagImage} alt={`Drapeau : ${done.country}`} />
                 </div>
-                <figcaption className="h-14 shrink-0 truncate text-center text-4xl font-bold leading-[3.5rem] text-gold-light">{done.country}</figcaption>
+                <figcaption className="flex h-[5rem] shrink-0 items-center justify-center text-center text-3xl font-bold leading-tight [overflow-wrap:anywhere] [text-wrap:balance] text-gold-light">{done.country}</figcaption>
               </figure>
             )
           }
@@ -109,7 +109,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                 <div className="relative min-h-0 flex-1 rounded-2xl border-4 border-gold bg-white shadow-[0_0_40px_rgba(232,199,122,0.45)]">
                   <Flag key={flag} src={flag} alt={country ? `Drapeau : ${country}` : 'Drapeau à deviner'} />
                 </div>
-                <figcaption className="h-14 shrink-0 truncate text-center text-4xl font-bold leading-[3.5rem] text-gold">
+                <figcaption className="flex h-[5rem] shrink-0 items-center justify-center text-center text-3xl font-bold leading-tight [overflow-wrap:anywhere] [text-wrap:balance] text-gold">
                   {country ? <span key="country" className="tv-fade-in">{country}</span> : <span className="text-cream/50">?</span>}
                 </figcaption>
               </figure>
