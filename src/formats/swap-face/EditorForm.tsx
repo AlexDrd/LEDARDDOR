@@ -9,6 +9,7 @@ import { btn, field } from '@/components/AtelierShell'
 import { deriveSwappedNames, frozenNames, shownAnswers, type Person, type SwapFaceContent } from './definition'
 import { PersonStep } from './PersonStep'
 import { Preview } from './Preview'
+import { TestOnScreen } from '../shared/TestOnScreen'
 import { RemakerStep } from './RemakerStep'
 import { SwapPairs } from './SwapPairs'
 import type { SwapPerson } from '@/lib/generate/swap-pairs'
@@ -134,6 +135,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
         <label className="flex flex-col gap-1">Points
           <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
         </label>
+        <TestOnScreen format="swap-face" content={content} points={pointsText} />
         <Preview content={content} />
         {errors.length > 0 ? (
           <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">

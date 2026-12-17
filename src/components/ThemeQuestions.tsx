@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { groupQuestions, type ThemeQuestionItem, type UsageFilter } from '@/formats/question-groups'
 import type { FormatId } from '@/formats/types'
 import { DeleteQuestionButton } from './DeleteQuestionButton'
+import { PREVIEW_WINDOW } from '@/client/preview-controls'
 
 /** Questions montrées d'emblée par jeu ; le reste s'affiche à la demande. */
 const PAGE = 25
@@ -75,6 +76,9 @@ export function ThemeQuestions({ themeId, items, formats }: {
                         <span className="ml-auto shrink-0 truncate text-xs text-cream/45 max-sm:hidden">dans {q.usedIn.join(', ')}</span>
                       ) : null}
                     </Link>
+                    <a href={`/atelier/apercu?question=${q.id}`} target={PREVIEW_WINDOW} title="Tester à l'écran (aperçu télé, sans créer de quiz)"
+                      aria-label={`Tester à l'écran : ${q.summary}`}
+                      className="shrink-0 rounded-lg px-2 py-1 text-sm text-gold-light hover:bg-white/10">▶</a>
                     <DeleteQuestionButton id={q.id} compact />
                   </li>
                 ))}

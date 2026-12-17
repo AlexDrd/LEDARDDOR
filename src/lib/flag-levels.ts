@@ -48,3 +48,26 @@ export function levelSpread(n: number): FlagLevel[] {
   if (n <= 1) return [1]
   return Array.from({ length: n }, (_, k) => (Math.floor((k * 5) / n) + 1) as FlagLevel)
 }
+
+/** Afrique méditerranéenne : drapeaux assez connus, ils restent à 1 point. */
+const MEDITERRANEAN_AFRICA = new Set(['ma', 'dz', 'tn', 'ly', 'eg'])
+/** Moyen-Orient (sans la Turquie ni Israël, drapeaux très connus). */
+const MIDDLE_EAST = new Set(['sa', 'ae', 'bh', 'iq', 'ir', 'jo', 'kw', 'lb', 'om', 'qa', 'sy', 'ye', 'ps'])
+
+/**
+ * Points d'un drapeau : 2 pour les vraiment difficiles (Afrique hors Méditerranée, Moyen-Orient, petites îles), 1 sinon.
+ * Valeur proposée à la création ; l'animateur peut toujours la changer sur la question.
+ */
+export function flagPoints(code: string | undefined | null): 1 | 2 {
+  const c = (code ?? '').toLowerCase()
+  const level = flagLevel(c)
+  if (level === 5 || MIDDLE_EAST.has(c)) return 2
+  if (level === 4 && !MEDITERRANEAN_AFRICA.has(c)) return 2
+  return 1
+}
+
+/** Points proposés pour une question Drapeaux d'après son contenu. */
+export function flagPointsOf(content: unknown): 1 | 2 {
+  const code = (content as { countryCode?: unknown } | null)?.countryCode
+  return typeof code === 'string' ? flagPoints(code) : 1
+}

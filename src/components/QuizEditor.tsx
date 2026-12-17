@@ -10,9 +10,10 @@ import { FORMATS, themeFormat } from '@/formats/registry'
 import type { ItemKind } from '@/engine/types'
 import type { FormatId } from '@/formats/types'
 import { btn, field } from './AtelierShell'
+import { moveBlock, quizBlocks, type QuizBlock } from './quiz-blocks'
 
 /** `usedIn` : titres des autres quiz qui contiennent déjà la question (vide = jamais utilisée ailleurs). */
-export interface QuestionChoice { id: string; theme: string; label: string; format: FormatId; usedIn: string[] }
+export interface QuestionChoice { id: string; theme: string; label: string; format: FormatId; points?: number; usedIn: string[] }
 type Item = { kind: ItemKind; questionId?: string; label?: string }
 
 /** Boutons « Piocher » : un tableau entier pour les jeux en tableau, une question pour les autres. */
@@ -25,6 +26,8 @@ const DRAW_BUTTONS: { format: FormatId; count: number; label: string }[] = [
   { format: 'duel', count: 1, label: '+ 1 Duel' },
   { format: 'swap-face', count: 1, label: '+ 1 Swap Face' },
 ]
+/** Nom des cases d'un tableau (singulier, pluriel). */
+const BOARD_NOUN: Partial<Record<FormatId, [string, string]>> = { drapeaux: ['drapeau', 'drapeaux'], raciste: ['tête', 'têtes'] }
 const small = 'min-h-10 rounded-xl bg-white/10 px-3 text-sm disabled:opacity-30'
 
 export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
@@ -100,20 +103,14 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
   }
 
   const edit = (next: Item[]) => { setItems(next); setStatus(null) }
-  function move(i: number, d: -1 | 1) {
-    const j = i + d
-    if (j < 0 || j >= items.length) return
-    const next = [...items]
-    ;[next[i], next[j]] = [next[j], next[i]]
-    edit(next)
-  }
 
   /**
    * Pioche au hasard (jamais utilisées ailleurs) ; `format: 'any'` : un jeu tiré au sort (6 drapeaux ou 3 têtes s'il tombe dessus).
    * `at` : remplace la question de cette ligne au lieu d'ajouter à la fin (un drapeau par un drapeau du même niveau).
+   * `range` : remplace tout un tableau (indices inclus) par un nouveau tirage.
    */
-  async function draw(format: FormatId | 'any', count: number, at?: number) {
-    setDrawing(at === undefined ? format : `row:${at}`)
+  async function draw(format: FormatId | 'any', count: number, at?: number, range?: [number, number]) {
+    setDrawing(range ? `board:${range[0]}` : at === undefined ? format : `row:${at}`)
     setDrawMessage(null)
     const like = at !== undefined ? items[at]?.questionId : undefined
     try {
@@ -122,7 +119,10 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
       })
       setCreated((xs) => [...xs, ...drawn.filter((d) => !byId.has(d.id))])
       // Mise à jour fonctionnelle : ce que l'animateur a modifié pendant le tirage est conservé.
-      if (at !== undefined && drawn[0]) {
+      if (range && drawn.length > 0) {
+        const fresh = drawn.map((d) => ({ kind: 'question' as const, questionId: d.id }))
+        setItems((xs) => [...xs.slice(0, range[0]), ...fresh, ...xs.slice(range[1] + 1)])
+      } else if (at !== undefined && drawn[0]) {
         setItems((xs) => xs.map((x, k) => (k === at ? { kind: 'question', questionId: drawn[0].id } : x)))
       } else {
         setItems((xs) => [...xs, ...drawn.map((d) => ({ kind: 'question' as const, questionId: d.id }))])
@@ -159,45 +159,114 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
     it.kind === 'question' ? (byId.get(it.questionId ?? '')?.label ?? 'Question supprimée')
       : it.kind === 'scores' ? 'Pause Scores' : `Titre : ${it.label ?? ''}`
   const usedNote = (c: QuestionChoice) => (c.usedIn.length ? ` (déjà dans : ${c.usedIn.join(', ')})` : '')
+  /** Dans un tableau : le libellé sans le nom du jeu (« Irlande » plutôt que « Drapeaux : Irlande »). */
+  const shortLabel = (it: Item) => describe(it).replace(/^[^:]+ : /, '')
+  const blocks: QuizBlock[] = quizBlocks(items.map((it) => (it.questionId ? (byId.get(it.questionId)?.format ?? null) : null)))
+  const moveAt = (b: number, d: -1 | 1) => { setChoosing(null); edit(moveBlock(items, blocks, b, d)) }
+  const removeRange = (start: number, end: number) => { setChoosing(null); edit(items.filter((_, k) => k < start || k > end)) }
+
+  /** ↻, Choisir, Modifier : pour une ligne qui est une question. */
+  function questionTools(i: number) {
+    const current = items[i]?.questionId ? byId.get(items[i].questionId!) : undefined
+    if (!current) return null
+    return (
+      <>
+        <button type="button" title="Une autre question du même jeu, au hasard" disabled={drawing !== null}
+          onClick={() => void draw(current.format, 1, i)} className={small}>
+          {drawing === `row:${i}` ? '…' : '↻'}
+        </button>
+        <button type="button" aria-expanded={choosing === i} onClick={() => setChoosing(choosing === i ? null : i)} className={small}>Choisir</button>
+        <button type="button" title="Modifier cette question (le quiz en cours est gardé)" onClick={() => editQuestion(current.id)} className={small}>✎ Modifier</button>
+      </>
+    )
+  }
+
+  /** Liste « Remplacer par… » ouverte par « Choisir ». */
+  function chooser(i: number) {
+    const current = items[i]?.questionId ? byId.get(items[i].questionId!) : undefined
+    if (!current || choosing !== i) return null
+    return (
+      <select aria-label="Remplacer par" value="" className={field}
+        onChange={(e) => {
+          const id = e.target.value
+          if (!id) return
+          edit(items.map((x, k) => (k === i ? { kind: 'question', questionId: id } : x)))
+          setChoosing(null)
+        }}>
+        <option value="">Remplacer par… ({current.format === 'drapeaux' ? 'un autre drapeau' : 'une autre question du même jeu'})</option>
+        {all.filter((c) => c.format === current.format && available(c)).map((c) => (
+          <option key={c.id} value={c.id}>{c.theme} — {c.label}{usedNote(c)}</option>
+        ))}
+      </select>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-5">
       <ol className="flex flex-col gap-2">
-        {items.map((it, i) => {
-          const current = it.questionId ? byId.get(it.questionId) : undefined
+        {blocks.map((block, b) => {
+          const arrows = (
+            <>
+              <button type="button" aria-label="Monter" disabled={b === 0} onClick={() => moveAt(b, -1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↑</button>
+              <button type="button" aria-label="Descendre" disabled={b === blocks.length - 1} onClick={() => moveAt(b, 1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↓</button>
+            </>
+          )
+          if (block.kind === 'single') {
+            const i = block.index
+            const it = items[i]
+            return (
+              <li key={`s${i}`} className="flex flex-col gap-2 rounded-2xl bg-white/10 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 shrink-0 text-gold">{b + 1}.</span>
+                  <span className="min-w-0 flex-1">{describe(it)}</span>
+                  {questionTools(i)}
+                  {arrows}
+                  <button type="button" aria-label="Retirer" onClick={() => removeRange(i, i)} className="min-h-10 min-w-10 rounded-xl bg-red-500/30">✕</button>
+                </div>
+                {chooser(i)}
+              </li>
+            )
+          }
+          const n = block.end - block.start + 1
+          const noun = BOARD_NOUN[block.format] ?? ['question', 'questions']
+          const total = items.slice(block.start, block.end + 1).reduce((sum, it) => sum + (byId.get(it.questionId ?? '')?.points ?? 0), 0)
           return (
-            <li key={i} className="flex flex-col gap-2 rounded-2xl bg-white/10 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="w-8 shrink-0 text-gold">{i + 1}.</span>
-                <span className="min-w-0 flex-1">{describe(it)}</span>
-                {current ? (
-                  <>
-                    <button type="button" title="Une autre question du même jeu, au hasard" disabled={drawing !== null}
-                      onClick={() => void draw(current.format, 1, i)} className={small}>
-                      {drawing === `row:${i}` ? '…' : '↻'}
-                    </button>
-                    <button type="button" aria-expanded={choosing === i} onClick={() => setChoosing(choosing === i ? null : i)} className={small}>Choisir</button>
-                    <button type="button" title="Modifier cette question (le quiz en cours est gardé)" onClick={() => editQuestion(current.id)} className={small}>✎ Modifier</button>
-                  </>
-                ) : null}
-                <button type="button" aria-label="Monter" disabled={i === 0} onClick={() => move(i, -1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↑</button>
-                <button type="button" aria-label="Descendre" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="min-h-10 min-w-10 rounded-xl bg-white/10 disabled:opacity-30">↓</button>
-                <button type="button" aria-label="Retirer" onClick={() => { setChoosing(null); edit(items.filter((_, k) => k !== i)) }} className="min-h-10 min-w-10 rounded-xl bg-red-500/30">✕</button>
+            <li key={`b${block.start}`} className="flex flex-col gap-2 rounded-2xl border border-gold/40 bg-white/10 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="w-8 shrink-0 text-gold">{b + 1}.</span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-bold">Tableau de {n} {n > 1 ? noun[1] : noun[0]}</span>
+                  <span className="ml-2 text-sm text-cream/60">un seul écran, {total} point{total > 1 ? 's' : ''} en tout</span>
+                </span>
+                <button type="button" title="Remplacer tout le tableau par un nouveau tirage" disabled={drawing !== null}
+                  onClick={() => void draw(block.format, n, undefined, [block.start, block.end])} className={small}>
+                  {drawing === `board:${block.start}` ? '…' : '↻ Tout repiocher'}
+                </button>
+                {arrows}
+                <button type="button" aria-label="Retirer le tableau" onClick={() => removeRange(block.start, block.end)} className="min-h-10 min-w-10 rounded-xl bg-red-500/30">✕</button>
               </div>
-              {current && choosing === i ? (
-                <select aria-label="Remplacer par" value="" className={field}
-                  onChange={(e) => {
-                    const id = e.target.value
-                    if (!id) return
-                    edit(items.map((x, k) => (k === i ? { kind: 'question', questionId: id } : x)))
-                    setChoosing(null)
-                  }}>
-                  <option value="">Remplacer par… ({current.format === 'drapeaux' ? 'un autre drapeau' : 'une autre question du même jeu'})</option>
-                  {all.filter((c) => c.format === current.format && available(c)).map((c) => (
-                    <option key={c.id} value={c.id}>{c.theme} — {c.label}{usedNote(c)}</option>
-                  ))}
-                </select>
-              ) : null}
+              <ol className="flex flex-col gap-1 pl-10">
+                {items.slice(block.start, block.end + 1).map((it, k) => {
+                  const i = block.start + k
+                  const points = byId.get(it.questionId ?? '')?.points
+                  return (
+                    <li key={`q${i}`} className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-1">
+                        <span className="w-6 shrink-0 text-sm text-cream/50">{k + 1}</span>
+                        <span className="min-w-0 flex-1 truncate">{shortLabel(it)}</span>
+                        {points !== undefined ? (
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${points > 1 ? 'bg-gold font-bold text-velvet' : 'bg-white/10 text-cream/70'}`}>
+                            {points} pt{points > 1 ? 's' : ''}
+                          </span>
+                        ) : null}
+                        {questionTools(i)}
+                        <button type="button" aria-label="Retirer" onClick={() => removeRange(i, i)} className="min-h-10 min-w-10 rounded-xl bg-red-500/20">✕</button>
+                      </div>
+                      {chooser(i)}
+                    </li>
+                  )
+                })}
+              </ol>
             </li>
           )
         })}
@@ -226,7 +295,8 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
         </div>
         <p className="text-xs text-cream/60">
           Questions jamais utilisées dans un autre quiz. S&apos;il manque des drapeaux ou des têtes, ils sont créés à la volée.
-          Les 6 drapeaux vont du plus facile au plus dur : Europe, Amériques, Asie, Afrique, puis petites îles.
+          Les 6 drapeaux forment un seul tableau à l&apos;écran, du plus facile au plus dur : Europe, Amériques, Asie, Afrique, puis petites îles
+          (1 point par drapeau, 2 pour les très difficiles).
           Sur chaque question : ↻ pour une autre au hasard, « Choisir » pour en mettre une précise. Pensez à enregistrer le quiz.
         </p>
         {drawMessage ? <p role="status" className="text-sm text-gold-light">{drawMessage}</p> : null}

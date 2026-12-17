@@ -25,6 +25,7 @@ async function Body({ params, searchParams }: { params: Promise<{ id: string }>;
     theme: themeName.get(q.themeId) ?? '—',
     label: questionLabel(q),
     format: q.format,
+    points: q.points,
     // Les autres quiz seulement : celui qu'on édite ne compte pas.
     usedIn: (usage[q.id] ?? []).filter((z) => z.id !== id).map((z) => z.title),
   }))

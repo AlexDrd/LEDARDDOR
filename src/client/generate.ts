@@ -42,7 +42,7 @@ export async function requestReserve(body: { themeId: string; count: number; req
 export async function requestDraw(body: {
   format: FormatId | 'any'; count?: number; themeId?: string; quizId: string; exclude: string[]; like?: string
 }): Promise<{
-  choices: { id: string; theme: string; label: string; format: FormatId; usedIn: string[] }[]
+  choices: { id: string; theme: string; label: string; format: FormatId; points?: number; usedIn: string[] }[]
   missing: number
 }> {
   return post('/api/host/quiz/draw', body)

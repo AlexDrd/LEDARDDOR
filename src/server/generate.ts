@@ -10,7 +10,7 @@ import type { FormatId } from '@/formats/types'
 import { flagSourceUrl } from '@/lib/countries'
 import { normalizeAnswer } from '@/lib/matching'
 import { pickCountries } from '@/lib/generate/drapeaux'
-import type { FlagLevel } from '@/lib/flag-levels'
+import { flagPointsOf, type FlagLevel } from '@/lib/flag-levels'
 import { YEAR_UNIT } from '@/formats/classement/definition'
 import { bankExclusions, type BankExclusions } from '@/lib/generate/exclusions'
 import { pickFaces } from '@/lib/generate/faces'
@@ -411,8 +411,10 @@ export async function fillReserve(
       if (made.length > 0 && (e instanceof NotEnoughError || e instanceof ImagesUnavailableError)) return { created: made.length, questions: made, stopped: e.message }
       throw e
     }
-    const { id } = await deps.db.saveQuestion({ themeId: req.themeId, format, content, points: 1 })
-    const row: QuestionRow = { id, themeId: req.themeId, format, content, points: 1 }
+    // Drapeaux : 2 points pour les très difficiles ; 1 point ailleurs.
+    const points = format === 'drapeaux' ? flagPointsOf(content) : 1
+    const { id } = await deps.db.saveQuestion({ themeId: req.themeId, format, content, points })
+    const row: QuestionRow = { id, themeId: req.themeId, format, content, points }
     questions.push(row)
     made.push(row)
   }

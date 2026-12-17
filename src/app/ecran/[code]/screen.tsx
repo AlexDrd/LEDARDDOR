@@ -91,7 +91,6 @@ function Game({ code, onNext }: { code: string; onNext: (next: string) => void }
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
   const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
   useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
-  const wheel = useLinger(snapshot?.phase === 'playing' ? (snapshot.wheel ?? null) : null, 600)
   const nextCode = snapshot?.nextCode ?? null
   useEffect(() => {
     if (nextCode) onNext(nextCode)
@@ -114,6 +113,12 @@ function Game({ code, onNext }: { code: string; onNext: (next: string) => void }
     )
   }
 
+  return <TvScene snapshot={snapshot} />
+}
+
+/** Ce que montre la télé pour un instantané (partagé avec l'aperçu de l'atelier, qui rejoue une question sans partie). */
+export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
+  const wheel = useLinger(snapshot.phase === 'playing' ? (snapshot.wheel ?? null) : null, 600)
   return (
     <Stage className={shell}>
       {snapshot.phase === 'lobby' ? <Lobby snapshot={snapshot} /> : null}

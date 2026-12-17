@@ -204,6 +204,14 @@ describe('fillReserve', () => {
     expect(codes).not.toContain('fr')
     expect(saved.every((x) => x.themeId === 'geo' && x.format === 'drapeaux' && getFormat('drapeaux').schema.safeParse(x.content).success)).toBe(true)
   })
+  it('drapeaux : 2 points pour les très difficiles (îles), 1 pour les autres', async () => {
+    const hard = memoryDb()
+    await fillReserve({ themeId: 'geo', count: 3, request: { kind: 'drapeaux', level: 5 } }, { ...deps(), db: hard.db })
+    expect(hard.saved.map((x) => x.points)).toEqual([2, 2, 2])
+    const easy = memoryDb()
+    await fillReserve({ themeId: 'geo', count: 3, request: { kind: 'drapeaux', level: 1 } }, { ...deps(), db: easy.db })
+    expect(easy.saved.map((x) => x.points)).toEqual([1, 1, 1])
+  })
   it('Juste Prix : jamais deux fois le même objet dans la fournée', async () => {
     const { db, saved } = memoryDb()
     await fillReserve({ themeId: 'jp', count: 5, request: { kind: 'juste-prix', count: 4 } }, { ...deps(), db })

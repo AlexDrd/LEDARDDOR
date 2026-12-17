@@ -41,7 +41,7 @@ export async function POST(req: Request) {
         ? await drawAny(request, deps)
         : await drawQuestions({ ...request, format }, deps)
       const themeName = new Map((await listThemes(db)).map((t) => [t.id, t.name]))
-      const choices = drawn.map((q) => ({ id: q.id, theme: themeName.get(q.themeId) ?? '—', label: questionLabel(q), format: q.format, usedIn: [] }))
+      const choices = drawn.map((q) => ({ id: q.id, theme: themeName.get(q.themeId) ?? '—', label: questionLabel(q), format: q.format, points: q.points, usedIn: [] }))
       return json({ choices, missing })
     } catch (e) {
       if (e instanceof NotEnoughError) return json({ error: e.message }, 409)

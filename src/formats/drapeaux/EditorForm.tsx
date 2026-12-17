@@ -9,6 +9,7 @@ import { fetchViaServer, uploadImage, userMessage } from '@/client/image-tools'
 import { mediaUrl } from '@/client/media'
 import { btn, field } from '@/components/AtelierShell'
 import { COUNTRIES, findCountry, flagSourceUrl, suggestCountries } from '@/lib/countries'
+import { flagPoints } from '@/lib/flag-levels'
 import { ImageSourcePicker } from '../swap-face/ImageSourcePicker'
 import { validateQuestionContent } from '../registry'
 import type { EditorProps } from '../types'
@@ -17,6 +18,7 @@ import {
 } from './country-input'
 import type { DrapeauxContent } from './definition'
 import { Preview } from './Preview'
+import { TestOnScreen } from '../shared/TestOnScreen'
 
 const FIELD_LABELS: [string, string][] = [
   ['country', 'Pays'], ['flagImage', 'Drapeau'], ['aliases', 'Variantes acceptées'],
@@ -33,7 +35,8 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const [cs, setCs] = useState(() => initialCountryState(initial))
   const [anecdote, setAnecdote] = useState(initial?.anecdote ?? '')
   const [note, setNote] = useState(initial?.note ?? '')
-  const [pointsText, setPointsText] = useState(String(initialPoints))
+  // Nouvelle question : les points suivent le pays (2 pour un drapeau très difficile) tant qu'on ne les change pas.
+  const [ownPoints, setOwnPoints] = useState<string | null>(questionId ? String(initialPoints) : null)
   const [errors, setErrors] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -51,6 +54,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
 
   const recognized = findCountry(query)
   const country = officialCountry(query)
+  const pointsText = ownPoints ?? String(flagPoints(cs.countryCode))
   const content: DrapeauxContent = {
     countryCode: cs.countryCode, country, aliases: contentAliases(cs.aliasText, country), flagImage: cs.flagImage,
     ...(anecdote.trim() ? { anecdote: anecdote.trim() } : {}),
@@ -210,8 +214,12 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
           <textarea value={note} onChange={(e) => setNote(e.target.value)} className={field} rows={2} />
         </label>
         <label className="flex flex-col gap-1">Points
-          <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
+          <input type="number" min={0} value={pointsText} onChange={(e) => setOwnPoints(e.target.value)} className={`${field} w-28`} />
+          <span className="text-xs text-cream/60">
+            1 point par drapeau, 2 pour les très difficiles (Afrique hors Méditerranée, Moyen-Orient, petites îles).
+          </span>
         </label>
+        <TestOnScreen format="drapeaux" content={content} points={pointsText} />
         <Preview content={content} />
         {errors.length > 0 ? (
           <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">

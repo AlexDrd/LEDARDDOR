@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COUNTRIES } from '@/lib/countries'
-import { flagLevel, levelSpread } from '@/lib/flag-levels'
+import { flagLevel, flagPoints, flagPointsOf, levelSpread } from '@/lib/flag-levels'
 import { pickCountries } from '@/lib/generate/drapeaux'
 import { seeded } from '@/lib/generate/random'
 
@@ -24,5 +24,23 @@ describe('niveaux des drapeaux', () => {
   it('pickCountries : un seul niveau si demandé', () => {
     const out = pickCountries(new Set(), seeded(2), 4, 5)
     expect(out.map((c) => flagLevel(c.code))).toEqual([5, 5, 5, 5])
+  })
+})
+
+describe('points des drapeaux', () => {
+  it('2 points : Afrique hors Méditerranée, Moyen-Orient, petites îles', () => {
+    expect(['cm', 'er', 'mg', 'bf', 'ls'].map(flagPoints)).toEqual([2, 2, 2, 2, 2])
+    expect(['sa', 'ae', 'om', 'qa', 'ye', 'jo'].map(flagPoints)).toEqual([2, 2, 2, 2, 2, 2])
+    expect(['pw', 'tv', 'kn', 'mv'].map(flagPoints)).toEqual([2, 2, 2, 2])
+  })
+  it('1 point : le reste, dont l’Afrique méditerranéenne et les drapeaux célèbres du Proche-Orient', () => {
+    expect(['ma', 'dz', 'tn', 'ly', 'eg'].map(flagPoints)).toEqual([1, 1, 1, 1, 1])
+    expect(['tr', 'il', 'fr', 'us', 'jp', 'tm', 'bt'].map(flagPoints)).toEqual([1, 1, 1, 1, 1, 1, 1])
+    expect(flagPoints('')).toBe(1)
+  })
+  it('d’après le contenu d’une question', () => {
+    expect(flagPointsOf({ countryCode: 'er' })).toBe(2)
+    expect(flagPointsOf({ countryCode: 'ie' })).toBe(1)
+    expect(flagPointsOf(null)).toBe(1)
   })
 })

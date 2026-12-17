@@ -17,6 +17,7 @@ import type { EditorProps } from '../types'
 import type { ComparaisonContent, ComparaisonItem } from './definition'
 import { formatNumber, parseNumber } from './parse-number'
 import { Preview } from './Preview'
+import { TestOnScreen } from '../shared/TestOnScreen'
 import { InvertDirection } from '../shared/InvertDirection'
 import { invertPrompt } from '@/lib/invert-prompt'
 
@@ -265,6 +266,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
         <label className="flex flex-col gap-1">Points
           <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
         </label>
+        <TestOnScreen format="comparaison" content={content} points={pointsText} />
         <Preview content={content} />
         {errors.length > 0 ? (
           <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">

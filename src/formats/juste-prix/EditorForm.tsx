@@ -14,6 +14,7 @@ import { ItemPhoto } from '../shared/ItemPhoto'
 import type { EditorProps } from '../types'
 import { totalPrice, type JustePrixContent, type JustePrixItem } from './definition'
 import { Preview } from './Preview'
+import { TestOnScreen } from '../shared/TestOnScreen'
 import { NameSearch } from '../shared/NameSearch'
 import { euro } from './view-logic'
 
@@ -247,6 +248,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
         <label className="flex flex-col gap-1">Points
           <input type="number" min={0} value={pointsText} onChange={(e) => setPointsText(e.target.value)} className={`${field} w-28`} />
         </label>
+        <TestOnScreen format="juste-prix" content={content} points={pointsText} />
         <Preview content={content} />
         {errors.length > 0 ? (
           <ul role="alert" className="list-disc rounded-2xl bg-red-500/20 p-4 pl-8 text-red-200">
