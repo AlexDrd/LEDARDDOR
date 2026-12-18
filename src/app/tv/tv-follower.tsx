@@ -7,6 +7,7 @@ import { shouldSwitch } from '@/client/cast'
 import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
 import { TrophyScene } from '@/components/TrophyScene'
+import { Confetti } from '../ecran/[code]/Confetti'
 import { Screen } from '../ecran/[code]/screen'
 import { InstallTvApp } from './install-tv-app'
 
@@ -64,9 +65,10 @@ export function TvFollower() {
         className="w-full cursor-pointer focus:outline-none"
       >
         <Stage as="div" className={shell}>
-          <TrophyScene className="h-[40vh] w-[52vh]" />
-          <Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" />
-          <p className="mt-4 text-3xl tracking-[0.3em] text-gold-light">APPUYEZ SUR OK POUR PRÉPARER LA TÉLÉ</p>
+          <Confetti />
+          <TrophyScene className="relative h-[40vh] w-[52vh]" />
+          <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
+          <p className="relative mt-4 text-3xl tracking-[0.3em] text-gold-light">APPUYEZ SUR OK POUR PRÉPARER LA TÉLÉ</p>
         </Stage>
       </button>
       {/* Hors du grand bouton : toucher « Installer » ne prépare pas la télé. */}
@@ -77,10 +79,11 @@ export function TvFollower() {
   if (!base) {
     return (
       <Stage as="div" className={shell}>
-        <TrophyScene className="h-[40vh] w-[52vh]" />
-        <Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" />
-        <p className="mt-4 text-3xl tracking-[0.3em] text-gold-light">LA TÉLÉ EST PRÊTE</p>
-        <p className="font-elegant text-4xl italic text-cream/80">La soirée s&apos;affichera ici dès qu&apos;elle sera créée.</p>
+        <Confetti />
+        <TrophyScene className="relative h-[40vh] w-[52vh]" />
+        <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
+        <p className="relative mt-4 text-3xl tracking-[0.3em] text-gold-light">LA TÉLÉ EST PRÊTE</p>
+        <p className="relative font-elegant text-4xl italic text-cream/80">La soirée s&apos;affichera ici dès qu&apos;elle sera créée.</p>
       </Stage>
     )
   }

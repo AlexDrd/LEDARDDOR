@@ -1,12 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { JokerWheel } from '@/components/JokerWheel'
 import { DrapeauxCover } from '@/formats/drapeaux/ScreenView'
 import { RacisteCover } from '@/formats/raciste/ScreenView'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
-import { unlockAudio } from '@/client/audio'
+import { soundBlocked, subscribeSound, unlockAudio } from '@/client/audio'
+import { preloadAmbiance } from '@/client/ambiance'
 import { fitTvViewport, keepAwake } from '@/client/presentation'
 import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
@@ -20,11 +21,16 @@ import { Stage } from '@/components/theme/Stage'
 import { textOn } from '@/lib/team-colors'
 import { Confetti } from './Confetti'
 import { GoldDust } from './GoldDust'
+import { FxLayer } from './FxLayer'
+import { LiveFx } from './LiveFx'
 import { ScoresIntermission } from './ScoresIntermission'
 import { CurtainSweep, GameIntro } from '@/components/GameIntro'
 
 // Une télé ne défile pas : la page est figée à la taille de la fenêtre.
 const shell = 'flex h-dvh w-full flex-col items-center justify-center gap-6 overflow-hidden px-[4.5%] py-6 text-cream'
+
+/** Durée de l'écran d'accueil (statuette et confettis) avant le salon. */
+const WELCOME_MS = 8000
 
 async function fetchPublic(code: string): Promise<PublicSnapshot> {
   const res = await fetch(`/api/games/${code}`, { cache: 'no-store' })
@@ -33,7 +39,7 @@ async function fetchPublic(code: string): Promise<PublicSnapshot> {
 }
 
 /**
- * `autoLaunch` : pas de clic de lancement (écran diffusé sur une Chromecast, ou page /tv déjà validée).
+ * `autoLaunch` : pas d'écran d'accueil (écran diffusé sur une Chromecast, ou page /tv déjà validée).
  * `onCodeChange` : appelé quand l'écran suit la partie suivante ; fourni, l'adresse de la page n'est pas changée (page /tv).
  */
 export function Screen({ code, autoLaunch = false, onCodeChange }: { code: string; autoLaunch?: boolean; onCodeChange?: (code: string) => void }) {
@@ -45,10 +51,24 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
     else window.history.replaceState(null, '', `/ecran/${next}${window.location.search}`)
     setCurrent(next)
   }, [onCodeChange])
-  // Lancé sans clic : on tente quand même d'activer le son (une Chromecast l'autorise en général).
+  // Lancé sans clic : on tente quand même d'activer le son (une Chromecast l'autorise en général) ;
+  // sinon le premier clic ou la première touche, n'importe où et n'importe quand, l'active.
   useEffect(() => {
-    if (autoLaunch) unlockAudio()
-  }, [autoLaunch])
+    if (launched) unlockAudio()
+    const unlock = () => { unlockAudio() }
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [launched])
+  // L'écran d'accueil passe tout seul au salon (un clic l'abrège).
+  useEffect(() => {
+    if (launched) return
+    const id = setTimeout(() => setLaunched(true), WELCOME_MS)
+    return () => clearTimeout(id)
+  }, [launched])
 
   // Sur un téléphone (écran dupliqué sur la télé) : page dessinée comme sur une télé puis réduite pour tenir.
   // Jamais le plein écran de Chrome : il remet la page à la taille du téléphone (tout paraît zoomé) ;
@@ -67,9 +87,9 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
     return (
       <button type="button" onClick={launch} className="w-full cursor-pointer">
         <Stage as="div" className={shell}>
-          <TrophyScene className="h-[40vh] w-[52vh]" />
-          <Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" />
-          <p className="mt-4 text-3xl tracking-[0.3em] text-gold-light">CLIQUEZ POUR LANCER LA SOIRÉE</p>
+          <Confetti />
+          <TrophyScene className="relative h-[46vh] w-[60vh]" />
+          <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
         </Stage>
       </button>
     )
@@ -114,11 +134,18 @@ function Game({ code, onNext }: { code: string; onNext: (next: string) => void }
     )
   }
 
-  return <TvScene snapshot={snapshot} />
+  return (
+    <>
+      <TvScene snapshot={snapshot} />
+      <LiveFx code={code} snapshot={snapshot} />
+    </>
+  )
 }
 
 /** Ce que montre la télé pour un instantané (partagé avec l'aperçu de l'atelier, qui rejoue une question sans partie). */
 export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
+  // Sons et image de l'organisateur chargés d'avance : ils partent sans attendre le réseau.
+  useEffect(() => { void preloadAmbiance() }, [])
   const wheel = useLinger(snapshot.phase === 'playing' ? (snapshot.wheel ?? null) : null, 600)
   return (
     <Stage className={shell}>
@@ -128,7 +155,7 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
       {wheel.shown ? (
         // Pas de <Stage> ici : sa classe `relative` l'emporterait sur `fixed`.
         <div className={`velvet-stage fixed inset-0 z-20 ${wheel.leaving ? 'pointer-events-none' : 'tv-fade-in'}`}>
-          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} leaving={wheel.leaving} />
+          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} leaving={wheel.leaving} locked={!!snapshot.wheelLocked} />
         </div>
       ) : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
@@ -136,6 +163,7 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
           <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} />
         </Stage>
       ) : null}
+      <FxLayer fx={snapshot.fx} teams={snapshot.teams} />
     </Stage>
   )
 }
@@ -179,7 +207,7 @@ function NameList({ names, capacity, cols, muted }: { names: string[]; capacity:
   )
 }
 
-function TeamColumn({ teams, rows }: { teams: TeamView[]; rows: number }) {
+function TeamColumn({ teams, rows, jingles }: { teams: TeamView[]; rows: number; jingles: PublicSnapshot['jingles'] }) {
   // Deux équipes empilées se partagent la hauteur (une ligne de titre en plus par carte).
   const perCard = teams.length > 1 ? Math.max(2, Math.floor((rows - 1) / 2)) : rows
   return (
@@ -192,6 +220,7 @@ function TeamColumn({ teams, rows }: { teams: TeamView[]; rows: number }) {
         >
           <p className="mt-2 flex items-center justify-between gap-4 leading-none">
             <span className="truncate font-display text-5xl font-black text-cream">{t.name}</span>
+            {jingles?.[t.id] ? <span role="img" aria-label="Cri d'équipe enregistré" className="tv-fade-in ml-auto shrink-0 text-4xl leading-none">📣</span> : null}
             <span
               className="flex h-14 min-w-14 shrink-0 items-center justify-center rounded-full px-3 font-display text-3xl font-black shadow-[0_0_0_3px_#C9A24B]"
               style={{ backgroundColor: t.color, color: textOn(t.color) }}
@@ -206,6 +235,13 @@ function TeamColumn({ teams, rows }: { teams: TeamView[]; rows: number }) {
   )
 }
 
+/** Discret, au salon seulement : le navigateur attend un clic pour autoriser les sons de la soirée. */
+function SoundHint() {
+  const blocked = useSyncExternalStore(subscribeSound, soundBlocked, () => false)
+  if (!blocked) return null
+  return <p className="fixed bottom-3 right-[4%] text-xl text-cream/60">🔇 Un clic sur l&apos;écran active le son</p>
+}
+
 function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
   // Rendu uniquement après le clic de lancement (donc côté navigateur).
   const origin = window.location.origin
@@ -217,6 +253,7 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
   const connected = snapshot.unassigned.length + snapshot.teams.reduce((n, t) => n + t.players, 0)
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-6">
+      <SoundHint />
       <div className="flex items-center gap-14">
         <QrJoin url={url} size={280} />
         <div className="flex flex-col items-center gap-2">
@@ -231,7 +268,7 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
       </div>
       <p className="font-display text-3xl font-black tracking-[0.3em] gold-text">LES NOMMÉS</p>
       <div className="flex w-full min-h-0 flex-1 justify-center gap-6">
-        <TeamColumn teams={left} rows={rows} />
+        <TeamColumn teams={left} rows={rows} jingles={snapshot.jingles} />
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-3xl border-4 border-dashed border-gold/40 p-6">
           <p className="flex items-baseline justify-between gap-4 leading-none">
             <span className="font-display text-4xl font-black text-cream/80">SANS ÉQUIPE</span>
@@ -240,7 +277,7 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
           <p className="font-elegant text-3xl italic text-gold-light">{connected} invité{connected > 1 ? 's' : ''} arrivé{connected > 1 ? 's' : ''}</p>
           <NameList names={snapshot.unassigned} capacity={Math.max(2, (rows - 1) * 2)} cols={2} muted />
         </div>
-        <TeamColumn teams={right} rows={rows} />
+        <TeamColumn teams={right} rows={rows} jingles={snapshot.jingles} />
       </div>
     </div>
   )

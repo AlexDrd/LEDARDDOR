@@ -1,3 +1,4 @@
+import { jinglePath } from '@/lib/jingle'
 import { SupabaseBroadcaster } from './broadcaster'
 import type { Deps } from './game-service'
 import { requireEnv, getSupabaseAdmin } from './supabase-admin'
@@ -12,5 +13,11 @@ export function getDeps(): Deps {
     broadcaster: new SupabaseBroadcaster(requireEnv('NEXT_PUBLIC_SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY')),
   }
   g.__dardDeps.introScreens = true
+  g.__dardDeps.wrongFx = Math.random
+  g.__dardDeps.saveJingle = async (file, wav) => {
+    const { error } = await getSupabaseAdmin().storage.from('media')
+      .upload(jinglePath(file), wav, { contentType: 'audio/wav', upsert: true, cacheControl: '60' })
+    if (error) throw new Error(`cri d’équipe : ${error.message}`)
+  }
   return g.__dardDeps
 }

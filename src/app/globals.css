@@ -135,6 +135,64 @@ h1 {
   100% { opacity: 1; transform: scale(1); }
 }
 .wheel-pop { animation: wheel-pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+/* Swap face : la vraie photo jaillit de derrière la photo échangée en tournoyant, rebondit, puis son nom arrive. */
+@keyframes swap-spin-in {
+  0% { opacity: 0; transform: translateX(var(--swap-from)) rotate(var(--swap-turn)) scale(0.1); }
+  12% { opacity: 1; }
+  72% { opacity: 1; transform: translateX(0) rotate(0deg) scale(1.18); }
+  86% { transform: translateX(0) rotate(-5deg) scale(0.95); }
+  100% { opacity: 1; transform: translateX(0) rotate(0deg) scale(1); }
+}
+.swap-spin-in { animation: swap-spin-in 1.5s cubic-bezier(0.25, 0.7, 0.35, 1) both; }
+.swap-name-in { animation: wheel-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+/* Singe gêné : il passe la tête dans le coin, regarde la mauvaise réponse, et s'éclipse (2 s). */
+@keyframes awkward-peek {
+  0% { opacity: 0; transform: translateX(110%); }
+  14%, 84% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(110%); }
+}
+.awkward-peek { animation: awkward-peek 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
+@keyframes awkward-peek-left {
+  0% { opacity: 0; transform: translateX(-110%); }
+  14%, 84% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(-110%); }
+}
+.awkward-peek-left { animation: awkward-peek-left 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
+@keyframes awkward-drop {
+  0% { opacity: 0; transform: translateY(-110%); }
+  14%, 84% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-110%); }
+}
+.awkward-drop { animation: awkward-drop 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
+/* Ses variantes : zoom lent, panique, vieux film, demi-tour (tourne la tête puis revient). */
+@keyframes awkward-zoom { from { transform: scale(0.85); } to { transform: scale(1.2); } }
+.awkward-zoom { transform-origin: bottom; animation: awkward-zoom 2.1s linear both; }
+@keyframes awkward-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-0.5vh, 0.3vh) rotate(-4deg); }
+  75% { transform: translate(0.5vh, -0.3vh) rotate(4deg); }
+}
+.awkward-shake { animation: awkward-shake 0.14s linear infinite; }
+@keyframes awkward-flicker { 0%, 100% { opacity: 1; } 45% { opacity: 0.75; } 50% { opacity: 1; } 80% { opacity: 0.85; } }
+.awkward-flicker { animation: awkward-flicker 0.35s linear infinite; }
+@keyframes awkward-turn {
+  0%, 30% { transform: scaleX(-1); }
+  55%, 100% { transform: scaleX(1); }
+}
+.awkward-turn { animation: awkward-turn 2.1s ease-in-out both; }
+/* Rappel à l'ordre : le bandeau surgit, le bateau tangue. */
+@keyframes horn-banner {
+  0% { opacity: 0; transform: scale(0.5); }
+  8% { opacity: 1; transform: scale(1.08); }
+  14%, 90% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.9); }
+}
+.horn-banner { animation: horn-banner 4s ease-out both; }
+@keyframes horn-boat {
+  0%, 100% { transform: rotate(-9deg) translateY(0); }
+  50% { transform: rotate(9deg) translateY(-1.5vh); }
+}
+.horn-boat { animation: horn-boat 1s ease-in-out infinite; }
 /* Orthographe : le mot épelé s'affiche en grand, puis file rejoindre l'historique en bas. */
 @keyframes spell-fly {
   0% { opacity: 0; transform: scale(0.85); }
@@ -150,6 +208,7 @@ h1 {
   .tv-fade-in { animation-duration: 0.01s; }
   .spell-fly { animation: none; opacity: 0; }
   .wheel-pop, .wheel-enter, .wheel-side { animation: none; }
+  .swap-spin-in, .swap-name-in, .awkward-peek, .awkward-peek-left, .awkward-drop, .awkward-zoom, .awkward-shake, .awkward-flicker, .awkward-turn, .horn-banner, .horn-boat { animation: none; }
   .wheel-exit { animation-duration: 0.01s; }
   .spell-land, .spell-next { animation: none; }
   .tv-confetti { display: none; }
@@ -208,6 +267,37 @@ h1 {
 }
 .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
 
+/* Réactions des joueurs : elles montent en se balançant, la tomate est lancée et s'écrase (durées : LiveFx). */
+@keyframes react-float {
+  0% { transform: translate(0, 104vh) rotate(0deg) scale(0.6); opacity: 0; }
+  8% { opacity: 1; }
+  35% { transform: translate(var(--drift), 62vh) rotate(var(--tilt)) scale(1); }
+  70% { transform: translate(calc(var(--drift) * -0.5), 24vh) rotate(calc(var(--tilt) * -0.6)) scale(1); opacity: 1; }
+  100% { transform: translate(var(--drift), -12vh) rotate(var(--tilt)) scale(0.9); opacity: 0; }
+}
+.react-float { animation: react-float 4.1s ease-out both; }
+@keyframes react-throw {
+  0% { transform: translate(var(--drift), 106vh) rotate(-260deg) scale(2); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1); }
+  17% { transform: translate(0, var(--y)) rotate(0deg) scale(1); }
+  20% { transform: translate(0, var(--y)) scale(1.7, 0.6); }
+  26% { transform: translate(0, var(--y)) scale(1.25, 1.05); }
+  50% { transform: translate(0, calc(var(--y) + 2vh)) scale(1.2, 1.1); opacity: 1; }
+  100% { transform: translate(0, calc(var(--y) + 22vh)) scale(1.05, 1.4); opacity: 0; }
+}
+.react-throw { animation: react-throw 4.1s ease-in both; }
+@keyframes react-pop { 0% { transform: scale(1); } 35% { transform: translateY(-14px) scale(1.35); } 100% { transform: none; } }
+.react-pop { display: inline-block; animation: react-pop 0.5s ease-out; }
+/* Cri d'équipe : le bandeau salue puis s'efface ; jauge de l'enregistrement sur le téléphone. */
+@keyframes cry-banner {
+  0% { transform: translate(-50%, 160%) scale(0.8); opacity: 0; }
+  10% { transform: translate(-50%, 0) scale(1.06); opacity: 1; }
+  16%, 88% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, 60%); opacity: 0; }
+}
+.cry-banner { animation: cry-banner 4.5s ease-out both; }
+@keyframes cry-gauge { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.cry-gauge { transform-origin: left center; animation: cry-gauge linear both; }
+
 /* Entracte des scores : la jauge se remplit quand la plaque entre en scène. */
 @keyframes intermission-gauge { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .intermission-gauge { transform-origin: left center; animation: intermission-gauge 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
@@ -218,6 +308,9 @@ h1 {
   .curtain-rise, .curtain-rise-late { animation: none; }
   .twinkle { animation: none; opacity: 0.8; }
   .intermission-gauge { animation: none; }
+  .react-float, .react-throw { animation: none; transform: translateY(var(--y)); }
+  .react-pop { animation: none; }
+  .cry-banner { animation: none; transform: translateX(-50%); }
 }
 
 /* Accueil proportionnel à l'écran : tout ce qui est en em grandit avec la fenêtre (16 px sur téléphone). */

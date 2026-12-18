@@ -44,7 +44,7 @@ describe('légende de la roue', () => {
   it('une ligne par case différente, ×2 pour les doublons, bonus puis neutre puis malus', () => {
     const all = WHEEL_SEGMENTS.map((_, i) => i)
     const rows = wheelLegend(all)
-    expect(rows.find((r) => r.segment.label === '+1 point')?.count).toBe(2)
+    expect(rows.find((r) => r.segment.label === '1 Ortolan dans le gosier')?.count).toBe(2)
     expect(rows.reduce((n, r) => n + r.count, 0)).toBe(WHEEL_SEGMENTS.length)
     const tones = rows.map((r) => r.segment.tone)
     expect(tones.indexOf('malus')).toBeGreaterThan(tones.lastIndexOf('bonus'))

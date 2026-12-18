@@ -3,6 +3,7 @@ import { requireHost } from '@/server/auth'
 import { getDeps } from '@/server/deps'
 import { hostAction, type HostCommand } from '@/server/game-service'
 import { handleError, json, normalizeCode, readJson, type Ctx } from '@/server/http'
+import { AMBIANCE_SWITCHES } from '@/lib/ambiance'
 import { HEX_COLOR } from '@/lib/team-colors'
 
 const Command = z.discriminatedUnion('type', [
@@ -46,6 +47,10 @@ const Command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('wheelRespin'), spin: z.number().int().min(1).max(100000) }),
   z.object({ type: z.literal('wheelApply'), spin: z.number().int().min(1).max(100000) }),
   z.object({ type: z.literal('wheelClose') }),
+  z.object({ type: z.literal('horn') }),
+  z.object({ type: z.literal('ambiance'), key: z.enum(AMBIANCE_SWITCHES), on: z.boolean() }),
+  z.object({ type: z.literal('jingleMute'), teamId: z.uuid(), muted: z.boolean() }),
+  z.object({ type: z.literal('wheelLock'), locked: z.boolean() }),
   z.object({
     type: z.literal('adjustScore'),
     teamId: z.uuid(),

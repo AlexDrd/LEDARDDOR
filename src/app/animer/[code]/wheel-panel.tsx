@@ -12,6 +12,7 @@ export type WheelCommand =
   | { type: 'wheelRespin'; spin: number }
   | { type: 'wheelApply'; spin: number }
   | { type: 'wheelClose' }
+  | { type: 'wheelLock'; locked: boolean }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
@@ -21,7 +22,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
  * puis appliquer la case, relancer ou ranger la roue.
  */
 export function WheelPanel({ snapshot, busy, run }: {
-  snapshot: Pick<PublicSnapshot, 'wheel' | 'wheelSpins' | 'teams'>
+  snapshot: Pick<PublicSnapshot, 'wheel' | 'wheelSpins' | 'wheelLocked' | 'teams'>
   busy: string | null
   run: (key: string, cmd: WheelCommand) => Promise<boolean>
 }) {
@@ -38,6 +39,19 @@ export function WheelPanel({ snapshot, busy, run }: {
     sentFor.current = wheel.spin
     void run('wheel', { type: 'wheelApply', spin: wheel.spin })
   }, [landed, wheel, run])
+
+  const locked = !!snapshot.wheelLocked
+  const lock = (
+    <button
+      type="button"
+      disabled={busy === 'wheelLock'}
+      aria-pressed={locked}
+      onClick={() => void run('wheelLock', { type: 'wheelLock', locked: !locked })}
+      className={`min-h-12 rounded-2xl border-2 px-3 text-base font-bold disabled:opacity-40 ${locked ? 'border-red-300/70 bg-red-950/50 text-red-200' : 'border-gold/50 text-gold-light'}`}
+    >
+      {locked ? '🔒 Roue bloquée aux joueurs · rendre la main' : '🔓 Joueurs libres de l’invoquer · bloquer'}
+    </button>
+  )
 
   if (!wheel) {
     const open = (t: TeamView) => {
@@ -66,7 +80,8 @@ export function WheelPanel({ snapshot, busy, run }: {
             )
           })}
         </div>
-        <p className="text-xs text-cream/60">Affiche la roue sur la télé, sans la lancer.</p>
+        <p className="text-xs text-cream/60">Affiche la roue sur la télé, sans la lancer. Entre deux questions, les joueurs peuvent aussi l’invoquer.</p>
+        {lock}
       </section>
     )
   }
@@ -79,6 +94,12 @@ export function WheelPanel({ snapshot, busy, run }: {
     <section className={card} aria-label="Roue des jokers">
       <p className="text-sm tracking-[0.3em] text-gold-light">🎡 ROUE POUR {name(wheel.teamId).toUpperCase()}{wheel.respin ? ' · RELANCE' : ''}</p>
       {idle ? (
+        <p className="text-sm text-cream/75">
+          {wheel.calledBy ? `Invoquée par ${wheel.calledBy}. ` : ''}
+          {locked ? 'Téléphones bloqués : toi seul peux la lancer.' : 'L’équipe la lance ou la range depuis ses téléphones : le premier qui appuie décide. Tu peux aussi le faire :'}
+        </p>
+      ) : null}
+      {idle ? (
         <button
           type="button"
           disabled={off}
@@ -88,7 +109,7 @@ export function WheelPanel({ snapshot, busy, run }: {
           🎡 Lancer la roue
         </button>
       ) : spinning || !seg ? (
-        <p className="font-elegant text-2xl italic text-cream/80">La roue tourne…</p>
+        <p className="font-elegant text-2xl italic text-cream/80">La roue tourne…{wheel.by ? ` (lancée par ${wheel.by})` : ''}</p>
       ) : (
         <>
           <p className="flex items-center gap-3 text-2xl font-bold">
@@ -137,6 +158,7 @@ export function WheelPanel({ snapshot, busy, run }: {
       >
         Ranger la roue
       </button>
+      {lock}
     </section>
   )
 }

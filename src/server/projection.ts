@@ -2,6 +2,8 @@ import { computeScores } from '@/engine/scores'
 import { duelStatus, turnLog, type DuelJudgement, type DuelStatus } from '@/engine/duel'
 import { turnTeamId } from '@/engine/turns'
 import type { GameState, ItemMeta } from '@/engine/types'
+import { answerShown } from '@/engine/moments'
+import { ambianceOn } from '@/lib/ambiance'
 import { reduceHost } from '@/engine/reducer'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
@@ -185,7 +187,9 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
   }
   return {
     code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, closed: !!s.closed, overlay: s.overlay, nextCode: s.nextCode ?? null,
-    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {},
+    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {}, wheelLocked: !!s.wheelLocked, fx: s.fx ?? {},
+    jingles: s.jingles ?? {}, ambiance: s.ambiance ?? {},
+    reactionsOpen: ambianceOn(s.ambiance, 'reactions') && answerShown(s, row ? buildMetas([row])[0] : undefined),
     teams: teams.map((t) => {
       const ps = players.filter((p) => p.teamId === t.id)
       return { id: t.id, name: t.name, color: t.color, score: scores[t.id] ?? 0, players: ps.length, nicknames: ps.map((p) => p.nickname) }

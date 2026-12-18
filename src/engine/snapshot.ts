@@ -15,6 +15,14 @@ export interface PublicSnapshot {
   /** Roue des jokers à l'écran, sinon null ; tours déjà utilisés par équipe. */
   wheel: GameState['wheel'] | null
   wheelSpins: Record<string, number>
+  /** L'animateur a bloqué la roue sur les téléphones. */
+  wheelLocked?: boolean
+  /** Effets d'ambiance (corne de bateau, singe gêné) : joués par la télé quand ils sont récents. */
+  fx?: GameState['fx']
+  jingles?: GameState['jingles']
+  ambiance?: GameState['ambiance']
+  /** La réponse est tombée et l'animateur laisse faire : les joueurs peuvent envoyer des réactions. */
+  reactionsOpen?: boolean
   /** Partie suivante (lancée depuis cette partie terminée), sinon null. */
   nextCode: string | null
   teams: TeamView[]

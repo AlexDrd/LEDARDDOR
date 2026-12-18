@@ -16,10 +16,13 @@ import { DUEL_TIMER_SECONDS } from '@/formats/duel/definition'
 import { generateGameCode, generatePlayerToken, hashToken } from '@/lib/codes'
 import { HEX_COLOR } from '@/lib/team-colors'
 import { matchesAnswer } from '@/lib/matching'
-import { gameTopic, hostTopic, type Broadcaster } from './broadcaster'
+import { fxTopic, gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
 import { buildOutline, withBoards, withIntros } from './quiz-rows'
-import { WHEEL_SEGMENTS, pickSegment, wheelScoreChanges } from '@/lib/wheel'
+import { WHEEL_SEGMENTS, canCallWheel, pickSegment, wheelScoreChanges } from '@/lib/wheel'
+import { HORN_GAP_MS, ambianceOn, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
+import { isJingleWav } from '@/lib/jingle'
+import { answerShown } from '@/engine/moments'
 import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
 export interface Deps {
@@ -29,6 +32,10 @@ export interface Deps {
   introScreens?: boolean
   /** Mots de référence (tests) ; par défaut la base de référence. */
   reference?: Pick<RefDatasets, 'words'>
+  /** Hasard du singe gêné sur les mauvaises réponses (activé en production ; absent : jamais de singe). */
+  wrongFx?: () => number
+  /** Range le cri d'une équipe (fichier à son nom, remplacé à chaque enregistrement). */
+  saveJingle?: (file: string, wav: ArrayBuffer) => Promise<void>
 }
 
 /** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
@@ -66,6 +73,14 @@ export type HostCommand =
   /** Applique au score la case tirée par la roue `spin` (une seule fois). */
   | { type: 'wheelApply'; spin: number }
   | { type: 'wheelClose' }
+  /** Bloque (ou rend) la roue aux téléphones des joueurs : ni l'appeler, ni la lancer, ni la ranger. */
+  | { type: 'wheelLock'; locked: boolean }
+  /** Rappel à l'ordre : corne de bateau et bandeau sur la télé. */
+  | { type: 'horn' }
+  /** Coupe ou remet les cris d'équipe, la musique d'attente ou les réactions. */
+  | { type: 'ambiance'; key: AmbianceSwitch; on: boolean }
+  /** Coupe (ou rend) le cri d'une seule équipe. */
+  | { type: 'jingleMute'; teamId: string; muted: boolean }
 
 async function load(d: Deps, code: string): Promise<GameRow> {
   const g = await d.store.getGameByCode(code)
@@ -144,6 +159,12 @@ export async function startNextGame(d: Deps, code: string, quizId: string): Prom
   const teamOf = new Map(teams.map((t, i) => [t.id, fresh[i]?.id ?? null]))
   for (const p of await d.store.listPlayers(g.id)) {
     await d.store.createPlayer({ gameId: ng.id, teamId: p.teamId ? (teamOf.get(p.teamId) ?? null) : null, nickname: p.nickname, tokenHash: p.tokenHash })
+  }
+  // Les cris d'équipe et les réglages d'ambiance suivent dans la nouvelle partie.
+  const { jingles, ambiance } = g.state
+  if (jingles || ambiance) {
+    const kept = Object.entries(jingles ?? {}).flatMap(([id, j]) => { const to = teamOf.get(id); return to ? [[to, j] as const] : [] })
+    await commitIfChanged(d, created.code, async (cur) => ({ ...cur.state, jingles: Object.fromEntries(kept), ...(ambiance ? { ambiance } : {}) }))
   }
   let next = created.code
   await commitIfChanged(d, code, async (cur) => {
@@ -443,7 +464,12 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   const accepted = matchesAnswer(text, speed.acceptedAnswers(q.content), { anyOrder: speed.anyOrder })
   const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: s.round.key, playerId: p.id, teamId: p.teamId, text, accepted })
   if (!accepted) {
-    await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
+    await Promise.all([
+      d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt),
+      // La télé sait que la salle répond (musique d'attente) ; le texte, lui, ne sort pas.
+      d.broadcaster.send(fxTopic(code), 'answer', {}),
+    ])
+    await maybeShowWrong(d, code, g, { teamId: p.teamId, text, accepted: speed.acceptedAnswers(q.content) })
     return 'wrong'
   }
   // Réclamer la victoire d'abord (course entre équipes), diffuser la tentative ensuite.
@@ -451,6 +477,27 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
     return (await winRound(d, code, g, rows, { teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' })) ? 'won' : 'too_late'
   } finally {
     await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
+  }
+}
+
+/** De temps en temps, montre la mauvaise réponse à la télé avec le singe gêné. Décoratif : un échec ne gêne jamais la réponse. */
+async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: string; text: string; accepted: string[] }): Promise<void> {
+  if (!d.wrongFx) return
+  const key = g.state.round?.key
+  // Tiré une seule fois par réponse (une reprise sur conflit ne retente pas sa chance).
+  const draw = d.wrongFx()
+  if (wrongFxText({ ...a, draw, lastAt: g.state.fx?.wrong?.at, now: Date.now() }) === null) return
+  try {
+    await commitIfChanged(d, code, async (cur) => {
+      const st = cur.state
+      if (st.phase !== 'playing' || st.round?.key !== key || st.round?.status !== 'open') return null
+      const at = Date.now()
+      const text = wrongFxText({ ...a, draw, lastAt: st.fx?.wrong?.at, now: at })
+      if (text === null) return null
+      return { ...st, fx: { ...st.fx, wrong: { n: (st.fx?.wrong?.n ?? 0) + 1, at, teamId: a.teamId, text } } }
+    })
+  } catch (e) {
+    console.warn('Singe gêné non affiché', e)
   }
 }
 
@@ -554,14 +601,15 @@ async function addDuelWords(d: Deps, code: string, g: GameRow, cmd: Extract<Host
 type WheelCmd = Extract<HostCommand, { type: 'wheelOpen' | 'wheelSpin' | 'wheelRespin' | 'wheelApply' | 'wheelClose' }>
 
 /** Nouvel état après une commande de roue (null : rien à faire). Le tirage se fait ici, au serveur : tous les écrans voient la même case. */
-export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheelApply' }>, now: number, rand: () => number = Math.random): GameState | null {
+export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheelApply' }>, now: number, rand: () => number = Math.random, by?: string): GameState | null {
   const w = st.wheel
   if (cmd.type === 'wheelClose') return w ? { ...st, wheel: undefined } : null
   if (cmd.type === 'wheelOpen') {
     if (st.phase !== 'playing') throw new ValidationError('La roue tourne pendant la partie')
     // Toujours toutes les cases, dans le même ordre : la roue est la même d'un tirage à l'autre.
     const pool = WHEEL_SEGMENTS.map((_, i) => i)
-    return { ...st, wheel: { spin: (w?.spin ?? 0) + 1, teamId: cmd.teamId, pool, segment: null, startedAt: null } }
+    const spin = Math.max(w?.spin ?? 0, st.wheelCount ?? 0) + 1
+    return { ...st, wheelCount: spin, wheel: { spin, teamId: cmd.teamId, pool, segment: null, startedAt: null } }
   }
   if (!w || w.spin !== cmd.spin) return null
   if (cmd.type === 'wheelSpin') {
@@ -570,13 +618,73 @@ export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheel
     const spins = st.wheelSpins ?? {}
     return {
       ...st,
-      wheel: { ...w, segment, startedAt: now },
+      wheel: { ...w, segment, startedAt: now, ...(by ? { by } : {}) },
       wheelSpins: w.respin ? spins : { ...spins, [w.teamId]: (spins[w.teamId] ?? 0) + 1 },
     }
   }
   // Relance : seulement sur une case Relance tirée ; la même roue revient, prête à tourner.
   if (w.segment === null || WHEEL_SEGMENTS[w.segment]?.effect.kind !== 'respin') return null
-  return { ...st, wheel: { spin: w.spin + 1, teamId: w.teamId, pool: w.pool, segment: null, startedAt: null, respin: true } }
+  return { ...st, wheelCount: w.spin + 1, wheel: { spin: w.spin + 1, teamId: w.teamId, pool: w.pool, segment: null, startedAt: null, respin: true } }
+}
+
+/**
+ * La roue depuis le téléphone d'un joueur, toujours pour son équipe : la faire venir entre deux questions (`open`),
+ * la lancer (`spin`) ou la ranger sans la lancer (`close`, aucun tour perdu). Le premier qui appuie décide.
+ * `false` : pas le moment, trop tard, ou roue bloquée par l'animateur (qui garde ses propres boutons).
+ */
+export async function playerWheel(d: Deps, code: string, token: string, spin: number, choice: 'open' | 'spin' | 'close'): Promise<boolean> {
+  const g = await load(d, code)
+  const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
+  if (!p) throw new NotFoundError('Joueur introuvable')
+  const teamId = p.teamId
+  const metas = choice === 'open' ? buildMetas(await quizRows(d, g.quizId)) : []
+  return commitIfChanged(d, code, async (cur) => {
+    const st = cur.state
+    if (st.wheelLocked) return null
+    if (choice === 'open') {
+      const meta = metas[st.index]
+      const current = meta ? { kind: meta.kind, step: st.step, steps: meta.steps, roundOpen: st.round?.status === 'open' } : null
+      if (!teamId || !canCallWheel({ phase: st.phase, wheel: st.wheel, locked: false, used: st.wheelSpins?.[teamId] ?? 0, current })) return null
+      const next = wheelReduce(st, { type: 'wheelOpen', teamId }, Date.now())
+      return next?.wheel ? { ...next, wheel: { ...next.wheel, calledBy: p.nickname } } : null
+    }
+    if (st.phase !== 'playing' || !st.wheel) return null
+    if (st.wheel.teamId !== p.teamId) throw new ValidationError('La roue est pour une autre équipe')
+    if (choice === 'spin') return wheelReduce(st, { type: 'wheelSpin', spin }, Date.now(), Math.random, p.nickname)
+    // Une roue lancée ne se range plus d'un téléphone : on assume.
+    return st.wheel.spin === spin && st.wheel.segment === null ? { ...st, wheel: undefined } : null
+  })
+}
+
+/** Réaction d'un joueur, seulement une fois la réponse tombée : diffusée à la télé, jamais enregistrée. */
+export async function sendReaction(d: Deps, code: string, token: string, reaction: ReactionSlot): Promise<boolean> {
+  const g = await load(d, code)
+  const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
+  if (!p) throw new NotFoundError('Joueur introuvable')
+  if (!p.teamId || !ambianceOn(g.state.ambiance, 'reactions')) return false
+  const row = g.state.phase === 'playing' ? (await quizRows(d, g.quizId))[g.state.index] : undefined
+  if (!answerShown(g.state, row ? buildMetas([row])[0] : undefined)) return false
+  await d.broadcaster.send(fxTopic(code), 'reaction', { reaction, nickname: p.nickname, teamId: p.teamId })
+  return true
+}
+
+/** Enregistre le cri de l'équipe du joueur (le dernier enregistré remplace le précédent). */
+export async function setTeamJingle(d: Deps, code: string, token: string, wav: ArrayBuffer): Promise<void> {
+  const g = await load(d, code)
+  const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
+  if (!p) throw new NotFoundError('Joueur introuvable')
+  const teamId = p.teamId
+  if (!teamId) throw new ValidationError('Pas encore d’équipe : l’animateur doit te placer')
+  if (g.state.phase === 'ended') throw new ValidationError('La partie est terminée')
+  if (!isJingleWav(wav)) throw new ValidationError('Son refusé : 5 secondes au plus.')
+  if (!d.saveJingle) throw new Error('Rangement des cris absent')
+  await d.saveJingle(teamId, wav)
+  await commitIfChanged(d, code, async (cur) => {
+    const old = cur.state.jingles?.[teamId]
+    // Un cri coupé par l'animateur le reste, même réenregistré.
+    const jingle = { file: teamId, at: Date.now(), by: p.nickname, ...(old?.muted ? { muted: true } : {}) }
+    return { ...cur.state, jingles: { ...cur.state.jingles, [teamId]: jingle } }
+  })
 }
 
 async function wheelCommand(d: Deps, code: string, g: GameRow, cmd: WheelCmd): Promise<void> {
@@ -660,6 +768,33 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   }
   if (cmd.type === 'wheelOpen' || cmd.type === 'wheelSpin' || cmd.type === 'wheelRespin' || cmd.type === 'wheelApply' || cmd.type === 'wheelClose') {
     await wheelCommand(d, code, g, cmd)
+    return
+  }
+  if (cmd.type === 'wheelLock') {
+    await commitIfChanged(d, code, async (cur) => (!!cur.state.wheelLocked === cmd.locked ? null : { ...cur.state, wheelLocked: cmd.locked }))
+    return
+  }
+  if (cmd.type === 'ambiance') {
+    await commitIfChanged(d, code, async (cur) =>
+      ambianceOn(cur.state.ambiance, cmd.key) === cmd.on ? null : { ...cur.state, ambiance: { ...cur.state.ambiance, [cmd.key]: cmd.on } })
+    return
+  }
+  if (cmd.type === 'jingleMute') {
+    await commitIfChanged(d, code, async (cur) => {
+      const jingle = cur.state.jingles?.[cmd.teamId]
+      if (!jingle || !!jingle.muted === cmd.muted) return null
+      return { ...cur.state, jingles: { ...cur.state.jingles, [cmd.teamId]: { ...jingle, muted: cmd.muted } } }
+    })
+    return
+  }
+  if (cmd.type === 'horn') {
+    await commitIfChanged(d, code, async (cur) => {
+      const at = Date.now()
+      const last = cur.state.fx?.horn
+      // Double appui : une seule corne.
+      if (last && at - last.at < HORN_GAP_MS) return null
+      return { ...cur.state, fx: { ...cur.state.fx, horn: { n: (last?.n ?? 0) + 1, at } } }
+    })
     return
   }
   if (cmd.type === 'adjustScore') {

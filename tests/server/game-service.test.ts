@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryGameStore } from '@/server/memory-store'
-import { RecordingBroadcaster, gameTopic, hostTopic } from '@/server/broadcaster'
+import { RecordingBroadcaster, fxTopic, gameTopic, hostTopic } from '@/server/broadcaster'
 import {
-  addTestPlayer, createGame, getHostSnapshot, getPlayerSnapshot, getPublicSnapshot, hostAction, joinGame, simulateTeamAnswers, startNextGame, submitAnswer,
+  addTestPlayer, createGame, getHostSnapshot, getPlayerSnapshot, getPublicSnapshot, hostAction, joinGame, playerWheel, sendReaction, setTeamJingle, simulateTeamAnswers, startNextGame, submitAnswer,
   type Deps,
 } from '@/server/game-service'
 import { deriveSwappedNames, type SwapFaceContent } from '@/formats/swap-face/definition'
 import type { QuizItemRow } from '@/server/store'
 import { WHEEL_SEGMENTS } from '@/lib/wheel'
+import { encodeWav } from '@/lib/wav'
 
 const quizId = crypto.randomUUID()
 const ids = { title: crypto.randomUUID(), q1: crypto.randomUUID(), scores: crypto.randomUUID(), q2: crypto.randomUUID() }
@@ -693,5 +694,171 @@ describe('enchaîner sur un autre quiz', () => {
     expect(pub.teams.map((t) => [t.name, t.color, t.players])).toEqual([['A', '#f00', 2], ['B', '#00f', 1]])
     const me = await getPlayerSnapshot(c.d, next, c.b1)
     expect(me.teams.find((t) => t.id === me.me.teamId)?.name).toBe('B')
+  })
+})
+
+describe('effets d’ambiance', () => {
+  const pub = () => getPublicSnapshot(c.d, c.code)
+  it('corne de bateau : un double appui n’en lance qu’une', async () => {
+    await act({ type: 'horn' })
+    await act({ type: 'horn' })
+    expect((await pub()).fx?.horn?.n).toBe(1)
+  })
+  it('mauvaise réponse montrée avec le singe, puis pause', async () => {
+    c.d.wrongFx = () => 0
+    await toQ1()
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Zidane')).toBe('wrong')
+    expect((await pub()).fx?.wrong).toMatchObject({ n: 1, teamId: c.teamA, text: 'Zidane' })
+    expect(await submitAnswer(c.d, c.code, c.b1, 'Platini')).toBe('wrong')
+    expect((await pub()).fx?.wrong?.text).toBe('Zidane')
+    expect(await submitAnswer(c.d, c.code, c.a1, ANSWER)).toBe('won')
+  })
+  it('presque juste : rien à la télé ; sans tirage, jamais de singe', async () => {
+    c.d.wrongFx = () => 0
+    await toQ1()
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Lionel Putine')).toBe('wrong')
+    expect((await pub()).fx?.wrong).toBeUndefined()
+    c.d.wrongFx = undefined
+    await submitAnswer(c.d, c.code, c.a1, 'Zidane')
+    expect((await pub()).fx?.wrong).toBeUndefined()
+  })
+})
+
+describe('roue lancée par un joueur', () => {
+  const pub = () => getPublicSnapshot(c.d, c.code)
+  it('un joueur de l’équipe la lance, son pseudo est affiché ; le suivant arrive trop tard', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    expect(await playerWheel(c.d, c.code, c.a2, 1, 'spin')).toBe(true)
+    const first = (await pub()).wheel!
+    expect(first).toMatchObject({ by: 'a2' })
+    expect(first.segment).not.toBeNull()
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(false)
+    expect((await pub()).wheel).toEqual(first)
+    expect((await pub()).wheelSpins).toEqual({ [c.teamA]: 1 })
+  })
+  it('refusée à l’autre équipe, à un inconnu, et sans roue affichée', async () => {
+    await toQ1()
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(false)
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await expect(playerWheel(c.d, c.code, c.b1, 1, 'spin')).rejects.toThrow('autre équipe')
+    await expect(playerWheel(c.d, c.code, 'inconnu', 1, 'spin')).rejects.toThrow('introuvable')
+    expect((await pub()).wheel!.segment).toBeNull()
+  })
+  it('ranger sans lancer : aucun tour perdu ; une roue lancée ne se range plus d’un téléphone', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await expect(playerWheel(c.d, c.code, c.b1, 1, 'close')).rejects.toThrow('autre équipe')
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'close')).toBe(true)
+    expect((await pub()).wheel).toBeNull()
+    expect((await pub()).wheelSpins).toEqual({})
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await act({ type: 'wheelSpin', spin: 2 }) // le numéro de roue ne se répète pas
+    expect((await pub()).wheel!.segment).not.toBeNull()
+    expect(await playerWheel(c.d, c.code, c.a1, 2, 'close')).toBe(false)
+    expect((await pub()).wheel).not.toBeNull()
+  })
+  it('invoquée par un joueur entre deux questions seulement', async () => {
+    await act({ type: 'start' }) // écran titre
+    expect(await playerWheel(c.d, c.code, c.b1, 0, 'open')).toBe(true)
+    expect((await pub()).wheel).toMatchObject({ teamId: c.teamB, calledBy: 'b1', segment: null })
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false) // déjà une roue à l'écran
+    await act({ type: 'next' }) // question en cours
+    expect((await pub()).current!.kind).toBe('question')
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
+    expect(await submitAnswer(c.d, c.code, c.a1, ANSWER)).toBe('won')
+    while ((await pub()).current!.step < (await pub()).current!.steps - 1) await act({ type: 'next' })
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true) // réponse dévoilée
+  })
+  it('bloquée par l’animateur : les téléphones ne peuvent plus rien, lui oui', async () => {
+    await act({ type: 'start' })
+    await act({ type: 'wheelLock', locked: true })
+    expect((await pub()).wheelLocked).toBe(true)
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(false)
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'close')).toBe(false)
+    await act({ type: 'wheelLock', locked: false })
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
+  })
+  it('plus de tour restant : plus d’invocation', async () => {
+    await act({ type: 'start' })
+    for (let i = 1; i <= 3; i++) {
+      expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true)
+      expect(await playerWheel(c.d, c.code, c.a1, i, 'spin')).toBe(true)
+      await act({ type: 'wheelClose' })
+    }
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
+  })
+  it('lancée par l’animateur : pas de pseudo', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await act({ type: 'wheelSpin', spin: 1 })
+    expect((await pub()).wheel!.by).toBeUndefined()
+  })
+})
+
+describe('réactions, cris d’équipe et ambiance', () => {
+  const sent = () => c.b.messages.filter((m) => m.topic === fxTopic(c.code))
+  const cry = encodeWav(new Float32Array(800), 8000)
+  const saved: string[] = []
+  beforeEach(() => {
+    saved.length = 0
+    c.d.saveJingle = async (file) => { saved.push(file) }
+  })
+
+  it('une réaction ne part qu’une fois la réponse tombée', async () => {
+    await toQ1()
+    expect((await getPublicSnapshot(c.d, c.code)).reactionsOpen).toBe(false)
+    expect(await sendReaction(c.d, c.code, c.a1, 'reaction-rire')).toBe(false)
+    await submitAnswer(c.d, c.code, c.a1, ANSWER)
+    expect((await getPublicSnapshot(c.d, c.code)).reactionsOpen).toBe(true)
+    expect(await sendReaction(c.d, c.code, c.b1, 'reaction-tomate')).toBe(true)
+    expect(sent()).toEqual([{ topic: fxTopic(c.code), event: 'reaction', payload: { reaction: 'reaction-tomate', nickname: 'b1', teamId: c.teamB } }])
+    await expect(sendReaction(c.d, c.code, 'inconnu', 'reaction-rire')).rejects.toThrow('introuvable')
+  })
+
+  it('l’animateur coupe les réactions', async () => {
+    await toQ1()
+    await submitAnswer(c.d, c.code, c.a1, ANSWER)
+    await act({ type: 'ambiance', key: 'reactions', on: false })
+    expect((await getPublicSnapshot(c.d, c.code)).reactionsOpen).toBe(false)
+    expect(await sendReaction(c.d, c.code, c.b1, 'reaction-rire')).toBe(false)
+    await act({ type: 'ambiance', key: 'reactions', on: true })
+    expect(await sendReaction(c.d, c.code, c.b1, 'reaction-rire')).toBe(true)
+  })
+
+  it('une mauvaise réponse prévient la télé sans dire laquelle', async () => {
+    await toQ1()
+    await submitAnswer(c.d, c.code, c.a1, 'nawak')
+    expect(sent()).toEqual([{ topic: fxTopic(c.code), event: 'answer', payload: {} }])
+  })
+
+  it('cri d’équipe : enregistré au salon, remplacé, coupé même s’il est refait', async () => {
+    await setTeamJingle(c.d, c.code, c.a1, cry)
+    expect((await getPublicSnapshot(c.d, c.code)).jingles).toMatchObject({ [c.teamA]: { file: c.teamA, by: 'a1' } })
+    await act({ type: 'jingleMute', teamId: c.teamA, muted: true })
+    await setTeamJingle(c.d, c.code, c.a2, cry)
+    expect((await getPublicSnapshot(c.d, c.code)).jingles?.[c.teamA]).toMatchObject({ by: 'a2', muted: true })
+    expect(saved).toEqual([c.teamA, c.teamA])
+  })
+
+  it('refuse un faux son, un joueur sans équipe ou inconnu', async () => {
+    await expect(setTeamJingle(c.d, c.code, c.a1, new ArrayBuffer(100))).rejects.toThrow('5 secondes')
+    const lone = await joinGame(c.d, c.code, { nickname: 'seul' })
+    await expect(setTeamJingle(c.d, c.code, lone.token, cry)).rejects.toThrow('équipe')
+    await expect(setTeamJingle(c.d, c.code, 'inconnu', cry)).rejects.toThrow('introuvable')
+    expect(saved).toEqual([])
+  })
+
+  it('cris et réglages suivent dans la partie suivante', async () => {
+    await setTeamJingle(c.d, c.code, c.b1, cry)
+    await act({ type: 'ambiance', key: 'ascenseur', on: false })
+    await act({ type: 'start' })
+    await act({ type: 'end' })
+    const { code } = await startNextGame(c.d, c.code, quizId)
+    const next = await getPublicSnapshot(c.d, code)
+    expect(next.ambiance).toEqual({ ascenseur: false })
+    expect(next.jingles).toEqual({ [next.teams[1].id]: expect.objectContaining({ file: c.teamB, by: 'b1' }) })
   })
 })

@@ -16,6 +16,13 @@ import { MonkeyHead } from '@/components/theme/MonkeyHead'
 import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
 import { introText } from '@/formats/intros'
+import { preloadAmbiance } from '@/client/ambiance'
+import { canCallWheel } from '@/lib/wheel'
+import { REACTION_SLOTS, ambianceOn } from '@/lib/ambiance'
+import { JingleRecorder } from './jingle-recorder'
+import { ReactionBar } from './reaction-bar'
+import { WheelCall } from './wheel-call'
+import { WheelLauncher } from './wheel-launcher'
 
 /** Clé du jeton joueur ; `seat` isole un joueur simulé (simulateur de l'animateur) dans le même navigateur. */
 const storageKey = (code: string, seat?: string) => `ledarddor:player:${code}${seat ? `:${seat}` : ''}`
@@ -256,6 +263,8 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
     }
   }, [code, storeKey, token, onGone])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
+  // Visage du dilemme (lancer ou ranger la roue) et réactions chargés d'avance.
+  useEffect(() => { if (token) void preloadAmbiance(['dilemme', ...REACTION_SLOTS]) }, [token])
   // Partie suivante lancée par l'animateur : même jeton (le joueur y est déjà, dans son équipe), on y passe.
   const nextCode = snapshot?.nextCode ?? null
   const router = useRouter()
@@ -336,6 +345,15 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
   const cur = snapshot.current
   const round = cur?.kind === 'question' ? cur.round : null
   const TeamAnswer = (round?.team || round?.turn) && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
+  // Roue invocable entre deux questions ; bloquée par l'animateur, on le dit à la place du bouton.
+  const wheelUsed = snapshot.wheelSpins[myTeamId] ?? 0
+  const callable = canCallWheel({
+    phase: snapshot.phase, wheel: snapshot.wheel, locked: false, used: wheelUsed,
+    current: cur ? { kind: cur.kind, step: cur.step, steps: cur.steps, roundOpen: cur.round?.status === 'open' } : null,
+  })
+  // Cri d'équipe : au salon, puis entre deux jeux pour le refaire (jamais pendant une question).
+  const cries = ambianceOn(snapshot.ambiance, 'jingles')
+  const jingle = <JingleRecorder code={code} token={token} jingle={snapshot.jingles?.[myTeamId]} />
   const mode = playerMode(round, !!TeamAnswer)
   const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === roundWinnerId(round)) : undefined
 
@@ -343,6 +361,9 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
     <main className={shell}>
       <Title />
       {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} /> : null}
+      {snapshot.phase === 'playing' && snapshot.wheel ? (
+        <WheelLauncher key={snapshot.wheel.spin} code={code} token={token} wheel={snapshot.wheel} locked={!!snapshot.wheelLocked} myTeamId={myTeamId} teams={snapshot.teams} />
+      ) : null}
       {TeamAnswer && cur?.view && round && round.status === 'open' ? (
         <div className="w-full max-w-sm">
           <TeamAnswer
@@ -375,6 +396,19 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
           <p className="text-3xl font-bold">Regardez l&apos;écran 👀</p>
         </div>
       )}
+      {snapshot.phase === 'lobby' && cries ? jingle : null}
+      {snapshot.phase === 'playing' && cries && cur && cur.kind !== 'question' && !snapshot.wheel ? (
+        <details className="w-full max-w-sm text-center">
+          <summary className="cursor-pointer py-2 text-base font-bold text-gold-light">📣 {snapshot.jingles?.[myTeamId] ? 'Changer votre cri d’équipe' : 'Enregistrer un cri d’équipe'}</summary>
+          <div className="mt-2">{jingle}</div>
+        </details>
+      ) : null}
+      {snapshot.reactionsOpen ? <ReactionBar code={code} token={token} /> : null}
+      {callable ? (
+        <div className="mt-auto flex w-full justify-center pb-4">
+          <WheelCall code={code} token={token} used={wheelUsed} locked={!!snapshot.wheelLocked} />
+        </div>
+      ) : null}
     </main>
   )
 }

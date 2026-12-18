@@ -8,6 +8,11 @@ export function isSmallScreen(width: number, height: number): boolean {
   return Math.max(width, height) < 1200
 }
 
+/** Vrai téléphone : petit écran touché du doigt (un PC à la souris, même agrandi par Windows, n'en est pas un). */
+export function isPhone(width: number, height: number, touch: boolean): boolean {
+  return touch && isSmallScreen(width, height)
+}
+
 /** Largeur de page à imposer : 1080 px de haut à l'horizontale, jamais moins large qu'une télé (1920) ; null à la verticale. */
 export function virtualWidth(width: number, height: number): number | null {
   if (width < height) return null

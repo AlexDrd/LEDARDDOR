@@ -1,0 +1,269 @@
+import { useSyncExternalStore } from 'react'
+import { ambiancePath, isSoundSlot, type AmbianceSlot, type AmbianceVersions, type ImageSlot, type SoundSlot } from '@/lib/ambiance'
+import { unlockAudio } from './audio'
+import { renderElevator } from './elevator'
+import { mediaUrl } from './media'
+import { jinglePath, type TeamJingle } from '@/lib/jingle'
+
+const buffers = new Map<SoundSlot, AudioBuffer>()
+type Pictures = Partial<Record<ImageSlot, string>>
+const NONE: Pictures = {}
+let pictures: Pictures = NONE
+const listeners = new Set<() => void>()
+function setPictures(next: Pictures) {
+  pictures = next
+  listeners.forEach((l) => l())
+}
+
+export const ambianceUrl = (slot: AmbianceSlot, version: number) => `${mediaUrl(ambiancePath(slot))}?v=${version}`
+
+/**
+ * Charge les sons et les images choisis par l'organisateur ; ce qui manque garde sa version d'origine.
+ * `only` : ces images seulement, sans toucher au son (téléphones des joueurs).
+ */
+export async function preloadAmbiance(only?: ImageSlot[]): Promise<void> {
+  const ctx = only ? null : unlockAudio()
+  let versions: AmbianceVersions
+  try {
+    const res = await fetch('/api/ambiance', { cache: 'no-store' })
+    if (!res.ok) return
+    versions = (await res.json()) as AmbianceVersions
+  } catch (e) {
+    console.warn('Ambiance indisponible', e)
+    return
+  }
+  if (!only) {
+    buffers.clear()
+    setPictures(NONE)
+  }
+  const entries = (Object.entries(versions) as [AmbianceSlot, number][]).filter(([slot]) => !only || (only as AmbianceSlot[]).includes(slot))
+  await Promise.all(entries.map(async ([slot, version]) => {
+    const url = ambianceUrl(slot, version)
+    try {
+      if (!isSoundSlot(slot)) {
+        // Publiée une fois chargée : jamais de case vide sur la roue.
+        const img = new Image()
+        img.src = url
+        await img.decode()
+        setPictures({ ...pictures, [slot]: url })
+      } else if (ctx) {
+        const res = await fetch(url)
+        if (res.ok) buffers.set(slot, await ctx.decodeAudioData(await res.arrayBuffer()))
+      }
+    } catch (e) {
+      console.warn(`${slot} indisponible`, e)
+    }
+  }))
+}
+
+/** Images de l'organisateur (singe gêné, cases de la roue) déjà chargées ; absente : la version d'origine. */
+export function useAmbiancePictures(): Pictures {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => { listeners.delete(l) } },
+    () => pictures,
+    () => NONE,
+  )
+}
+
+/** Attend que le son soit autorisé ; autorisé trop tard, on ne joue rien (pas de sons empilés au premier clic). */
+async function withAudio(play: (ctx: AudioContext) => void | Promise<void>): Promise<void> {
+  const ctx = unlockAudio()
+  if (!ctx) return
+  const asked = performance.now()
+  try {
+    if (ctx.state !== 'running') await ctx.resume()
+    if (performance.now() - asked < 1500) await play(ctx)
+  } catch (e) {
+    console.warn('Son bloqué', e)
+  }
+}
+
+/** Joue le son de l'emplacement : celui de l'organisateur, sinon celui d'origine. */
+export function playAmbiance(slot: SoundSlot): void {
+  void withAudio((ctx) => {
+    const buffer = buffers.get(slot)
+    if (buffer) playBuffer(ctx, buffer)
+    else playDefault(ctx, slot)
+  })
+}
+
+export function playDefaultSound(slot: SoundSlot): void {
+  void withAudio((ctx) => playDefault(ctx, slot))
+}
+
+export function playBuffer(ctx: AudioContext, buffer: AudioBuffer): AudioBufferSourceNode {
+  const src = ctx.createBufferSource()
+  src.buffer = buffer
+  src.connect(ctx.destination)
+  src.start()
+  return src
+}
+
+/** « Allez, on s'accroche ! » n'a pas de son d'origine : il attend celui de l'organisateur. */
+export const hasDefaultSound = (slot: SoundSlot) => slot !== 'relance'
+
+function playDefault(ctx: AudioContext, slot: SoundSlot) {
+  if (slot === 'perdu') faaah(ctx)
+  else if (slot === 'rappel') foghorn(ctx)
+  else if (slot === 'ascenseur') void elevatorLoop(ctx.sampleRate).then((b) => { loopPreview?.stop(); loopPreview = playBuffer(ctx, b) })
+}
+
+let loopPreview: AudioBufferSourceNode | null = null
+let loop: Promise<AudioBuffer> | null = null
+/** Calculée une seule fois, à la première demande. */
+const elevatorLoop = (rate: number): Promise<AudioBuffer> => (loop ??= renderElevator(rate))
+
+/** Musique d'ascenseur en fond, en boucle ; renvoie de quoi l'arrêter en douceur. */
+export function startElevator(): () => void {
+  let stopped = false
+  let fadeOut: (() => void) | null = null
+  void withAudio(async (ctx) => {
+    const own = buffers.get('ascenseur')
+    const buffer = own ?? (await elevatorLoop(ctx.sampleRate))
+    if (stopped) return
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    src.loop = true
+    const gain = ctx.createGain()
+    // En fond : la salle doit pouvoir réfléchir (un son importé est remis à plein volume, donc baissé ici).
+    const volume = own ? 0.3 : 0.55
+    gain.gain.setValueAtTime(0, ctx.currentTime)
+    gain.gain.linearRampToValueAtTime(volume, ctx.currentTime + 2)
+    src.connect(gain).connect(ctx.destination)
+    src.start()
+    fadeOut = () => {
+      const t = ctx.currentTime
+      const level = gain.gain.value
+      gain.gain.cancelScheduledValues(t)
+      gain.gain.setValueAtTime(level, t)
+      gain.gain.linearRampToValueAtTime(0, t + 0.5)
+      src.stop(t + 0.55)
+    }
+  })
+  return () => {
+    stopped = true
+    fadeOut?.()
+  }
+}
+
+/** Adresse du cri d'une équipe (la date change l'adresse : jamais l'ancien cri en cache). */
+export const jingleUrl = (j: TeamJingle): string => `${mediaUrl(jinglePath(j.file))}?v=${j.at}`
+
+const jingles = new Map<string, Promise<AudioBuffer | null>>()
+export function preloadJingle(url: string): Promise<AudioBuffer | null> {
+  const known = jingles.get(url)
+  if (known) return known
+  const loading = (async () => {
+    const ctx = unlockAudio()
+    if (!ctx) return null
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(String(res.status))
+      return await ctx.decodeAudioData(await res.arrayBuffer())
+    } catch (e) {
+      console.warn('Cri d’équipe indisponible', e)
+      jingles.delete(url) // nouvel essai la prochaine fois
+      return null
+    }
+  })()
+  jingles.set(url, loading)
+  return loading
+}
+
+/** Joue un cri d'équipe ; renvoie de quoi le couper net. */
+export function playJingle(url: string): () => void {
+  let stopped = false
+  let src: AudioBufferSourceNode | null = null
+  void withAudio(async (ctx) => {
+    const buffer = await preloadJingle(url)
+    if (buffer && !stopped) src = playBuffer(ctx, buffer)
+  })
+  return () => {
+    stopped = true
+    src?.stop()
+  }
+}
+
+/** « Faaaah ! » désabusé : un souffle (f), puis une voix de synthèse sur « a » qui retombe, avec un peu d'écho. */
+function faaah(ctx: AudioContext) {
+  const t = ctx.currentTime + 0.02
+  const out = ctx.createGain()
+  out.gain.value = 0.9
+  out.connect(ctx.destination)
+  const echo = ctx.createDelay(1)
+  echo.delayTime.value = 0.16
+  const feedback = ctx.createGain()
+  feedback.gain.value = 0.35
+  out.connect(echo)
+  echo.connect(feedback)
+  feedback.connect(echo)
+  feedback.connect(ctx.destination)
+
+  const noise = ctx.createBufferSource()
+  const hiss = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.2), ctx.sampleRate)
+  const data = hiss.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  noise.buffer = hiss
+  const high = ctx.createBiquadFilter()
+  high.type = 'highpass'
+  high.frequency.value = 3000
+  const breath = ctx.createGain()
+  breath.gain.setValueAtTime(0.35, t)
+  breath.gain.exponentialRampToValueAtTime(0.001, t + 0.18)
+  noise.connect(high).connect(breath).connect(out)
+  noise.start(t)
+
+  const voice = ctx.createOscillator()
+  voice.type = 'sawtooth'
+  voice.frequency.setValueAtTime(250, t + 0.1)
+  voice.frequency.linearRampToValueAtTime(285, t + 0.3)
+  voice.frequency.exponentialRampToValueAtTime(130, t + 1.4)
+  const env = ctx.createGain()
+  env.gain.setValueAtTime(0, t + 0.1)
+  env.gain.linearRampToValueAtTime(1, t + 0.17)
+  env.gain.setValueAtTime(1, t + 0.9)
+  env.gain.linearRampToValueAtTime(0, t + 1.45)
+  // Formants de la voyelle « a ».
+  for (const [freq, q, gain] of [[750, 7, 1], [1150, 9, 0.6], [2500, 10, 0.3]] as const) {
+    const f = ctx.createBiquadFilter()
+    f.type = 'bandpass'
+    f.frequency.value = freq
+    f.Q.value = q
+    const g = ctx.createGain()
+    g.gain.value = gain
+    voice.connect(f).connect(g).connect(env)
+  }
+  env.connect(out)
+  voice.start(t + 0.1)
+  voice.stop(t + 1.5)
+  voice.onended = () => setTimeout(() => { out.disconnect(); feedback.disconnect(); echo.disconnect() }, 1500)
+}
+
+/** Corne de bateau : deux coups graves, un court puis un long. */
+function foghorn(ctx: AudioContext) {
+  const t = ctx.currentTime + 0.02
+  for (const [start, length] of [[0, 0.8], [1.05, 2.1]] as const) {
+    const a = t + start
+    const low = ctx.createBiquadFilter()
+    low.type = 'lowpass'
+    low.frequency.value = 620
+    low.Q.value = 2
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0, a)
+    env.gain.linearRampToValueAtTime(0.42, a + 0.09)
+    env.gain.setValueAtTime(0.42, a + length - 0.2)
+    env.gain.linearRampToValueAtTime(0, a + length)
+    low.connect(env).connect(ctx.destination)
+    for (const f of [110, 111.2, 138.6, 220]) {
+      const o = ctx.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.setValueAtTime(f * 0.94, a)
+      o.frequency.linearRampToValueAtTime(f, a + 0.15)
+      const g = ctx.createGain()
+      g.gain.value = 0.5
+      o.connect(g).connect(low)
+      o.start(a)
+      o.stop(a + length + 0.02)
+    }
+  }
+}

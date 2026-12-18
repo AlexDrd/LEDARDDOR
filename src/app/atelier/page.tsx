@@ -81,6 +81,13 @@ async function Lists() {
         </ul>
         <CreateForm label="Nouveau quiz" action={createQuiz} hrefPrefix="/atelier/quiz" />
       </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-bold">Ambiance</h2>
+        <Link href="/atelier/ambiance" className={`${row} justify-between gap-3`}>
+          <span>🔊 Sons et images de la soirée (roue, singe)</span>
+          <span aria-hidden>›</span>
+        </Link>
+      </section>
     </>
   )
 }

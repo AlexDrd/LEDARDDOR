@@ -1,7 +1,7 @@
 import type { TeamView } from '@/engine/snapshot'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import type { PublicItemView } from '../types'
-import { Fragment } from 'react'
+import { Fragment, useState, type CSSProperties } from 'react'
 import { mediaUrl } from '@/client/media'
 
 type Round = NonNullable<PublicSnapshot['current']>['round']
@@ -12,15 +12,46 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
  * Photo entière, jamais recadrée (un gros plan serré perdait le menton et le haut du crâne) :
  * l'image tient dans le cadre, le vide autour est comblé par la même photo, floutée.
  */
-function Photo({ path, alt, className }: { path: string; alt: string; className: string }) {
+function Photo({ path, alt, className, onReady }: { path: string; alt: string; className: string; onReady?: () => void }) {
   const src = mediaUrl(path)
   return (
     <span className={`${className} relative block overflow-hidden rounded-3xl border-4 border-gold bg-black`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-contain" />
+      <img
+        src={src}
+        alt={alt}
+        // Photo déjà en cache : `onLoad` peut être passé avant l'écoute.
+        ref={(el) => { if (el?.complete) onReady?.() }}
+        onLoad={onReady}
+        onError={onReady}
+        className="absolute inset-0 h-full w-full object-contain"
+      />
     </span>
+  )
+}
+
+/**
+ * Vraie photo à la révélation : elle jaillit de derrière la photo échangée en tournoyant, puis son nom apparaît.
+ * L'animation attend que l'image soit chargée (sinon un cadre vide tournerait).
+ */
+function Original({ path, name, alt, side, order }: { path: string; name?: string; alt: string; side: 'left' | 'right'; order: number }) {
+  const [ready, setReady] = useState(false)
+  const dir = side === 'left' ? 1 : -1
+  const spin = { '--swap-from': `${dir * 32}vw`, '--swap-turn': `${dir * 1080}deg`, animationDelay: `${order * 0.35}s` } as CSSProperties
+  return (
+    <figure className="flex min-w-0 flex-col items-center gap-3">
+      <div className={`max-w-full ${ready ? 'swap-spin-in' : 'opacity-0'}`} style={spin}>
+        <Photo path={path} alt={alt} onReady={() => setReady(true)} className="h-[30vh] w-[30vh] max-w-full" />
+      </div>
+      <figcaption
+        className={`${ready ? 'swap-name-in' : 'opacity-0'} line-clamp-2 min-h-[2.5em] text-center font-elegant text-5xl font-bold italic leading-tight text-gold-light`}
+        style={{ animationDelay: `${1.3 + order * 0.35}s` }}
+      >
+        {name}
+      </figcaption>
+    </figure>
   )
 }
 
@@ -41,12 +72,7 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
 
   const original = (p: string) => {
     const i = originalImages.indexOf(p)
-    return (
-      <figure key={p} className="tv-fade-in flex min-w-0 flex-col items-center gap-3">
-        <Photo path={p} alt={realNames[i] ?? `Photo originale ${i + 1}`} className="h-[30vh] w-[30vh] max-w-full" />
-        <figcaption className="line-clamp-2 min-h-[2.5em] text-center font-elegant text-5xl font-bold italic leading-tight text-gold-light">{realNames[i]}</figcaption>
-      </figure>
-    )
+    return <Original key={p} path={p} name={realNames[i]} alt={realNames[i] ?? `Photo originale ${i + 1}`} side={i % 2 === 0 ? 'left' : 'right'} order={i} />
   }
 
   return (
@@ -66,7 +92,7 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
       </div>
       <div className="grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-8">
         <div className="flex min-w-0 flex-col items-center gap-6">{sides[0].map(original)}</div>
-        <div className="flex items-start justify-center gap-8">
+        <div className="relative z-10 flex items-start justify-center gap-8">
           {swapImages.map((p, i) => (
             <Photo key={p} path={p} alt={`Photo échangée ${i + 1}`} className={`${size} shrink-0`} />
           ))}

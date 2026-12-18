@@ -9,7 +9,7 @@ export class RecordingBroadcaster implements Broadcaster {
   }
 }
 
-export { gameTopic, hostTopic } from '@/lib/topics'
+export { fxTopic, gameTopic, hostTopic } from '@/lib/topics'
 
 /** Diffusion via l'API REST Realtime de Supabase (clé secrète côté serveur). Au mieux : ne lève jamais. */
 export class SupabaseBroadcaster implements Broadcaster {

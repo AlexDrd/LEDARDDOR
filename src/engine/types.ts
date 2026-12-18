@@ -1,3 +1,6 @@
+import type { AmbianceSwitches } from '@/lib/ambiance'
+import type { TeamJingle } from '@/lib/jingle'
+
 /** 'intro' : écran d'annonce d'un jeu, inséré automatiquement avant chaque série (jamais stocké). */
 export type ItemKind = 'question' | 'scores' | 'title' | 'intro'
 export interface ItemMeta {
@@ -14,6 +17,12 @@ export interface RoundState {
   status: 'open' | 'closed'
   team?: { index: number; deadline: number | null; revealed: boolean }
   turn?: { n: number; deadline: number | null }
+}
+export interface GameFx {
+  /** Rappel à l'ordre (corne de bateau) lancé par l'animateur. */
+  horn?: { n: number; at: number }
+  /** Mauvaise réponse montrée avec le singe gêné. */
+  wrong?: { n: number; at: number; teamId: string; text: string }
 }
 export interface GameState {
   phase: 'lobby' | 'playing' | 'ended'
@@ -34,8 +43,19 @@ export interface GameState {
    * Roue des jokers à l'écran pour l'équipe : `pool` = cases sur le disque (indices de WHEEL_SEGMENTS),
    * `segment`/`startedAt` = case tirée et début de la rotation (null tant que l'animateur n'a pas lancé).
    * `respin` : roue rouverte par une Relance (le tirage ne compte pas comme un tour).
+   * `by` : pseudo du joueur qui l'a lancée depuis son téléphone (absent : l'animateur) ; `calledBy` : qui l'a fait venir.
    */
-  wheel?: { spin: number; teamId: string; pool: number[]; segment: number | null; startedAt: number | null; applied?: boolean; respin?: boolean }
+  wheel?: { spin: number; teamId: string; pool: number[]; segment: number | null; startedAt: number | null; applied?: boolean; respin?: boolean; by?: string; calledBy?: string }
+  /** Numéro de la dernière roue affichée : il ne se répète jamais dans une partie. */
+  wheelCount?: number
+  /** Roue bloquée sur les téléphones des joueurs par l'animateur. */
+  wheelLocked?: boolean
+  /** Derniers effets d'ambiance envoyés à la télé (`n` : numéro, `at` : heure serveur) ; chacun ne se joue qu'une fois. */
+  fx?: GameFx
+  /** Cri enregistré par chaque équipe. */
+  jingles?: Record<string, TeamJingle>
+  /** Ambiance coupée ou remise par l'animateur (absent : tout est en marche). */
+  ambiance?: AmbianceSwitches
   /** Tours de roue utilisés par équipe (les relances ne comptent pas). */
   wheelSpins?: Record<string, number>
   /** Date.now() du dernier déplacement (compte à rebours de mémorisation). */

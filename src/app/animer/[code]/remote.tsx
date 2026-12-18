@@ -12,6 +12,7 @@ import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
 import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
+import { AmbiancePanel, type AmbianceCommand } from './ambiance-panel'
 import { WheelPanel, type WheelCommand } from './wheel-panel'
 import { MemoAuto, type MemoCommand } from './memo-auto'
 import { OutlinePanel, type GoToCommand } from './outline-panel'
@@ -35,7 +36,7 @@ const card = 'rounded-2xl border border-gold/30 bg-black/25 p-4'
 const column = 'mx-auto w-full max-w-xl'
 
 type Command =
-  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' }
+  | { type: 'start' | 'next' | 'prev' | 'toggleScores' | 'end' | 'horn' }
   | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'assignPlayer'; playerId: string; teamId: string | null }
@@ -43,6 +44,7 @@ type Command =
   | { type: 'updateTeam'; teamId: string; name?: string; color?: string }
   | DuelCommand
   | WheelCommand
+  | AmbianceCommand
   | MemoCommand
   | GoToCommand
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
@@ -173,6 +175,16 @@ export function Remote({ code }: { code: string }) {
               <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">TÉLÉCOMMANDE · SOIRÉE {snapshot.code}</p>
               <h1 className="truncate font-display text-xl font-bold text-cream">{headerLabel(snapshot)}</h1>
             </div>
+            {/* Toujours sous la main (en-tête fixe) : corne de bateau et « Votre attention ! » sur la télé. */}
+            <button
+              type="button"
+              disabled={busy === 'horn'}
+              onClick={() => { navigator.vibrate?.(60); void run('horn', { type: 'horn' }) }}
+              aria-label="Rappeler tout le monde à l'ordre (corne de bateau sur la télé)"
+              className="flex h-12 shrink-0 items-center gap-1 rounded-xl border-2 border-gold/70 bg-black/30 px-2 text-sm font-bold text-gold-light disabled:opacity-40 active:scale-95"
+            >
+              <span aria-hidden className="text-2xl">🚢</span>Chut !
+            </button>
           </div>
           <ul className="flex flex-wrap gap-2">
             {snapshot.teams.map((t) => (
@@ -326,6 +338,8 @@ export function Remote({ code }: { code: string }) {
         <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} onPending={setDuelPending} />
 
         {snapshot.phase === 'playing' ? <WheelPanel snapshot={snapshot} busy={busy} run={run} /> : null}
+
+        {snapshot.phase !== 'ended' ? <AmbiancePanel snapshot={snapshot} busy={busy} run={run} /> : null}
 
         {snapshot.phase === 'playing' ? (
           <button

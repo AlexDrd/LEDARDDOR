@@ -2,22 +2,23 @@
 
 import { useState, useSyncExternalStore } from 'react'
 import { installStore, runningAsApp } from '@/client/install'
-import { isSmallScreen } from '@/client/presentation'
+import { isPhone } from '@/client/presentation'
 
 const noSubscribe = () => () => {}
 
 /**
- * Page /tv ouverte dans Chrome (pas encore installée) : bouton « Installer l'appli Écran télé »
+ * Page /tv ouverte sur un téléphone (pas encore installée) : bouton « Installer l'appli Écran télé »
  * (l'appli s'ouvre en plein écran, sans barre d'adresse). Sans proposition de Chrome : le chemin par le menu.
  * Tailles : normales à la verticale ; à l'horizontale la page est réduite au tiers, d'où les grandes tailles.
  */
 export function InstallTvApp() {
   const app = useSyncExternalStore(noSubscribe, runningAsApp, () => true)
-  const phone = useSyncExternalStore(noSubscribe, () => isSmallScreen(screen.width, screen.height), () => false)
+  const phone = useSyncExternalStore(noSubscribe, () => isPhone(screen.width, screen.height, window.matchMedia('(pointer: coarse)').matches), () => false)
   const available = useSyncExternalStore(installStore.subscribe, installStore.available, () => false)
   const [installed, setInstalled] = useState(false)
 
-  if (app || (!available && !phone && !installed)) return null
+  // Ordinateur ou télé : rien, même si Chrome y propose l'installation (l'appli ne sert qu'au téléphone).
+  if (app || !phone) return null
 
   async function install() {
     if ((await installStore.prompt()) === 'accepted') setInstalled(true)
