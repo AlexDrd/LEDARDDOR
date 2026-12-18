@@ -19,10 +19,10 @@ import { matchesAnswer } from '@/lib/matching'
 import { fxTopic, gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
 import { buildOutline, withBoards, withIntros } from './quiz-rows'
-import { WHEEL_SEGMENTS, canCallWheel, pickSegment, wheelScoreChanges } from '@/lib/wheel'
-import { HORN_GAP_MS, ambianceOn, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
+import { DEFAULT_WHEEL, canCallWheel, pickSegment, wheelAfterLaunch, wheelPool, wheelScoreChanges, wheelSegments, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
+import { HORN_GAP_MS, ambianceOn, elevatorVolume, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
 import { isJingleWav } from '@/lib/jingle'
-import { answerShown } from '@/engine/moments'
+import { answerShown, revealAt } from '@/engine/moments'
 import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
 export interface Deps {
@@ -36,6 +36,20 @@ export interface Deps {
   wrongFx?: () => number
   /** Range le cri d'une équipe (fichier à son nom, remplacé à chaque enregistrement). */
   saveJingle?: (file: string, wav: ArrayBuffer) => Promise<void>
+  /** Roue réglée dans l'Atelier, ou null si rien n'a été changé (absent : la roue d'origine). */
+  loadWheel?: () => Promise<WheelConfig | null>
+}
+
+/** La roue telle que réglée maintenant ; illisible, la partie garde celle qu'elle a déjà. */
+async function withWheel(d: Deps): Promise<(st: GameState) => GameState> {
+  if (!d.loadWheel) return (st) => st
+  try {
+    const config = await d.loadWheel()
+    return (st) => ({ ...st, wheelConfig: config ?? undefined })
+  } catch (e) {
+    console.warn('Réglages de la roue illisibles', e)
+    return (st) => st
+  }
 }
 
 /** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
@@ -79,6 +93,10 @@ export type HostCommand =
   | { type: 'horn' }
   /** Coupe ou remet les cris d'équipe, la musique d'attente ou les réactions. */
   | { type: 'ambiance'; key: AmbianceSwitch; on: boolean }
+  /** Volume de la musique d'ascenseur, en %. */
+  | { type: 'elevatorVolume'; volume: number }
+  /** Calcul mental : réponses sur les téléphones (la première juste marque) ou à l'oral. */
+  | { type: 'calcPhones'; on: boolean }
   /** Coupe (ou rend) le cri d'une seule équipe. */
   | { type: 'jingleMute'; teamId: string; muted: boolean }
 
@@ -161,10 +179,10 @@ export async function startNextGame(d: Deps, code: string, quizId: string): Prom
     await d.store.createPlayer({ gameId: ng.id, teamId: p.teamId ? (teamOf.get(p.teamId) ?? null) : null, nickname: p.nickname, tokenHash: p.tokenHash })
   }
   // Les cris d'équipe et les réglages d'ambiance suivent dans la nouvelle partie.
-  const { jingles, ambiance } = g.state
-  if (jingles || ambiance) {
+  const { jingles, ambiance, calcPhones } = g.state
+  if (jingles || ambiance || calcPhones) {
     const kept = Object.entries(jingles ?? {}).flatMap(([id, j]) => { const to = teamOf.get(id); return to ? [[to, j] as const] : [] })
-    await commitIfChanged(d, created.code, async (cur) => ({ ...cur.state, jingles: Object.fromEntries(kept), ...(ambiance ? { ambiance } : {}) }))
+    await commitIfChanged(d, created.code, async (cur) => ({ ...cur.state, jingles: Object.fromEntries(kept), ...(ambiance ? { ambiance } : {}), ...(calcPhones ? { calcPhones } : {}) }))
   }
   let next = created.code
   await commitIfChanged(d, code, async (cur) => {
@@ -299,7 +317,7 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
   const snap = await buildPublic(d.store, g, await quizRows(d, g.quizId))
   const key = g.state.round?.team ? g.state.round.key : null
   const myTeamAnswer = key && p.teamId ? ((await latestTeamAnswers(d.store, g.id, key, [p.teamId])).get(p.teamId) ?? null) : null
-  return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer }
+  return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer, wheelWaitsFor: (await wheelQueue(d, g, g.state, p)).map((x) => x.nickname) }
 }
 
 export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapshot> {
@@ -424,10 +442,18 @@ async function submitTurnGuess(
   }
 }
 
-/** Fait passer le tour si l'échéance est dépassée (horloge serveur) ; `false` si rien ne change. */
+/** Échéance dépassée (horloge serveur) : fait passer le tour, ou affiche la réponse d'un vote d'équipe ; `false` si rien ne change. */
 export async function tickGame(d: Deps, code: string): Promise<boolean> {
   const g = await load(d, code)
   const r = g.state.round
+  const reveal = revealAt(g.state)
+  if (reveal !== null && Date.now() >= reveal) {
+    const q = (await quizRows(d, g.quizId))[g.state.index]?.question
+    if (!q || !getFormat(q.format).team?.autoReveal) return false
+    // Plusieurs écrans préviennent en même temps : `nextFrom` n'avance qu'une fois.
+    await hostAction(d, code, { type: 'nextFrom', index: g.state.index, step: g.state.step })
+    return true
+  }
   // Appel bon marché : rien à faire sans tour ouvert à l'échéance dépassée.
   if (g.state.phase !== 'playing' || r?.status !== 'open' || !r.turn || r.turn.deadline === null || Date.now() <= r.turn.deadline) return false
   const metas = buildMetas(await quizRows(d, g.quizId))
@@ -439,7 +465,27 @@ export async function tickGame(d: Deps, code: string): Promise<boolean> {
   })
 }
 
-export async function submitAnswer(d: Deps, code: string, token: string, text: string): Promise<AnswerResult> {
+/**
+ * Calcul mental sur téléphone : la première bonne réponse marque le point (même jugement que le bouton de l'animateur).
+ * `n` : jugements déjà rendus, vus par le joueur ; périmé, il répondait au calcul d'avant.
+ */
+async function submitDuelAnswer(d: Deps, code: string, g: GameRow, p: PlayerRow & { teamId: string }, rows: QuizItemRow[], text: string, n?: number): Promise<AnswerResult> {
+  const dc = duelContext(rows[g.state.index], g.state, (await d.store.listTeams(g.id)).map((t) => t.id))
+  if (!g.state.calcPhones || !dc?.cfg.accepts || dc.cfg.kind(dc.content) !== 'race' || g.state.round?.key !== dc.key || dc.status.nextItem === null) return 'closed'
+  const expected = dc.history.length
+  if (n !== undefined && n !== expected) return 'too_late'
+  const accepted = dc.cfg.accepts(dc.content, dc.status.nextItem, text)
+  const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: dc.key, playerId: p.id, teamId: p.teamId, text, accepted })
+  try {
+    if (!accepted) return 'wrong'
+    return (await duelCommand(d, code, g, { type: 'duelJudge', ok: true, teamId: p.teamId, expected }, { id: p.id, text })) ? 'won' : 'too_late'
+  } finally {
+    await d.broadcaster.send(hostTopic(g.hostChannel), 'attempt', attempt)
+  }
+}
+
+/** `n` : calcul mental seulement (voir `submitDuelAnswer`). */
+export async function submitAnswer(d: Deps, code: string, token: string, text: string, n?: number): Promise<AnswerResult> {
   const g = await load(d, code)
   const found = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
   if (!found) throw new NotFoundError('Joueur introuvable')
@@ -459,6 +505,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
     await touch(d, code)
     return 'recorded'
   }
+  if (q && getFormat(q.format).duel) return submitDuelAnswer(d, code, g, p, rows, text, n)
   const speed = q ? getFormat(q.format).speed : undefined
   if (!q || !speed || rows[s.index].id !== s.round.key) return 'closed'
   const accepted = matchesAnswer(text, speed.acceptedAnswers(q.content), { anyOrder: speed.anyOrder })
@@ -501,8 +548,13 @@ async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: st
   }
 }
 
-/** Jugement ou annulation d'un duel : atomique (dans `commit`), ignoré si `expected` est périmé. */
-async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'duelJudge' | 'duelUndo' | 'duelTimer' }>): Promise<void> {
+/**
+ * Jugement ou annulation d'un duel : atomique (dans `commit`), ignoré (`false`) si `expected` est périmé.
+ * `by` : le joueur dont la réponse au téléphone vaut jugement (absent : l'animateur).
+ */
+async function duelCommand(
+  d: Deps, code: string, g: GameRow, cmd: Extract<HostCommand, { type: 'duelJudge' | 'duelUndo' | 'duelTimer' }>, by?: { id: string; text: string },
+): Promise<boolean> {
   const rows = await quizRows(d, g.quizId)
   const teamIds = (await d.store.listTeams(g.id)).map((t) => t.id)
   const idx = g.state.index
@@ -541,11 +593,12 @@ async function duelCommand(d: Deps, code: string, g: GameRow, cmd: Extract<HostC
     }
   })
   const q = row?.question
-  if (!changed || !winner || !q) return
+  if (!changed || !winner || !q) return changed
   // Points après le commit (la manche est déjà fermée) ; claimWin garantit un seul événement.
-  if (!(await d.store.claimWin({ gameId: g.id, roundKey: row.id, teamId: winner, playerId: null, answer: 'duel', source: 'host' }))) return
+  if (!(await d.store.claimWin({ gameId: g.id, roundKey: row.id, teamId: winner, playerId: by?.id ?? null, answer: by?.text ?? 'duel', source: by ? 'auto' : 'host' }))) return changed
   await d.store.addScoreEvent({ gameId: g.id, teamId: winner, points: q.points, reason: 'round', roundKey: row.id })
   await touch(d, code)
+  return changed
 }
 
 /** Mots d'un duel orthographe : 60 au plus (limite du format). */
@@ -600,16 +653,25 @@ async function addDuelWords(d: Deps, code: string, g: GameRow, cmd: Extract<Host
 
 type WheelCmd = Extract<HostCommand, { type: 'wheelOpen' | 'wheelSpin' | 'wheelRespin' | 'wheelApply' | 'wheelClose' }>
 
+/** Chacun son tour : coéquipiers qui lancent la roue avant ce joueur. Une relance continue le même tour : ouverte à toute l'équipe. */
+async function wheelQueue(d: Deps, g: GameRow, st: GameState, p: PlayerRow): Promise<PlayerRow[]> {
+  if (!p.teamId || st.wheel?.respin || !(st.wheelConfig ?? DEFAULT_WHEEL).oneEach || !st.wheelLaunched?.includes(p.id)) return []
+  const team = (await d.store.listPlayers(g.id)).filter((x) => x.teamId === p.teamId)
+  const first = wheelWaitsFor(st.wheelLaunched, p.id, team.map((x) => x.id))
+  return team.filter((x) => first.includes(x.id))
+}
+
 /** Nouvel état après une commande de roue (null : rien à faire). Le tirage se fait ici, au serveur : tous les écrans voient la même case. */
 export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheelApply' }>, now: number, rand: () => number = Math.random, by?: string): GameState | null {
   const w = st.wheel
+  const config = st.wheelConfig ?? DEFAULT_WHEEL
+  const segments = wheelSegments(config)
   if (cmd.type === 'wheelClose') return w ? { ...st, wheel: undefined } : null
   if (cmd.type === 'wheelOpen') {
     if (st.phase !== 'playing') throw new ValidationError('La roue tourne pendant la partie')
-    // Toujours toutes les cases, dans le même ordre : la roue est la même d'un tirage à l'autre.
-    const pool = WHEEL_SEGMENTS.map((_, i) => i)
+    const { pool, drawn } = wheelPool(config, st.wheelDrawn)
     const spin = Math.max(w?.spin ?? 0, st.wheelCount ?? 0) + 1
-    return { ...st, wheelCount: spin, wheel: { spin, teamId: cmd.teamId, pool, segment: null, startedAt: null } }
+    return { ...st, wheelDrawn: drawn, wheelCount: spin, wheel: { spin, teamId: cmd.teamId, pool, segment: null, startedAt: null } }
   }
   if (!w || w.spin !== cmd.spin) return null
   if (cmd.type === 'wheelSpin') {
@@ -618,13 +680,17 @@ export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheel
     const spins = st.wheelSpins ?? {}
     return {
       ...st,
+      // Une case tirée quitte la roue pour le reste de la partie (celle-ci la montre encore jusqu'à ce qu'on la range).
+      wheelDrawn: [...(st.wheelDrawn ?? []), segments[segment].id],
       wheel: { ...w, segment, startedAt: now, ...(by ? { by } : {}) },
       wheelSpins: w.respin ? spins : { ...spins, [w.teamId]: (spins[w.teamId] ?? 0) + 1 },
     }
   }
-  // Relance : seulement sur une case Relance tirée ; la même roue revient, prête à tourner.
-  if (w.segment === null || WHEEL_SEGMENTS[w.segment]?.effect.kind !== 'respin') return null
-  return { ...st, wheelCount: w.spin + 1, wheel: { spin: w.spin + 1, teamId: w.teamId, pool: w.pool, segment: null, startedAt: null, respin: true } }
+  // Relance : seulement sur une case Relance tirée ; la roue revient sans cette case, prête à tourner.
+  const landed = w.segment === null ? undefined : segments[w.segment]
+  if (landed?.effect.kind !== 'respin') return null
+  const { pool, drawn } = wheelPool(config, st.wheelDrawn, landed.id)
+  return { ...st, wheelDrawn: drawn, wheelCount: w.spin + 1, wheel: { spin: w.spin + 1, teamId: w.teamId, pool, segment: null, startedAt: null, respin: true } }
 }
 
 /**
@@ -638,19 +704,26 @@ export async function playerWheel(d: Deps, code: string, token: string, spin: nu
   if (!p) throw new NotFoundError('Joueur introuvable')
   const teamId = p.teamId
   const metas = choice === 'open' ? buildMetas(await quizRows(d, g.quizId)) : []
+  const fresh = choice === 'open' ? await withWheel(d) : (st: GameState) => st
   return commitIfChanged(d, code, async (cur) => {
-    const st = cur.state
+    const st = fresh(cur.state)
     if (st.wheelLocked) return null
     if (choice === 'open') {
       const meta = metas[st.index]
       const current = meta ? { kind: meta.kind, step: st.step, steps: meta.steps, roundOpen: st.round?.status === 'open' } : null
-      if (!teamId || !canCallWheel({ phase: st.phase, wheel: st.wheel, locked: false, used: st.wheelSpins?.[teamId] ?? 0, current })) return null
+      if (!teamId || !canCallWheel({ phase: st.phase, wheel: st.wheel, locked: false, used: st.wheelSpins?.[teamId] ?? 0, spins: (st.wheelConfig ?? DEFAULT_WHEEL).spins, current })) return null
       const next = wheelReduce(st, { type: 'wheelOpen', teamId }, Date.now())
       return next?.wheel ? { ...next, wheel: { ...next.wheel, calledBy: p.nickname } } : null
     }
     if (st.phase !== 'playing' || !st.wheel) return null
     if (st.wheel.teamId !== p.teamId) throw new ValidationError('La roue est pour une autre équipe')
-    if (choice === 'spin') return wheelReduce(st, { type: 'wheelSpin', spin }, Date.now(), Math.random, p.nickname)
+    if (choice === 'spin') {
+      if ((await wheelQueue(d, g, st, p)).length > 0) return null
+      const next = wheelReduce(st, { type: 'wheelSpin', spin }, Date.now(), Math.random, p.nickname)
+      if (!next || st.wheel.respin) return next
+      const members = (await d.store.listPlayers(g.id)).filter((x) => x.teamId === p.teamId).map((x) => x.id)
+      return { ...next, wheelLaunched: wheelAfterLaunch(st.wheelLaunched ?? [], p.id, members) }
+    }
     // Une roue lancée ne se range plus d'un téléphone : on assume.
     return st.wheel.spin === spin && st.wheel.segment === null ? { ...st, wheel: undefined } : null
   })
@@ -695,7 +768,8 @@ async function wheelCommand(d: Deps, code: string, g: GameRow, cmd: WheelCmd): P
   }
   // Une case tirée mais pas encore comptée (télécommande fermée pendant la rotation) l'est avant de ranger la roue.
   if ((cmd.type === 'wheelClose' || cmd.type === 'wheelOpen') && g.state.wheel) await applyWheel(d, code, g, g.state.wheel.spin)
-  await commitIfChanged(d, code, async (cur) => wheelReduce(cur.state, cmd, Date.now()))
+  const fresh = cmd.type === 'wheelOpen' ? await withWheel(d) : (st: GameState) => st
+  await commitIfChanged(d, code, async (cur) => wheelReduce(fresh(cur.state), cmd, Date.now()))
 }
 
 /**
@@ -704,14 +778,16 @@ async function wheelCommand(d: Deps, code: string, g: GameRow, cmd: WheelCmd): P
  */
 async function applyWheel(d: Deps, code: string, g: GameRow, spin: number): Promise<void> {
   let applied: NonNullable<GameState['wheel']> | null = null
+  let config = DEFAULT_WHEEL
   await commitIfChanged(d, code, async (cur) => {
     const w = cur.state.wheel
     if (!w || w.spin !== spin || w.segment === null || w.applied) return null
     applied = w
+    config = cur.state.wheelConfig ?? DEFAULT_WHEEL
     return { ...cur.state, wheel: { ...w, applied: true } }
   })
   const w = applied as NonNullable<GameState['wheel']> | null
-  const segment = w && w.segment !== null ? WHEEL_SEGMENTS[w.segment] : undefined
+  const segment = w && w.segment !== null ? wheelSegments(config)[w.segment] : undefined
   if (!w || !segment) return
   const scores = (await buildPublic(d.store, g, [])).teams.map((t) => ({ id: t.id, score: t.score }))
   for (const c of wheelScoreChanges(segment, w.teamId, scores)) {
@@ -725,7 +801,11 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   if (cmd.type === 'acceptAttempt') {
     const a = await d.store.getAttempt(cmd.attemptId)
     if (!a || a.gameId !== g.id || g.state.round?.team || g.state.round?.turn || g.state.round?.key !== a.roundKey || g.state.round.status !== 'open') return
-    await winRound(d, code, g, await quizRows(d, g.quizId), { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
+    const rows = await quizRows(d, g.quizId)
+    // Un duel se gagne aux jugements : valider un essai fermerait la manche d'un coup.
+    const format = rows[g.state.index]?.question?.format
+    if (format && getFormat(format).duel) return
+    await winRound(d, code, g, rows, { teamId: a.teamId, playerId: a.playerId, answer: a.text, source: 'host' })
     return
   }
   if (cmd.type === 'duelJudge' || cmd.type === 'duelUndo' || cmd.type === 'duelTimer') {
@@ -779,6 +859,15 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
       ambianceOn(cur.state.ambiance, cmd.key) === cmd.on ? null : { ...cur.state, ambiance: { ...cur.state.ambiance, [cmd.key]: cmd.on } })
     return
   }
+  if (cmd.type === 'elevatorVolume') {
+    await commitIfChanged(d, code, async (cur) =>
+      elevatorVolume(cur.state.ambiance) === cmd.volume ? null : { ...cur.state, ambiance: { ...cur.state.ambiance, ascenseurVolume: cmd.volume } })
+    return
+  }
+  if (cmd.type === 'calcPhones') {
+    await commitIfChanged(d, code, async (cur) => (!!cur.state.calcPhones === cmd.on ? null : { ...cur.state, calcPhones: cmd.on }))
+    return
+  }
   if (cmd.type === 'jingleMute') {
     await commitIfChanged(d, code, async (cur) => {
       const jingle = cur.state.jingles?.[cmd.teamId]
@@ -812,10 +901,11 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     const ids = rows.slice(0, g.state.index + 1).flatMap((r) => (r.question ? [r.question.id] : []))
     await d.store.recordPlayed(g.id, ids)
   }
+  const fresh = cmd.type === 'start' ? await withWheel(d) : (st: GameState) => st
   const { before, after } = await commit(d, code, async (cur) => {
     const wins = await d.store.listWins(cur.id)
     const next = reduceHost(
-      cur.state,
+      fresh(cur.state),
       cmd,
       metas,
       new Set([...wins.map((w) => w.roundKey), ...(cur.state.scored ?? [])]),
@@ -826,11 +916,11 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     return moved && next.wheel ? { ...next, wheel: undefined } : next
   })
   const done = new Set(before.scored ?? [])
-  const fresh = (after.scored ?? []).filter((k) => !done.has(k))
-  if (fresh.length === 0) return
+  const scored = (after.scored ?? []).filter((k) => !done.has(k))
+  if (scored.length === 0) return
   const teams = await d.store.listTeams(g.id)
   // Points écrits après le commit : si une écriture échoue en cours de boucle, l'animateur corrige à la main.
-  for (const key of fresh) {
+  for (const key of scored) {
     const [itemId, idx] = key.split('#')
     const q = rows.find((r) => r.id === itemId)?.question
     const tf = q ? getFormat(q.format).team : undefined

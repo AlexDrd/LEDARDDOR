@@ -11,11 +11,21 @@ const MESSAGES: Record<Result, string> = {
   closed: 'Trop tard !',
 }
 
-export function SpeedAnswerInput({ code, token }: { code: string; token: string }) {
+/**
+ * `calc` : calcul mental, plusieurs calculs à la suite dans le même champ (le clavier reste ouvert).
+ * `n` = numéro du calcul affiché, envoyé avec la réponse : elle n'est jamais comptée pour le suivant.
+ */
+export function SpeedAnswerInput({ code, token, calc }: { code: string; token: string; calc?: { n: number; q: string } }) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Calcul suivant : champ vide.
+  const [seen, setSeen] = useState(calc?.n)
+  if (seen !== calc?.n) {
+    setSeen(calc?.n)
+    setText('')
+  }
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => () => {
@@ -31,13 +41,13 @@ export function SpeedAnswerInput({ code, token }: { code: string; token: string 
       const res = await fetch(`/api/games/${code}/answer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, text: value }),
+        body: JSON.stringify({ token, text: value, ...(calc ? { n: calc.n } : {}) }),
       })
       if (!res.ok) throw new Error('answer')
       const { result } = (await res.json()) as { result: Result }
-      setMessage(MESSAGES[result])
+      setMessage(calc && result === 'won' ? 'Bravo, un point !' : MESSAGES[result])
       if (timer.current) clearTimeout(timer.current)
-      if (result === 'wrong') {
+      if (result === 'wrong' || calc) {
         // Ne vide que si le joueur n'a pas déjà retapé autre chose pendant l'envoi.
         setText((cur) => (cur.trim() === value ? '' : cur))
         timer.current = setTimeout(() => setMessage(null), 2000)
@@ -52,6 +62,7 @@ export function SpeedAnswerInput({ code, token }: { code: string; token: string 
 
   return (
     <form onSubmit={submit} className="flex w-full flex-col gap-3">
+      {calc ? <p className="gold-text whitespace-nowrap text-center font-display text-[clamp(1.5rem,9vw,2.5rem)] font-black tabular-nums">{calc.q} = ?</p> : null}
       <input
         ref={inputRef}
         value={text}
@@ -60,8 +71,10 @@ export function SpeedAnswerInput({ code, token }: { code: string; token: string 
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="words"
+        inputMode={calc ? 'decimal' : undefined}
         enterKeyHint="send"
         placeholder="Ta réponse"
+        aria-label="Ta réponse"
         className="w-full rounded-2xl border-2 border-gold bg-bordeaux px-5 py-4 text-xl text-cream placeholder:text-cream/40 focus:outline-none"
       />
       <button

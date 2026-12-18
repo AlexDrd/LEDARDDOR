@@ -11,6 +11,7 @@ export type DuelCommand =
   | { type: 'duelUndo'; expected: number }
   | { type: 'duelTimer'; expected: number; on: boolean }
   | { type: 'duelAddWords'; expected: number; words: number }
+  | { type: 'calcPhones'; on: boolean }
   | { type: 'next' }
 
 const KEY = 'duel'
@@ -34,6 +35,34 @@ function AddWords({ expected, words, run, label = '➕ Ajouter 5 mots plus diffi
       className="min-h-12 rounded-2xl border-2 border-gold/60 bg-black/30 text-lg font-bold text-gold-light disabled:opacity-40"
     >
       {busy ? 'Ajout…' : label}
+    </button>
+  )
+}
+
+/** Calcul mental : qui répond, et comment. Visible dès l'annonce du jeu, réglage gardé pour les calculs suivants. */
+export function CalcPhonesSwitch({ snapshot, busy, run }: {
+  snapshot: HostSnapshot; busy: string | null; run: (key: string, cmd: DuelCommand) => Promise<boolean>
+}) {
+  const cur = snapshot.current
+  const calc = cur?.intro ? cur.intro.format === 'duel' && cur.intro.variant === 'calcul' : cur?.view?.format === 'duel' && cur.view.data.variant === 'calcul'
+  if (snapshot.phase !== 'playing' || !calc || cur?.round?.status === 'closed') return null
+  const on = !!snapshot.calcPhones
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={busy === 'calcPhones'}
+      onClick={() => void run('calcPhones', { type: 'calcPhones', on: !on })}
+      className={`flex min-h-16 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-2 text-left disabled:opacity-40 ${on ? 'border-gold bg-gold/15' : 'border-gold/30 bg-black/25'}`}
+    >
+      <span>
+        <span className="block text-lg font-bold leading-tight">📱 Réponses sur les téléphones</span>
+        <span className="text-xs text-cream/70">{on ? 'La première bonne réponse marque le point toute seule.' : 'À l’oral : tu désignes l’équipe qui a trouvé.'}</span>
+      </span>
+      <span aria-hidden className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 ring-1 ring-gold/70 transition-colors ${on ? 'bg-gold' : 'bg-black/40'}`}>
+        <span className={`h-6 w-6 rounded-full bg-cream shadow transition-transform ${on ? 'translate-x-6' : ''}`} />
+      </span>
     </button>
   )
 }
@@ -176,7 +205,7 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
         ) : (
           <>
             {host.prompt ? <p className="whitespace-pre-line break-words text-center text-4xl font-bold">{host.prompt}</p> : null}
-            <p className="text-center text-sm text-cream/70">Qui a trouvé en premier ? Un point pour elle ; la première à {target} gagne.</p>
+            <p className="text-center text-sm text-cream/70">{duel.phones ? <>Les joueurs répondent sur leur téléphone. Tu peux aussi désigner l&apos;équipe toi-même.</> : <>Qui a trouvé en premier ? Un point pour elle ; la première à {target} gagne.</>}</p>
             <div className="grid grid-cols-2 gap-3">
               {alive.map((t) => {
                 const team = snapshot.teams.find((x) => x.id === t.teamId)

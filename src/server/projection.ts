@@ -2,7 +2,7 @@ import { computeScores } from '@/engine/scores'
 import { duelStatus, turnLog, type DuelJudgement, type DuelStatus } from '@/engine/duel'
 import { turnTeamId } from '@/engine/turns'
 import type { GameState, ItemMeta } from '@/engine/types'
-import { answerShown } from '@/engine/moments'
+import { answerShown, revealAt } from '@/engine/moments'
 import { ambianceOn } from '@/lib/ambiance'
 import { reduceHost } from '@/engine/reducer'
 import type { PublicSnapshot } from '@/engine/snapshot'
@@ -152,6 +152,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           ...(race
             ? {
                 current: s.round.status === 'open' && status.nextItem !== null && cfg.ask ? cfg.ask(content, status.nextItem) : null,
+                phones: !!s.calcPhones && s.round.status === 'open' && status.nextItem !== null,
                 log: history.slice(0, cfg.itemCount(content)).map((j, i) => ({ text: cfg.reveal(content, i).text, teamId: j.ok ? (j.teamId ?? null) : null })),
               }
             : cfg.kind(content) === 'list'
@@ -174,6 +175,8 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         round.team = {
           deadline: rt.deadline,
           answered: teams.filter((t) => answers.has(t.id)).map((t) => t.id),
+          auto: !!f?.team?.autoReveal,
+          revealAt: f?.team?.autoReveal ? revealAt(s) : null,
           results: rt.revealed && q && f?.team
             ? teams.map((t) => {
                 const answer = answers.get(t.id) ?? null
@@ -187,8 +190,8 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
   }
   return {
     code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, closed: !!s.closed, overlay: s.overlay, nextCode: s.nextCode ?? null,
-    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {}, wheelLocked: !!s.wheelLocked, fx: s.fx ?? {},
-    jingles: s.jingles ?? {}, ambiance: s.ambiance ?? {},
+    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {}, wheelLocked: !!s.wheelLocked, ...(s.wheelConfig ? { wheelConfig: s.wheelConfig } : {}), fx: s.fx ?? {},
+    jingles: s.jingles ?? {}, ambiance: s.ambiance ?? {}, calcPhones: !!s.calcPhones,
     reactionsOpen: ambianceOn(s.ambiance, 'reactions') && answerShown(s, row ? buildMetas([row])[0] : undefined),
     teams: teams.map((t) => {
       const ps = players.filter((p) => p.teamId === t.id)

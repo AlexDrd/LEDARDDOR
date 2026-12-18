@@ -7,8 +7,10 @@ import { useEffect, useRef, useState } from 'react'
  * three.js est chargé après l'affichage de la page : le reste de l'accueil ne l'attend pas.
  * Sans WebGL, rien ne s'affiche (le décor CSS suffit). Mouvement réduit : une image fixe.
  */
-export function TrophyScene({ className }: { className?: string }) {
+export function TrophyScene({ className, onReady }: { className?: string; /** Première image dessinée (jamais appelé sans WebGL). */ onReady?: () => void }) {
   const host = useRef<HTMLDivElement>(null)
+  const onReadyRef = useRef(onReady)
+  useEffect(() => { onReadyRef.current = onReady })
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -246,6 +248,7 @@ export function TrophyScene({ className }: { className?: string }) {
         if (first) {
           first = false
           setReady(true)
+          onReadyRef.current?.()
         }
       }
       if (still) {

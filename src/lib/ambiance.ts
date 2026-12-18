@@ -1,14 +1,15 @@
 import { normalizeAnswer } from './matching'
-import { WHEEL_SEGMENTS, type WheelSegment } from './wheel'
+import type { WheelEffect } from './wheel'
 
 /**
  * Ambiance de la soirée : sons et image que l'organisateur peut remplacer (Atelier → Sons et singe).
  * Chaque emplacement est un fichier à chemin fixe du bucket public `media` ; absent, la télé joue la version d'origine.
  */
 export const SOUND_SLOTS = ['perdu', 'relance', 'rappel', 'ascenseur'] as const
-export type SoundSlot = (typeof SOUND_SLOTS)[number]
-/** `choc` : mauvaise réponse ; `singe` : moyeu de la roue (et mauvaise réponse tant que `choc` est vide) ; `dilemme` : visage qui hésite entre lancer et ranger la roue (téléphones). */
-export type ImageSlot = 'choc' | 'singe' | 'dilemme' | `roue-${string}` | ReactionSlot
+/** `son-<case>` : son d'une case de la roue. */
+export type SoundSlot = (typeof SOUND_SLOTS)[number] | `son-${string}`
+/** `choc` : mauvaise réponse ; `singe` : case Singe d'Or de la roue (et mauvaise réponse tant que `choc` est vide) ; `dilemme` : visage qui hésite entre lancer et ranger la roue (téléphones) ; `coupable` : petite photo à côté du nom de celui qui l'a lancée ; `roue-<case>` : image d'une case. */
+export type ImageSlot = 'choc' | 'singe' | 'dilemme' | 'coupable' | `roue-${string}` | ReactionSlot
 export type AmbianceSlot = SoundSlot | ImageSlot
 
 /** Réactions des joueurs : trois de base (emoji tant qu'aucune image n'est mise), trois libres qui n'existent qu'avec une image. */
@@ -28,26 +29,31 @@ export const REACTION_GAP_MS = 600
 /** Ce que l'animateur peut couper depuis la télécommande (absent : en marche). */
 export const AMBIANCE_SWITCHES = ['jingles', 'ascenseur', 'reactions'] as const
 export type AmbianceSwitch = (typeof AMBIANCE_SWITCHES)[number]
-export type AmbianceSwitches = Partial<Record<AmbianceSwitch, boolean>>
+/** `ascenseurVolume` : volume de la musique d'ascenseur en % (absent : 100). */
+export type AmbianceSwitches = Partial<Record<AmbianceSwitch, boolean>> & { ascenseurVolume?: number }
 export const ambianceOn = (s: AmbianceSwitches | undefined, key: AmbianceSwitch): boolean => s?.[key] !== false
 
 /** Personne n'a répondu depuis ce temps : musique d'ascenseur. */
 export const ELEVATOR_WAIT_MS = 20000
+/** Crans de volume de la musique d'ascenseur, en %. */
+export const ELEVATOR_VOLUMES = [20, 40, 60, 80, 100] as const
+export const elevatorVolume = (s: AmbianceSwitches | undefined): number => s?.ascenseurVolume ?? 100
 
-/** Cases de la roue à illustrer : une seule par libellé (les deux « Ortolan » partagent la même image). */
-export const WHEEL_PICTURES: { slot: ImageSlot; segment: WheelSegment }[] = WHEEL_SEGMENTS
-  .filter((s, i) => WHEEL_SEGMENTS.findIndex((x) => x.label === s.label) === i)
-  .map((segment) => ({ slot: `roue-${segment.id}` as const, segment }))
-export const wheelSlot = (s: WheelSegment): ImageSlot => WHEEL_PICTURES.find((p) => p.segment.label === s.label)?.slot ?? `roue-${s.id}`
+/** Image et son d'une case de la roue (deux cases gardent leurs emplacements d'avant l'Atelier de la roue). */
+export const wheelSlot = (caseId: string): ImageSlot => (caseId === 'singe' ? 'singe' : `roue-${caseId}`)
+export const wheelSoundSlot = (caseId: string): SoundSlot => (caseId === 'relance' ? 'relance' : `son-${caseId}`)
+/** Son joué sur une case qui n'a pas le sien (null : aucun). */
+export const wheelDefaultSound = (effect: WheelEffect): 'perdu' | null => (effect.kind === 'points' && effect.points < 0 ? 'perdu' : null)
 
-export const AMBIANCE_SLOTS: readonly AmbianceSlot[] = [...SOUND_SLOTS, 'choc', 'singe', 'dilemme', ...REACTION_SLOTS, ...WHEEL_PICTURES.map((p) => p.slot)]
+const FIXED_SLOTS: readonly AmbianceSlot[] = [...SOUND_SLOTS, 'choc', 'singe', 'dilemme', 'coupable', ...REACTION_SLOTS]
+const CASE_SLOT = /^(?:roue|son)-[a-z0-9][a-z0-9-]{0,23}$/
 /** Emplacements remplacés par l'organisateur, avec leur date (elle change l'adresse : jamais d'ancienne version en cache). */
 export type AmbianceVersions = Partial<Record<AmbianceSlot, number>>
 
 export const ambiancePath = (slot: AmbianceSlot) => `ambiance/${slot}`
-export const isSoundSlot = (slot: AmbianceSlot): slot is SoundSlot => (SOUND_SLOTS as readonly string[]).includes(slot)
+export const isSoundSlot = (slot: AmbianceSlot): slot is SoundSlot => slot.startsWith('son-') || (SOUND_SLOTS as readonly string[]).includes(slot)
 export function parseSlot(v: unknown): AmbianceSlot | null {
-  return AMBIANCE_SLOTS.find((s) => s === v) ?? null
+  return FIXED_SLOTS.find((s) => s === v) ?? (typeof v === 'string' && CASE_SLOT.test(v) ? (v as AmbianceSlot) : null)
 }
 
 /** Durée maximale d'un son gardé (la musique d'attente tourne en boucle : plus longue). */

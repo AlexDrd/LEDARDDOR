@@ -111,7 +111,7 @@ function Game({ code, onNext }: { code: string; onNext: (next: string) => void }
   }, [code])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
   const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
-  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
+  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? round.team?.revealAt ?? null) : null)
   const nextCode = snapshot?.nextCode ?? null
   useEffect(() => {
     if (nextCode) onNext(nextCode)
@@ -155,12 +155,12 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
       {wheel.shown ? (
         // Pas de <Stage> ici : sa classe `relative` l'emporterait sur `fixed`.
         <div className={`velvet-stage fixed inset-0 z-20 ${wheel.leaving ? 'pointer-events-none' : 'tv-fade-in'}`}>
-          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} leaving={wheel.leaving} locked={!!snapshot.wheelLocked} />
+          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} config={snapshot.wheelConfig} leaving={wheel.leaving} locked={!!snapshot.wheelLocked} />
         </div>
       ) : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
         <Stage as="div" className="tv-fade-in fixed inset-0 z-10 flex items-center justify-center px-[6%] py-10">
-          <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} />
+          <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
         </Stage>
       ) : null}
       <FxLayer fx={snapshot.fx} teams={snapshot.teams} />
@@ -302,7 +302,7 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
       </div>
     )
   }
-  if (cur.kind === 'scores') return <ScoresIntermission key={cur.itemId} teams={snapshot.teams} spins={snapshot.wheelSpins} />
+  if (cur.kind === 'scores') return <ScoresIntermission key={cur.itemId} teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
   if (cur.view) {
     const ui = FORMAT_UI[cur.view.format]
     if (!ui) return null // format inconnu de ce client (version plus ancienne)

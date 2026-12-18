@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryGameStore } from '@/server/memory-store'
 import { RecordingBroadcaster, fxTopic, gameTopic, hostTopic } from '@/server/broadcaster'
 import {
-  addTestPlayer, createGame, getHostSnapshot, getPlayerSnapshot, getPublicSnapshot, hostAction, joinGame, playerWheel, sendReaction, setTeamJingle, simulateTeamAnswers, startNextGame, submitAnswer,
+  addTestPlayer, createGame, getHostSnapshot, getPlayerSnapshot, getPublicSnapshot, hostAction, joinGame, playerWheel, sendReaction, setTeamJingle, simulateTeamAnswers, tickGame, startNextGame, submitAnswer,
   type Deps,
 } from '@/server/game-service'
 import { deriveSwappedNames, type SwapFaceContent } from '@/formats/swap-face/definition'
 import type { QuizItemRow } from '@/server/store'
-import { WHEEL_SEGMENTS } from '@/lib/wheel'
+import { DEFAULT_WHEEL, wheelSegments } from '@/lib/wheel'
 import { encodeWav } from '@/lib/wav'
 
+const WHEEL_SEGMENTS = wheelSegments(DEFAULT_WHEEL)
 const quizId = crypto.randomUUID()
 const ids = { title: crypto.randomUUID(), q1: crypto.randomUUID(), scores: crypto.randomUUID(), q2: crypto.randomUUID() }
 const qids = { q1: crypto.randomUUID(), q2: crypto.randomUUID() }
@@ -429,7 +430,7 @@ describe('roue des jokers', () => {
   /** Force la case tirée par la roue en cours (le tirage est aléatoire). */
   async function force(segment: number) {
     const g = (await c.store.getGameByCode(c.code))!
-    await c.store.updateGameState(g.id, g.version, { ...g.state, wheel: { ...g.state.wheel!, segment } })
+    await c.store.updateGameState(g.id, g.version, { ...g.state, wheel: { ...g.state.wheel!, segment }, wheelDrawn: [...g.state.wheelDrawn!.slice(0, -1), WHEEL_SEGMENTS[segment].id] })
   }
 
   it('pas de roue dans le salon', async () => {
@@ -454,10 +455,10 @@ describe('roue des jokers', () => {
     await act({ type: 'next' }) // changer d'écran range la roue
     expect((await pub()).wheel).toBeNull()
     await act({ type: 'wheelOpen', teamId: c.teamB })
-    // La roue garde toutes ses cases, dans le même ordre.
-    expect((await pub()).wheel!.pool).toEqual(WHEEL_SEGMENTS.map((_, i) => i))
+    // La case tirée n'est plus sur la roue, pour personne ; les autres gardent leur ordre.
+    expect((await pub()).wheel!.pool).toEqual(WHEEL_SEGMENTS.map((_, i) => i).filter((i) => i !== idOf('plus2')))
   })
-  it('relance : la même roue revient, le tirage suivant ne compte pas', async () => {
+  it('relance : la roue revient sans cette case, le tirage suivant ne compte pas', async () => {
     await toQ1()
     await act({ type: 'wheelOpen', teamId: c.teamA })
     await act({ type: 'wheelSpin', spin: 1 })
@@ -465,7 +466,7 @@ describe('roue des jokers', () => {
     await act({ type: 'wheelRespin', spin: 1 })
     let s = await pub()
     expect(s.wheel).toMatchObject({ spin: 2, segment: null, respin: true })
-    expect(s.wheel!.pool).toContain(idOf('relance'))
+    expect(s.wheel!.pool).not.toContain(idOf('relance'))
     await act({ type: 'wheelSpin', spin: 2 })
     s = await pub()
     expect(s.wheelSpins).toEqual({ [c.teamA]: 1 })
@@ -554,6 +555,34 @@ describe('réponses par équipe (comparaison)', () => {
     expect(await attemptsOf(`${cmpIds.q}#0`)).toHaveLength(0)
   })
 
+  it('temps écoulé : la réponse s’affiche toute seule, une seule fois, et les points tombent', async () => {
+    await submitAnswer(c.d, c.code, c.a1, 'A')
+    const { revealAt } = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!
+    expect(revealAt).toBeGreaterThan(T0 + 30_000)
+    vi.setSystemTime(T0 + 30_000)
+    expect(await tickGame(c.d, c.code)).toBe(false)
+    vi.setSystemTime(revealAt! + 1)
+    await Promise.all([tickGame(c.d, c.code), tickGame(c.d, c.code), tickGame(c.d, c.code)])
+    const pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.current).toMatchObject({ step: 2, view: { data: { winner: 'A' } }, round: { team: { revealAt: null } } })
+    expect(await score(c.teamA)).toBe(3)
+    expect(await tickGame(c.d, c.code)).toBe(false)
+    // Revenir en arrière ne relance ni le chrono ni la réponse.
+    await act({ type: 'prev' })
+    expect(await tickGame(c.d, c.code)).toBe(false)
+    expect((await getPublicSnapshot(c.d, c.code)).current).toMatchObject({ step: 1, round: { team: { revealAt: null } } })
+  })
+
+  it('temps écoulé derrière les scores : la réponse attend qu’on les range', async () => {
+    const { revealAt } = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!
+    await act({ type: 'toggleScores' })
+    vi.setSystemTime(revealAt! + 1)
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.revealAt).toBeNull()
+    expect(await tickGame(c.d, c.code)).toBe(false)
+    await act({ type: 'toggleScores' })
+    expect(await tickGame(c.d, c.code)).toBe(true)
+  })
+
   it('instantanés pendant la manche', async () => {
     await submitAnswer(c.d, c.code, c.a1, 'A')
     const pub = await getPublicSnapshot(c.d, c.code)
@@ -623,6 +652,16 @@ describe('réponses par équipe (classement)', () => {
   })
   afterEach(() => { vi.useRealTimers() })
 
+  it('pendant toute la révélation, chaque joueur retrouve la réponse de son équipe', async () => {
+    await submitAnswer(c.d, c.code, c.a1, WRONG)
+    for (let step = 2; step <= 6; step++) {
+      await act({ type: 'next' })
+      const mine = await getPlayerSnapshot(c.d, c.code, c.a2)
+      expect(mine.current).toMatchObject({ step, round: { status: 'closed' } })
+      expect(mine.myTeamAnswer).toBe(WRONG)
+      expect((await getPlayerSnapshot(c.d, c.code, c.b1)).myTeamAnswer).toBeNull()
+    }
+  })
   it('au-delà de 500 tentatives : chaque équipe garde sa réponse et marque ses points', async () => {
     expect(await submitAnswer(c.d, c.code, c.a1, RIGHT)).toBe('recorded')
     const g = (await c.store.getGameByCode(c.code))!
@@ -640,6 +679,12 @@ describe('réponses par équipe (classement)', () => {
     expect(await score(c.teamB)).toBe(8)
     const r = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!.results!
     expect(r).toContainEqual({ teamId: c.teamA, answer: RIGHT, correct: true })
+  })
+
+  it('classement : la révélation reste à la main de l’animateur', async () => {
+    vi.setSystemTime(Date.now() + 120_000)
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.revealAt).toBeNull()
+    expect(await tickGame(c.d, c.code)).toBe(false)
   })
 
   it('simulateur : les équipes sans vote répondent un ordre valide, puis marquent leurs points', async () => {
@@ -724,8 +769,80 @@ describe('effets d’ambiance', () => {
   })
 })
 
+describe('roue réglée dans l’Atelier', () => {
+  const pub = () => getPublicSnapshot(c.d, c.code)
+  const custom = (points: number) => ({
+    ...DEFAULT_WHEEL, title: 'MA ROUE', spins: 1,
+    cases: [
+      { ...DEFAULT_WHEEL.cases[0], id: 'a', label: 'A', count: 1, effect: { kind: 'points' as const, points } },
+      { ...DEFAULT_WHEEL.cases[0], id: 'b', label: 'B', count: 1, effect: { kind: 'points' as const, points } },
+    ],
+  })
+  it('lue au début de la partie et à chaque roue ; une roue affichée garde ses cases', async () => {
+    let config = custom(7)
+    c.d.loadWheel = async () => config
+    expect((await pub()).wheelConfig).toBeUndefined()
+    await toQ1()
+    expect((await pub()).wheelConfig).toMatchObject({ title: 'MA ROUE', spins: 1 })
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    config = custom(40)
+    await act({ type: 'wheelSpin', spin: 1 })
+    await act({ type: 'wheelApply', spin: 1 })
+    expect((await pub()).teams.find((t) => t.id === c.teamA)!.score).toBe(7)
+    await act({ type: 'wheelOpen', teamId: c.teamB })
+    expect((await pub()).wheelConfig!.cases[0].effect).toEqual({ kind: 'points', points: 40 })
+    expect((await pub()).wheel!.pool).toHaveLength(1) // l'autre case est déjà sortie
+  })
+  it('réglages illisibles : la partie continue avec la roue qu’elle a', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    c.d.loadWheel = async () => { throw new Error('panne') }
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    expect((await pub()).wheel!.pool).toHaveLength(WHEEL_SEGMENTS.length)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+  it('nombre de tours réglé : l’équipe ne peut plus invoquer la roue', async () => {
+    c.d.loadWheel = async () => custom(1)
+    await act({ type: 'start' })
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true)
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
+    await act({ type: 'wheelClose' })
+    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
+  })
+})
+
 describe('roue lancée par un joueur', () => {
   const pub = () => getPublicSnapshot(c.d, c.code)
+  it('chacun son tour : qui a lancé attend que toute l’équipe l’ait fait', async () => {
+    const waits = async (token: string) => (await getPlayerSnapshot(c.d, c.code, token)).wheelWaitsFor
+    const turn = async (spin: number) => { await act({ type: 'wheelClose' }); await act({ type: 'wheelOpen', teamId: c.teamA }); expect((await pub()).wheel!.spin).toBe(spin) }
+    c.d.loadWheel = async () => ({ ...DEFAULT_WHEEL, cases: DEFAULT_WHEEL.cases.filter((x) => x.effect.kind !== 'respin') })
+    await toQ1()
+    await turn(1)
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
+    await turn(2)
+    expect(await waits(c.a1)).toEqual(['a2'])
+    expect(await waits(c.a2)).toEqual([])
+    expect(await playerWheel(c.d, c.code, c.a1, 2, 'spin')).toBe(false)
+    expect(await playerWheel(c.d, c.code, c.a2, 2, 'spin')).toBe(true)
+    await turn(3) // tout le monde est passé : a1 peut de nouveau
+    expect(await waits(c.a1)).toEqual([])
+    expect(await playerWheel(c.d, c.code, c.a1, 3, 'spin')).toBe(true)
+    await turn(4)
+    expect(await playerWheel(c.d, c.code, c.a1, 4, 'spin')).toBe(false)
+  })
+  it('une relance continue le même tour : le même joueur peut la lancer', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
+    const g = (await c.store.getGameByCode(c.code))!
+    const relance = WHEEL_SEGMENTS.findIndex((x) => x.id === 'relance')
+    await c.store.updateGameState(g.id, g.version, { ...g.state, wheel: { ...g.state.wheel!, segment: relance } })
+    await act({ type: 'wheelRespin', spin: 1 })
+    expect((await getPlayerSnapshot(c.d, c.code, c.a1)).wheelWaitsFor).toEqual([])
+    expect(await playerWheel(c.d, c.code, c.a1, 2, 'spin')).toBe(true)
+  })
   it('un joueur de l’équipe la lance, son pseudo est affiché ; le suivant arrive trop tard', async () => {
     await toQ1()
     await act({ type: 'wheelOpen', teamId: c.teamA })
@@ -785,7 +902,7 @@ describe('roue lancée par un joueur', () => {
     await act({ type: 'start' })
     for (let i = 1; i <= 3; i++) {
       expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true)
-      expect(await playerWheel(c.d, c.code, c.a1, i, 'spin')).toBe(true)
+      expect(await playerWheel(c.d, c.code, i % 2 ? c.a1 : c.a2, i, 'spin')).toBe(true)
       await act({ type: 'wheelClose' })
     }
     expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
@@ -854,11 +971,14 @@ describe('réactions, cris d’équipe et ambiance', () => {
   it('cris et réglages suivent dans la partie suivante', async () => {
     await setTeamJingle(c.d, c.code, c.b1, cry)
     await act({ type: 'ambiance', key: 'ascenseur', on: false })
+    await act({ type: 'elevatorVolume', volume: 40 })
+    await act({ type: 'calcPhones', on: true })
     await act({ type: 'start' })
     await act({ type: 'end' })
     const { code } = await startNextGame(c.d, c.code, quizId)
     const next = await getPublicSnapshot(c.d, code)
-    expect(next.ambiance).toEqual({ ascenseur: false })
+    expect(next.ambiance).toEqual({ ascenseur: false, ascenseurVolume: 40 })
+    expect(next.calcPhones).toBe(true)
     expect(next.jingles).toEqual({ [next.teams[1].id]: expect.objectContaining({ file: c.teamB, by: 'b1' }) })
   })
 })

@@ -83,8 +83,12 @@ async function Lists() {
       </section>
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-bold">Ambiance</h2>
+        <Link href="/atelier/roue" className={`${row} justify-between gap-3`}>
+          <span>🎡 La roue des jokers (cases, photos, points, textes)</span>
+          <span aria-hidden>›</span>
+        </Link>
         <Link href="/atelier/ambiance" className={`${row} justify-between gap-3`}>
-          <span>🔊 Sons et images de la soirée (roue, singe)</span>
+          <span>🔊 Sons, images et réactions de la soirée</span>
           <span aria-hidden>›</span>
         </Link>
       </section>

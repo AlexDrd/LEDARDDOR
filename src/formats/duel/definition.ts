@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { sameNumber } from '@/lib/matching'
 import type { FormatDef } from '../types'
 
 export type DuelContent =
@@ -62,6 +63,7 @@ export const duel: FormatDef<DuelContent> = {
       return { text: c.faces[i].name, image: c.faces[i].image }
     },
     ask: (c, i) => (c.variant === 'calcul' ? c.calcs[i].q : ''),
+    accepts: (c, i, text) => c.variant === 'calcul' && sameNumber(text, c.calcs[i].a),
     hint: (c, i) => (c.variant === 'orthographe' ? c.defs?.[i]?.trim() || undefined : undefined),
     prompt(c, i) {
       if (c.variant === 'orthographe') return c.words[i]

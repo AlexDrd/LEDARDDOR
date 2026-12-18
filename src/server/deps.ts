@@ -3,6 +3,7 @@ import { SupabaseBroadcaster } from './broadcaster'
 import type { Deps } from './game-service'
 import { requireEnv, getSupabaseAdmin } from './supabase-admin'
 import { SupabaseGameStore } from './supabase-store'
+import { loadWheelConfig } from './wheel'
 
 const g = globalThis as unknown as { __dardDeps?: Deps }
 
@@ -19,5 +20,6 @@ export function getDeps(): Deps {
       .upload(jinglePath(file), wav, { contentType: 'audio/wav', upsert: true, cacheControl: '60' })
     if (error) throw new Error(`cri d’équipe : ${error.message}`)
   }
+  g.__dardDeps.loadWheel = () => loadWheelConfig(getSupabaseAdmin())
   return g.__dardDeps
 }

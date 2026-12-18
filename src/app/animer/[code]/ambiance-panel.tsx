@@ -1,19 +1,45 @@
 'use client'
 
-import { useRef } from 'react'
+import { Fragment, useRef } from 'react'
 import { jingleUrl, playJingle } from '@/client/ambiance'
 import type { PublicSnapshot } from '@/engine/snapshot'
-import { ambianceOn, type AmbianceSwitch } from '@/lib/ambiance'
+import { ELEVATOR_VOLUMES, ambianceOn, elevatorVolume, type AmbianceSwitch } from '@/lib/ambiance'
 
 export type AmbianceCommand =
   | { type: 'ambiance'; key: AmbianceSwitch; on: boolean }
   | { type: 'jingleMute'; teamId: string; muted: boolean }
+  | { type: 'elevatorVolume'; volume: number }
 
 const SWITCHES: { key: AmbianceSwitch; label: string; hint: string }[] = [
   { key: 'jingles', label: '📣 Cris d’équipe', hint: 'Joués quand une équipe trouve.' },
   { key: 'ascenseur', label: '🛗 Musique d’ascenseur', hint: 'Après 20 s sans réponse.' },
   { key: 'reactions', label: '🍅 Réactions des joueurs', hint: 'Une fois la réponse tombée.' },
 ]
+
+/** Volume de la musique d'ascenseur, cinq crans ; la télé suit tout de suite, même pendant qu'elle joue. */
+function ElevatorVolume({ volume, busy, onChange }: { volume: number; busy: boolean; onChange: (volume: number) => void }) {
+  const at = ELEVATOR_VOLUMES.findIndex((v) => v >= volume)
+  const step = (by: number, label: string, sign: string) => (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={busy || ELEVATOR_VOLUMES[at + by] === undefined}
+      onClick={() => onChange(ELEVATOR_VOLUMES[at + by])}
+      className="h-11 w-14 rounded-xl border border-gold/50 text-2xl font-bold leading-none text-gold-light disabled:opacity-30 active:scale-95"
+    >
+      {sign}
+    </button>
+  )
+  return (
+    <div role="group" aria-label="Volume de la musique d’ascenseur" className="flex items-center justify-between gap-3 pb-2">
+      {step(-1, 'Baisser la musique', '−')}
+      <span role="img" aria-label={`Volume ${volume} %`} className="flex flex-1 items-end justify-center gap-1.5">
+        {ELEVATOR_VOLUMES.map((v, i) => <span key={v} className={`w-5 rounded-sm ${i <= at ? 'bg-gold' : 'bg-white/15'}`} style={{ height: `${10 + i * 5}px` }} />)}
+      </span>
+      {step(1, 'Monter la musique', '+')}
+    </div>
+  )
+}
 
 /** Télécommande : couper ou remettre ce qui s'invite sur la télé ; couper un cri en train de passer l'arrête aussitôt. */
 export function AmbiancePanel({ snapshot, busy, run }: {
@@ -29,8 +55,8 @@ export function AmbiancePanel({ snapshot, busy, run }: {
       {SWITCHES.map(({ key, label, hint }) => {
         const on = ambianceOn(snapshot.ambiance, key)
         return (
+          <Fragment key={key}>
           <button
-            key={key}
             type="button"
             role="switch"
             aria-checked={on}
@@ -46,6 +72,10 @@ export function AmbiancePanel({ snapshot, busy, run }: {
               <span className={`h-6 w-6 rounded-full bg-cream shadow transition-transform ${on ? 'translate-x-6' : ''}`} />
             </span>
           </button>
+          {key === 'ascenseur' && on ? (
+            <ElevatorVolume volume={elevatorVolume(snapshot.ambiance)} busy={busy === 'elevatorVolume'} onChange={(volume) => void run('elevatorVolume', { type: 'elevatorVolume', volume })} />
+          ) : null}
+          </Fragment>
         )
       })}
       {cries.length > 0 ? (

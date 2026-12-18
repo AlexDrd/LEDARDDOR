@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { WHEEL_PICTURES, WRONG_GAP_MS, givesAway, parseSlot, wheelSlot, wrongFxText } from '@/lib/ambiance'
+import { WRONG_GAP_MS, givesAway, isSoundSlot, parseSlot, wheelDefaultSound, wheelSlot, wheelSoundSlot, wrongFxText } from '@/lib/ambiance'
 import { cutMono, encodeWav, soundBounds } from '@/lib/wav'
-import { WHEEL_SEGMENTS, wheelSound } from '@/lib/wheel'
+import { DEFAULT_WHEEL } from '@/lib/wheel'
 import { checkAmbianceUpload } from '@/server/ambiance'
 import { isPhone } from '@/client/presentation'
 import { AWKWARD_VARIANTS, awkwardVariant, isFlipped } from '@/components/AwkwardFace'
@@ -36,9 +36,9 @@ describe('singe gêné', () => {
 })
 
 describe('sons', () => {
-  it('roue : points perdus et « on s’accroche » seulement', () => {
-    const by = (id: string) => wheelSound(WHEEL_SEGMENTS.find((s) => s.id === id)!)
-    expect(['moins1', 'moins3', 'relance', 'plus1', 'rien', 'coeur'].map(by)).toEqual(['perdu', 'perdu', 'relance', null, null, null])
+  it('roue : sans son à elle, seule une case à points perdus en joue un', () => {
+    const by = (id: string) => wheelDefaultSound(DEFAULT_WHEEL.cases.find((s) => s.id === id)!.effect)
+    expect(['moins1', 'moins3', 'relance', 'plus1', 'rien', 'coeur'].map(by)).toEqual(['perdu', 'perdu', null, null, null, null])
   })
   it('emplacements et types de fichiers connus seulement', () => {
     expect(parseSlot('perdu')).toBe('perdu')
@@ -50,11 +50,13 @@ describe('sons', () => {
     expect(checkAmbianceUpload('singe', 'audio/wav', 10).ok).toBe(false)
     expect(checkAmbianceUpload('singe', 'image/jpeg', 10).ok).toBe(true)
   })
-  it('images de la roue : une par libellé, partagée par les cases identiques', () => {
-    expect(WHEEL_PICTURES).toHaveLength(WHEEL_SEGMENTS.length - 1)
-    expect(wheelSlot(WHEEL_SEGMENTS.find((s) => s.id === 'plus1b')!)).toBe('roue-plus1')
+  it('roue : une image et un son par case, y compris les cases ajoutées', () => {
+    expect([wheelSlot('plus1'), wheelSlot('singe'), wheelSoundSlot('vol'), wheelSoundSlot('relance')]).toEqual(['roue-plus1', 'singe', 'son-vol', 'relance'])
+    expect(isSoundSlot('son-vol')).toBe(true)
+    expect(checkAmbianceUpload('son-vol', 'image/png', 10).ok).toBe(false)
+    expect(parseSlot('son-c1a2b')).toBe('son-c1a2b')
     expect(parseSlot('roue-moins3')).toBe('roue-moins3')
-    expect(parseSlot('roue-inconnue')).toBeNull()
+    for (const bad of ['roue', 'roue-', 'roue-../x', 'roue-A', 'son-a/b', `roue-${'a'.repeat(30)}`, 3]) expect(parseSlot(bad)).toBeNull()
     expect(checkAmbianceUpload('roue-moins3', 'image/gif', 10).ok).toBe(true)
   })
   it('coupe, mélange en mono et remet à plein volume', () => {

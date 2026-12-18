@@ -14,9 +14,8 @@ export const photoFocusSchema = z.object({
   zoom: z.number().min(1).max(4),
 })
 
-/** Style de l'<img> (object-cover) ; sans cadrage, calée sur le haut, là où est souvent la tête. */
-export function focusStyle(f: PhotoFocus | undefined | null): CSSProperties {
-  if (!f) return { objectPosition: '50% 0%' }
+/** Style de l'<img> (object-cover) d'une photo cadrée. */
+export function focusStyle(f: PhotoFocus): CSSProperties {
   const pos = `${f.x}% ${f.y}%`
   return f.zoom > 1 ? { objectPosition: pos, transform: `scale(${f.zoom})`, transformOrigin: pos } : { objectPosition: pos }
 }

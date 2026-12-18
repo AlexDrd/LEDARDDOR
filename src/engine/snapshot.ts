@@ -15,12 +15,16 @@ export interface PublicSnapshot {
   /** Roue des jokers à l'écran, sinon null ; tours déjà utilisés par équipe. */
   wheel: GameState['wheel'] | null
   wheelSpins: Record<string, number>
+  /** Cases, textes et réglages de la roue ; absente : la roue d'origine. */
+  wheelConfig?: GameState['wheelConfig']
   /** L'animateur a bloqué la roue sur les téléphones. */
   wheelLocked?: boolean
   /** Effets d'ambiance (corne de bateau, singe gêné) : joués par la télé quand ils sont récents. */
   fx?: GameState['fx']
   jingles?: GameState['jingles']
   ambiance?: GameState['ambiance']
+  /** Calcul mental : réponses sur les téléphones (réglage de l'animateur, gardé toute la soirée). */
+  calcPhones?: boolean
   /** La réponse est tombée et l'animateur laisse faire : les joueurs peuvent envoyer des réactions. */
   reactionsOpen?: boolean
   /** Partie suivante (lancée depuis cette partie terminée), sinon null. */
@@ -60,6 +64,8 @@ export interface PublicSnapshot {
          * Liste (orthographe) : historique des mots épelés (`teamId` = qui jouait, `ok` = bien écrit).
          */
         current?: string | null
+        /** Course : les téléphones peuvent répondre au calcul en jeu. */
+        phones?: boolean
         log?: { text: string; teamId: string | null; ok?: boolean }[]
         /** Chrono lancé par l'animateur (heure serveur de fin), null sinon. */
         timer?: number | null
@@ -71,6 +77,9 @@ export interface PublicSnapshot {
       team?: {
         deadline: number | null
         answered: string[]
+        /** Temps écoulé, la réponse s'affiche toute seule : le jeu le fait (`auto`), et quand (heure serveur ; null : pas maintenant). */
+        auto?: boolean
+        revealAt?: number | null
         results: null | { teamId: string; answer: string | null; correct: boolean }[]
       }
     }
@@ -80,6 +89,8 @@ export interface PlayerSnapshot extends PublicSnapshot {
   me: { playerId: string; nickname: string; teamId: string | null }
   /** dernière réponse de l'équipe actuelle du joueur pour la manche équipe en cours */
   myTeamAnswer: string | null
+  /** Roue, chacun son tour : pseudos des coéquipiers qui la lancent avant lui (vide : il peut). */
+  wheelWaitsFor?: string[]
 }
 export interface HostAttempt extends AttemptRow { nickname: string }
 export interface HostSnapshot extends PublicSnapshot {

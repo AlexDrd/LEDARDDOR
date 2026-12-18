@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeAnswer, matchesAnswer } from '@/lib/matching'
+import { normalizeAnswer, matchesAnswer, sameNumber } from '@/lib/matching'
 
 describe('normalizeAnswer', () => {
   it('retire accents, casse et ponctuation', () =>
@@ -34,3 +34,19 @@ describe('matchesAnswer (orthographe exacte)', () => {
     expect(matchesAnswer('Laetitia MESSI', ['Lætitia MESSI'])).toBe(true)
   });
 });
+describe('sameNumber', () => {
+  it('même nombre, quelle que soit l’écriture', () => {
+    expect(sameNumber('3871', '3 871')).toBe(true)
+    expect(sameNumber(' 3 871 ', '3871')).toBe(true)
+    expect(sameNumber('12,5', '12.5')).toBe(true)
+    expect(sameNumber('-4', '−4')).toBe(true)
+  })
+  it('refuse un autre nombre, le vide et le texte', () => {
+    expect(sameNumber('387', '3 871')).toBe(false)
+    expect(sameNumber('', '0')).toBe(false)
+    expect(sameNumber('abc', '89')).toBe(false)
+  })
+  it('réponse écrite à la main qui n’est pas un nombre : comparaison habituelle', () => {
+    expect(sameNumber('Un Quart', 'un quart')).toBe(true)
+  })
+})

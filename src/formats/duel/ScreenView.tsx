@@ -102,14 +102,14 @@ function SpellLog({ log, teams }: { log: { text: string; teamId: string | null; 
   )
 }
 
-function TeamRow({ team, state, max, turn, compact, race }: { team: TeamView | undefined; state: TeamState; max: number; turn: boolean; compact?: boolean; race?: boolean }) {
+function TeamRow({ team, state, max, turn, compact, race, many, start }: { team: TeamView | undefined; state: TeamState; max: number; turn: boolean; compact?: boolean; race?: boolean; many?: boolean; start?: number }) {
   const color = team?.color ?? '#888'
   return (
     <li
-      className={`flex min-w-0 items-center rounded-2xl transition-transform duration-500 ${compact ? 'flex-row gap-4 px-5 py-1.5' : 'flex-col gap-1 px-5 py-2'} ${state.alive ? '' : 'opacity-40 grayscale'} ${turn ? 'scale-105' : ''}`}
-      style={turn ? { backgroundColor: color, boxShadow: '0 0 0 4px #fff' } : { boxShadow: `inset 0 0 0 3px ${color}` }}
+      className={`flex min-w-0 items-center rounded-2xl ${compact ? 'flex-row justify-center gap-4 px-5 py-1.5' : 'flex-col gap-1 px-5 py-2'} ${state.alive ? '' : 'opacity-40 grayscale'}`}
+      style={{ gridColumn: `${start ?? 'auto'} / span 2`, ...(turn ? { backgroundColor: color, boxShadow: '0 0 0 4px #fff' } : { boxShadow: `inset 0 0 0 3px ${color}` }) }}
     >
-      <span className={`max-w-full truncate font-bold leading-tight text-cream ${compact ? 'text-4xl' : 'text-5xl'}`}>{team?.name ?? '?'}</span>
+      <span className={`max-w-full truncate font-bold leading-tight text-cream ${compact || many ? 'text-4xl' : 'text-5xl'}`}>{team?.name ?? '?'}</span>
       {race ? <Points found={state.found ?? 0} target={max} small={compact} />
         : state.alive ? <Hearts lives={state.lives} max={max} small={compact} /> : <span className="text-4xl font-bold leading-tight text-cream">Éliminée</span>}
     </li>
@@ -117,9 +117,14 @@ function TeamRow({ team, state, max, turn, compact, race }: { team: TeamView | u
 }
 
 function Teams({ states, teams, max, turnId, compact, race }: { states: TeamState[]; teams: TeamView[]; max: number; turnId: string | null; compact?: boolean; race?: boolean }) {
+  // Cadres tous de la même taille, calés sur le nom le plus long ; au-delà d'une ligne, des rangées équilibrées.
+  const perRow = compact ? 3 : 4
+  const cols = Math.ceil(states.length / Math.ceil(states.length / perRow)) || 1
+  // Chaque cadre occupe deux demi-colonnes : une dernière rangée incomplète peut ainsi être centrée.
+  const rest = states.length % cols
   return (
-    <ul className="flex shrink-0 flex-wrap items-stretch justify-center gap-4">
-      {states.map((s) => <TeamRow key={s.teamId} team={teams.find((t) => t.id === s.teamId)} state={s} max={max} turn={s.teamId === turnId && s.alive} compact={compact} race={race} />)}
+    <ul className="grid w-fit max-w-full shrink-0 auto-rows-fr gap-4" style={{ gridTemplateColumns: `repeat(${cols * 2}, minmax(0, 1fr))` }}>
+      {states.map((s, i) => <TeamRow key={s.teamId} team={teams.find((t) => t.id === s.teamId)} state={s} max={max} turn={s.teamId === turnId && s.alive} compact={compact} race={race} many={states.length > 3} start={rest > 0 && i === states.length - rest ? cols - rest + 1 : undefined} />)}
     </ul>
   )
 }
@@ -355,7 +360,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
               {lastTeam ? <><TeamName team={lastTeam} /> a trouvé !</> : <span className="font-elegant italic">Personne n&apos;a trouvé…</span>}
             </p>
           ) : (
-            <p className="text-4xl tracking-[0.4em] text-gold-light">LE PLUS RAPIDE GAGNE</p>
+            <p className="text-4xl tracking-[0.4em] text-gold-light">{duel?.phones ? 'RÉPONDEZ SUR VOS TÉLÉPHONES' : 'LE PLUS RAPIDE GAGNE'}</p>
           )}
           {current ? (
             <p key={`calc-${duel?.n}`} className="tv-fade-in gold-text font-display text-[9rem] font-black leading-none tabular-nums">

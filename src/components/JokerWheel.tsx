@@ -1,21 +1,25 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { playAmbiance, useAmbiancePictures } from '@/client/ambiance'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { pictureRatio, playCaseSound, useAmbiancePictures } from '@/client/ambiance'
 import { serverTime } from '@/client/clock'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
 import { TeamName } from '@/components/TeamName'
-import { wheelSlot } from '@/lib/ambiance'
-import { WHEEL_SEGMENTS, WHEEL_SPIN_MS, landingAngle, wheelEase, wheelLegend, wheelSound, type WheelSegment } from '@/lib/wheel'
+import { TrophyScene } from '@/components/TrophyScene'
+import { wheelDefaultSound, wheelSlot, wheelSoundSlot } from '@/lib/ambiance'
+import { DEFAULT_WHEEL, landingAngle, wheelEase, wheelLegend, wheelSegments, wheelSpinMs, type WheelConfig, type WheelSegment } from '@/lib/wheel'
 
 const R = 100
 const BULBS = 22
 
-/** Couleurs foraines : rouge et or en alternance pour les bonus, crème pour le neutre, noir pour les malus. */
-function fillOf(s: WheelSegment, i: number): { bg: string; fg: string } {
-  if (s.tone === 'malus') return { bg: '#16070b', fg: '#F4E6CC' }
-  if (s.tone === 'neutral') return { bg: '#F4E6CC', fg: '#2B0710' }
-  return i % 2 === 0 ? { bg: '#B3203A', fg: '#FFF4DC' } : { bg: '#D9AE52', fg: '#2B0710' }
+type Slice = WheelSegment & { image?: string }
+
+/** Couleur choisie dans l'Atelier ; sinon couleurs foraines : rouge et or en alternance pour les bonus, crème pour le neutre, noir pour les malus. */
+function fillOf(s: WheelSegment, i: number): string {
+  if (s.color) return s.color
+  if (s.tone === 'malus') return '#16070b'
+  if (s.tone === 'neutral') return '#F4E6CC'
+  return i % 2 === 0 ? '#B3203A' : '#D9AE52'
 }
 
 /** Point du cercle à l'angle `deg` (0 = en haut, sens horaire). */
@@ -34,85 +38,124 @@ function slicePath(i: number, n: number): string {
   return `M0 0 L${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} Z`
 }
 
-/** Libellé écrit vers le moyeu : aussi gros que possible sans passer dessous (lettre ≈ 0,62 em). */
-function labelSize(text: string, room: number): number {
-  return Math.min(7.6, Math.round((room / (text.length * 0.62)) * 10) / 10)
+/** Image nettement plus large que haute (un geste, une scène) : montrée entière dans un cadre ; les autres, en rond. */
+const isWide = (url: string) => pictureRatio(url) >= 1.3
+
+/** Place d'une image dans sa case : aussi grande que la case le permet, collée au bord du disque. */
+function frameOf(url: string, n: number): { w: number; h: number; top: number; round: number } {
+  if (!isWide(url)) {
+    const s = n > 4 ? Math.sin(Math.PI / n) : 1
+    const r = Math.min(33, ((98 * s) / (1 + s)) * 0.95)
+    return { w: 2 * r, h: 2 * r, top: 97.6, round: r }
+  }
+  const ratio = pictureRatio(url)
+  const maxW = n > 4 ? Math.min(60, 2 * 73 * Math.tan(Math.PI / n) * 0.95) : 60
+  const maxH = 33 + (maxW - 36) * 0.6
+  const w = Math.min(maxW, maxH * ratio)
+  return { w, h: w / ratio, top: Math.sqrt(98 ** 2 - (w / 2) ** 2), round: 3 }
 }
 
-/** Le disque seul (sans rotation) : cases, textes, mèmes éventuels, anneau d'ampoules. */
-function Disk({ segments }: { segments: WheelSegment[] }) {
+/** Le disque seul (sans rotation) : cases, images ou emojis, anneau d'ampoules. Aucun texte : la liste à côté dit tout. */
+function Disk({ segments }: { segments: Slice[] }) {
   const n = segments.length
   const slice = 360 / n
   return (
     <svg viewBox="-112 -112 224 224" className="h-full w-full" aria-hidden>
-      <circle r={110} fill="#7a5a1e" />
-      <circle r={106} fill="#e8c77a" />
+      <defs>
+        {/* Relief : lumière au centre, ombre au bord. */}
+        <radialGradient id="roue-relief">
+          <stop offset="20%" stopColor="#fff" stopOpacity="0.16" />
+          <stop offset="62%" stopColor="#fff" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000" stopOpacity="0.34" />
+        </radialGradient>
+        <linearGradient id="roue-or" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fff0bd" />
+          <stop offset="45%" stopColor="#d9ae52" />
+          <stop offset="100%" stopColor="#8a6224" />
+        </linearGradient>
+      </defs>
+      <circle r={111} fill="#4a3210" />
+      <circle r={109} fill="url(#roue-or)" />
+      <circle r={R + 1.6} fill="#4a3210" />
       {segments.map((s, i) => {
-        const { bg, fg } = fillOf(s, i)
-        const mid = (i + 0.5) * slice
+        const bg = fillOf(s, i)
+        // Dernière case restante : le disque entier (un arc de 360° ne se dessine pas).
+        return n === 1
+          ? <circle key={s.id} r={R} fill={bg} />
+          : <path key={s.id} d={slicePath(i, n)} fill={bg} stroke="#e8c77a" strokeWidth={0.9} />
+      })}
+      <circle r={R} fill="url(#roue-relief)" />
+      {segments.map((s, i) => {
+        const frame = s.image ? frameOf(s.image, n) : null
         return (
-          <g key={s.id}>
-            <path d={slicePath(i, n)} fill={bg} stroke="#7a5a1e" strokeWidth={0.8} />
-            <g transform={`rotate(${mid})`}>
-              {s.image ? (
-                <>
-                  <circle cy={-81} r={17.2} fill="#e8c77a" />
-                  <image href={s.image} x={-16} y={-97} width={32} height={32} preserveAspectRatio="xMidYMid slice" style={{ clipPath: 'circle(50%)' }} />
-                </>
-              ) : (
-                <text y={-86} textAnchor="middle" dominantBaseline="middle" fontSize={14}>{s.emoji}</text>
-              )}
-              {s.short.split('\n').map((line, k, lines) => (
-                <text
-                  key={line}
-                  // Deux lignes : la première au-dessus de l'axe de la case, la seconde en dessous.
-                  transform={`translate(0 ${s.image ? -62 : -76}) rotate(90) translate(0 ${(k - (lines.length - 1) / 2) * 6.4})`}
-                  fill={fg}
-                  fontSize={labelSize(line, s.image ? 38 : 52)}
-                  fontWeight={800}
-                  dominantBaseline="middle"
-                  style={{ fontFamily: 'var(--font-sans), system-ui, sans-serif' }}
-                >
-                  {line}
-                </text>
-              ))}
-            </g>
+          <g key={s.id} transform={`rotate(${(i + 0.5) * slice})`}>
+            {frame ? (
+              <>
+                <image href={s.image} x={-frame.w / 2} y={-frame.top} width={frame.w} height={frame.h} preserveAspectRatio="xMidYMid slice" style={{ clipPath: `inset(0 round ${frame.round}px)` }} />
+                <rect x={-frame.w / 2} y={-frame.top} width={frame.w} height={frame.h} rx={frame.round} fill="none" stroke="url(#roue-or)" strokeWidth={1.3} />
+              </>
+            ) : (
+              <text y={-77} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(44, 27 * (12 / n) ** 0.5)}>{s.emoji}</text>
+            )}
           </g>
         )
       })}
       {Array.from({ length: BULBS }, (_, k) => {
-        const [x, y] = polar((k * 360) / BULBS, 108)
-        return <circle key={k} cx={x} cy={y} r={2.6} fill="#fff6d6" className="twinkle" style={{ animationDelay: `${(k % 2) * 1.2}s` }} />
+        const [x, y] = polar((k * 360) / BULBS, 105.6)
+        return <circle key={k} cx={x} cy={y} r={2.2} fill="#fffbe8" className="twinkle" style={{ animationDelay: `${(k % 2) * 1.2}s` }} />
       })}
-      <circle r={22} fill="#2B0710" stroke="#e8c77a" strokeWidth={3} />
     </svg>
   )
 }
 
-/** Image d'une case ; « Singe d'Or » sans image à elle reprend le singe gêné de l'organisateur. */
-function pictureOf(pictures: ReturnType<typeof useAmbiancePictures>, s: WheelSegment): string | undefined {
-  return pictures[wheelSlot(s)] ?? (s.id === 'singe' ? pictures.singe : undefined)
+/** Image choisie par l'organisateur pour une case. */
+const pictureOf = (pictures: ReturnType<typeof useAmbiancePictures>, s: WheelSegment): string | undefined => pictures[wheelSlot(s.case)]
+
+const TONE: Record<WheelSegment['tone'], { text: string; bar: string }> = {
+  bonus: { text: 'text-emerald-300', bar: 'bg-emerald-300' },
+  neutral: { text: 'text-cream/80', bar: 'bg-cream/60' },
+  malus: { text: 'text-red-300', bar: 'bg-red-400' },
 }
 
-const TONE_DOT: Record<WheelSegment['tone'], string> = { bonus: 'text-emerald-300', neutral: 'text-cream/60', malus: 'text-red-300' }
+/** Taille des lignes (1 : normale) : réduite quand il y a beaucoup de cases ou de longs textes, pour que tout tienne. */
+function legendScale(rows: { segment: WheelSegment; count: number }[]): number {
+  const width = Math.max(...rows.map(({ segment: s, count }) => 21 + (s.label.length + (count > 1 ? 3 : 0)) * 1.8 + s.detail.length * 1.2))
+  return Math.min(1, 76 / (6.5 * rows.length + 1.5), 86 / width)
+}
 
-/** Ce qu'il y a sur la roue, à lire avant de la lancer. */
-function Legend({ pool, pictures }: { pool: number[]; pictures: ReturnType<typeof useAmbiancePictures> }) {
-  const rows = wheelLegend(pool).map((r) => ({ ...r, segment: { ...r.segment, image: pictureOf(pictures, r.segment) } }))
+/** Ce qu'il y a sur la roue, présenté comme un menu de gala ; les cases déjà tirées y restent, rayées. */
+function Legend({ config, pool, pictures }: { config: WheelConfig; pool: number[]; pictures: ReturnType<typeof useAmbiancePictures> }) {
+  const rows = wheelLegend(config, pool).map((r) => ({ ...r, segment: { ...r.segment, image: pictureOf(pictures, r.segment) } }))
+  const u = legendScale(rows)
   return (
-    <ul className="flex w-full flex-col gap-[0.6vh] text-left" aria-label="Cases de la roue">
-      {rows.map(({ segment: s, count }) => (
-        <li key={s.label} className="flex h-[6vh] items-center gap-[0.9vw] rounded-xl bg-black/35 px-[0.8vw]">
-          <span className="flex h-[5.4vh] w-[5.4vh] shrink-0 items-center justify-center text-[4.2vh] leading-none">
-            {s.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={s.image} alt="" className="h-full w-full rounded-full object-cover ring-2 ring-gold" />
-            ) : s.emoji}
-          </span>
-          <span className={`shrink-0 text-[3.5vh] font-bold leading-none ${TONE_DOT[s.tone]}`}>{s.label}{count > 1 ? ` ×${count}` : ''}</span>
-          <span className="min-w-0 text-[2.4vh] leading-tight text-cream/85">{s.detail}</span>
-        </li>
-      ))}
+    <ul className="flex flex-col text-left" aria-label="Cases de la roue" style={{ '--u': `${u}vh` } as CSSProperties}>
+      {rows.map(({ segment: s, count }, i) => {
+        const left = count > 0
+        // Un peu d'air entre bonus, neutres et malus.
+        const gap = i === 0 ? '' : rows[i - 1].segment.tone !== s.tone ? 'mt-[calc(var(--u)*1.5)]' : 'mt-[calc(var(--u)*0.5)]'
+        return (
+          <li key={s.id} className={`${gap} relative flex h-[calc(var(--u)*6)] items-center gap-[calc(var(--u)*1.4)] overflow-hidden whitespace-nowrap rounded-xl pl-[calc(var(--u)*1.8)] pr-[calc(var(--u)*2)] ${left ? 'bg-black/35' : 'bg-black/15'}`}>
+            <span aria-hidden className={`absolute inset-y-0 left-0 w-[0.6vh] ${TONE[s.tone].bar} ${left ? '' : 'opacity-25'}`} />
+            <span className={`flex h-[calc(var(--u)*5.2)] w-[calc(var(--u)*8)] shrink-0 items-center justify-center text-[length:calc(var(--u)*4.2)] leading-none ${left ? '' : 'opacity-35 grayscale'}`}>
+              {s.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={s.image} alt="" className={`ring-2 ring-gold/80 ${isWide(s.image) ? 'h-auto max-h-full w-auto max-w-full rounded-md' : 'h-full w-[calc(var(--u)*5.2)] rounded-full object-cover'}`} />
+              ) : s.emoji}
+            </span>
+            <span className={`relative text-[length:calc(var(--u)*3.4)] font-bold leading-none ${left ? TONE[s.tone].text : 'text-cream/35'}`}>
+              {s.label}{count > 1 ? ` ×${count}` : ''}
+              {left ? null : (
+                // Coup de pinceau doré, tracé de gauche à droite.
+                <svg aria-hidden viewBox="0 0 100 10" preserveAspectRatio="none" className="wheel-strike absolute left-[-3%] top-1/2 h-[1.7vh] w-[106%] -translate-y-1/2">
+                  <path d="M0 6.2 C18 3.2 40 6.8 62 4.4 S90 4.2 100 2.6 C88 6 78 5.6 62 6.6 S20 6.2 0 8.4 Z" fill="#e8c77a" />
+                </svg>
+              )}
+            </span>
+            <span aria-hidden className={`min-w-[calc(var(--u)*3)] flex-1 translate-y-[0.8vh] border-b-[0.35vh] border-dotted ${left ? 'border-gold/45' : 'border-gold/15'}`} />
+            <span className={`text-[length:calc(var(--u)*2.4)] leading-none ${left ? 'text-cream/90' : 'font-elegant italic text-cream/50'}`}>{left ? s.detail : config.texts.drawn}</span>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -124,8 +167,10 @@ export interface WheelView { spin: number; teamId: string; pool: number[]; segme
  * La rotation dépend de l'heure serveur du lancement : une télé rechargée en cours de route reprend au bon endroit
  * et s'arrête sur la même case. À monter avec `key={wheel.spin}` (chaque roue repart d'un état neuf).
  */
-export function JokerWheel({ wheel, teams, leaving = false, locked = false }: {
+export function JokerWheel({ wheel, config = DEFAULT_WHEEL, teams, leaving = false, locked = false }: {
   wheel: WheelView
+  /** Réglages de l'Atelier (absents : la roue d'origine). */
+  config?: WheelConfig
   teams: { id: string; name: string; color: string }[]
   /** Disparition en cours (la roue vient d'être rangée). */
   leaving?: boolean
@@ -134,15 +179,24 @@ export function JokerWheel({ wheel, teams, leaving = false, locked = false }: {
 }) {
   const diskRef = useRef<HTMLDivElement>(null)
   const [done, setDone] = useState(false)
+  // Le petit logo tient la place tant que la statuette 3D n'est pas dessinée (ou sans WebGL).
+  const [statue, setStatue] = useState(false)
+  const showStatue = useCallback(() => setStatue(true), [])
   // Mèmes et visages choisis par l'organisateur, à la place des emojis.
   const pictures = useAmbiancePictures()
-  const segments = wheel.pool.map((i) => WHEEL_SEGMENTS[i]).filter((s): s is WheelSegment => !!s).map((s) => ({ ...s, image: pictureOf(pictures, s) }))
+  const all = wheelSegments(config)
+  const segments: Slice[] = wheel.pool.map((i) => all[i]).filter((s): s is WheelSegment => !!s).map((s) => ({ ...s, image: pictureOf(pictures, s) }))
   const pos = wheel.segment === null ? -1 : wheel.pool.indexOf(wheel.segment)
   const target = pos < 0 ? 0 : landingAngle(pos, wheel.spin, segments.length)
   const team = teams.find((t) => t.id === wheel.teamId)
-  const seg = wheel.segment === null ? undefined : WHEEL_SEGMENTS[wheel.segment]
+  const seg = wheel.segment === null ? undefined : all[wheel.segment]
   const image = seg ? pictureOf(pictures, seg) : undefined
   const startedAt = wheel.startedAt
+  const spinMs = wheelSpinMs(config)
+  const sound = seg ? wheelSoundSlot(seg.case) : null
+  const fallback = seg ? wheelDefaultSound(seg.effect) : null
+  const { texts } = config
+  const culprit = pictures.coupable
 
   useEffect(() => {
     if (startedAt === null) return
@@ -151,7 +205,7 @@ export function JokerWheel({ wheel, teams, leaving = false, locked = false }: {
     // Son à l'arrêt seulement si on a vu la roue tourner (pas pour une télé rechargée après coup).
     let live = reduced && serverTime() - startedAt < 2000
     const frame = () => {
-      const t = reduced ? 1 : (serverTime() - startedAt) / WHEEL_SPIN_MS
+      const t = reduced ? 1 : (serverTime() - startedAt) / spinMs
       if (diskRef.current) diskRef.current.style.transform = `rotate(${target * wheelEase(t)}deg)`
       if (t < 1) {
         live = true
@@ -159,59 +213,75 @@ export function JokerWheel({ wheel, teams, leaving = false, locked = false }: {
         return
       }
       setDone(true)
-      const sound = live && seg ? wheelSound(seg) : null
-      if (sound) playAmbiance(sound)
+      if (live && sound) playCaseSound(sound, fallback)
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [target, startedAt, seg])
+  }, [target, startedAt, spinMs, sound, fallback])
 
+  const idle = startedAt === null
   return (
-    <div className={`flex h-full w-full items-center justify-center gap-[2.5vw] px-[3.5vw] py-[3vh] ${leaving ? 'wheel-exit' : ''}`}>
-      <div className="wheel-enter relative aspect-square shrink-0" style={{ height: 'min(80vh, 45vw)' }}>
-        <div ref={diskRef} className="h-full w-full will-change-transform">
-          <Disk segments={segments} />
+    <div className={`flex h-full w-full items-center gap-[3vh] px-[2.5vw] py-[2.5vh] ${leaving ? 'wheel-exit' : ''}`}>
+      {/* La roue prend toute la place que la liste lui laisse. */}
+      <div className="flex min-w-0 flex-1 items-center justify-center self-stretch" style={{ containerType: 'size' }}>
+        <div className="wheel-enter relative aspect-square shrink-0" style={{ width: 'min(100cqw, 96cqh)' }}>
+          <div aria-hidden className="absolute inset-[-4%] rounded-full bg-[radial-gradient(circle,rgba(241,201,91,0.45)_60%,transparent_71%)]" />
+          <div ref={diskRef} className="relative h-full w-full will-change-transform">
+            <Disk segments={segments} />
+          </div>
+          {/* Aiguille fixe en haut, la statuette du Dard d'Or au moyeu. */}
+          <svg viewBox="0 0 40 46" className="absolute left-1/2 top-[-2%] h-[9%] -translate-x-1/2 drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]" aria-hidden>
+            <path d="M2 2 H38 L20 44 Z" fill="#e8c77a" stroke="#7a5a1e" strokeWidth={3} strokeLinejoin="round" />
+          </svg>
+          <div className="absolute left-1/2 top-1/2 h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border-[0.6vh] border-[#e8c77a] bg-[radial-gradient(circle,#7a1526,#2B0710_75%)] shadow-[0_6px_18px_rgba(0,0,0,0.7)]">
+            {statue ? null : <MonkeyHead className="absolute inset-[14%] h-[72%] w-[72%]" />}
+            <TrophyScene className="absolute inset-x-[-6%] top-[-14%] h-[112%]" onReady={showStatue} />
+          </div>
         </div>
-        {/* Aiguille fixe en haut, le singe au moyeu. */}
-        <svg viewBox="0 0 40 46" className="absolute left-1/2 top-[-3%] h-[10%] -translate-x-1/2 drop-shadow-[0_4px_6px_rgba(0,0,0,0.6)]" aria-hidden>
-          <path d="M2 2 H38 L20 44 Z" fill="#e8c77a" stroke="#7a5a1e" strokeWidth={3} strokeLinejoin="round" />
-        </svg>
-        {pictures.singe ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={pictures.singe} alt="" className="absolute left-1/2 top-1/2 h-[20%] w-[20%] -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-[#e8c77a] object-cover shadow-[0_6px_14px_rgba(0,0,0,0.6)]" />
-        ) : (
-          <MonkeyHead className="absolute left-1/2 top-1/2 h-[20%] -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]" />
-        )}
       </div>
 
-      <div className="wheel-side flex min-w-0 flex-1 flex-col items-center gap-[1.4vh] text-center">
-        <p className="text-[2.4vh] leading-none tracking-[0.4em] text-gold-light">ROUE DES JOKERS</p>
-        {team ? <p className="text-[4.6vh] font-bold leading-tight"><TeamName team={team} /></p> : null}
-        {/* Le coupable reste affiché jusqu'au bout, surtout si la case est mauvaise. */}
-        {startedAt !== null && wheel.by ? (
-          <p className="wheel-pop max-w-full rounded-full border-2 border-gold/70 bg-black/40 px-8 py-2 text-3xl text-cream">
-            😈 Le coquin qui a lancé : <span className="break-words font-elegant text-4xl font-bold italic text-gold-light">{wheel.by}</span>
-          </p>
-        ) : null}
-        {startedAt === null ? (
-          <>
-            <p className="font-elegant text-[3.6vh] italic leading-none text-cream/85">{wheel.calledBy ? `Invoquée par ${wheel.calledBy} · ` : ''}{locked ? 'prête à tourner…' : 'à vos téléphones !'}</p>
-            <Legend pool={wheel.pool} pictures={pictures} />
-          </>
-        ) : !done || !seg ? (
-          <p className="font-elegant text-5xl italic text-cream/80">La roue tourne…</p>
-        ) : (
-          <div key={wheel.spin} className="wheel-pop flex flex-col items-center gap-3">
-            {image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={image} alt="" className="h-[40vh] w-auto max-w-full rounded-3xl object-contain ring-4 ring-gold" />
-            ) : (
-              <span className="text-[9rem] leading-none">{seg.emoji}</span>
-            )}
-            <p className="gold-text font-display text-7xl font-black leading-tight">{seg.label}</p>
-            <p className="text-3xl leading-snug text-cream">{seg.detail}</p>
-          </div>
-        )}
+      {/* Largeur fixée par la liste, même cachée : la roue ne change pas de taille quand elle part. */}
+      <div className="wheel-side flex max-w-[52vw] shrink-0 flex-col gap-[1.6vh] text-center">
+        {/* `w-0 min-w-full` : un nom long passe à la ligne au lieu d'élargir la colonne. */}
+        <div className="flex w-0 min-w-full flex-col items-center gap-[1.2vh]">
+          {config.title ? <p className="text-[2.4vh] leading-none tracking-[0.4em] text-gold-light">{config.title}</p> : null}
+          {team ? <p className="text-[4.4vh] font-bold leading-tight"><TeamName team={team} /></p> : null}
+          {idle ? (
+            <p className="font-elegant text-[3.2vh] italic leading-none text-cream/85">{[wheel.calledBy && texts.calledBy ? `${texts.calledBy} ${wheel.calledBy}` : '', locked ? texts.idleLocked : texts.idle].filter(Boolean).join(' · ')}</p>
+          ) : wheel.by ? (
+            // Le coupable reste affiché jusqu'au bout, surtout si la case est mauvaise.
+            <p className={`wheel-pop flex min-h-[7.6vh] max-w-full items-center gap-[1.6vh] rounded-full border-2 border-gold/70 bg-black/40 pl-[2.4vh] pr-[3vh] text-[2.8vh] text-cream ${culprit ? 'mt-[2.6vh]' : ''}`}>
+              {culprit ? (
+                // Entière : une tête détourée dépasse du cadre, comme si elle sortait de derrière.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={culprit} alt="" className="-mt-[2.8vh] h-[10.2vh] w-auto max-w-[14vh] shrink-0 self-end rounded-b-[1vh] object-contain object-bottom" />
+              ) : <span aria-hidden className="shrink-0 text-[4.6vh] leading-none">😈</span>}
+              {texts.culprit ? <span>{texts.culprit}</span> : null}
+              <span className="min-w-0 break-words font-elegant text-[3.8vh] font-bold italic leading-tight text-gold-light">{wheel.by}</span>
+            </p>
+          ) : null}
+        </div>
+        <div className="relative">
+          <div className={idle ? '' : 'invisible'}><Legend config={config} pool={wheel.pool} pictures={pictures} /></div>
+          {idle ? null : (
+            <div className="absolute inset-0 flex items-center justify-center">
+              {!done || !seg ? (
+                <p className="font-elegant text-[5vh] italic text-cream/80">{texts.spinning}</p>
+              ) : (
+                <div key={wheel.spin} className="wheel-pop flex w-full flex-col items-center gap-[1.4vh]">
+                  {image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={image} alt="" className="h-auto rounded-3xl ring-4 ring-gold" style={{ width: `min(96%, ${42 * pictureRatio(image)}vh)` }} />
+                  ) : (
+                    <span className="text-[22vh] leading-none">{seg.emoji}</span>
+                  )}
+                  <p className="gold-text font-display text-balance text-[6.2vh] font-black leading-tight">{seg.label.replace(' !', '\u00a0!')}</p>
+                  <p className="text-[3.2vh] leading-snug text-cream">{seg.detail}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -4,11 +4,11 @@ import { textOn } from '@/lib/team-colors'
 export function TeamBadge({ name, color, detail }: { name: string; color: string; detail?: string }) {
   return (
     <span
-      className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-lg font-bold shadow-[0_0_0_2px_#C9A24B]"
+      className="inline-flex max-w-full items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[clamp(0.8rem,4vw,1rem)] font-bold leading-tight shadow-[0_0_0_2px_#C9A24B]"
       style={{ backgroundColor: color, color: textOn(color) }}
     >
-      {name}
-      {detail ? <span className="font-elegant text-base font-medium italic opacity-90">{detail}</span> : null}
+      <span className="min-w-0 truncate">{name}</span>
+      {detail ? <span className="shrink-0 font-elegant text-[0.9em] font-medium italic opacity-90">{detail}</span> : null}
     </span>
   )
 }

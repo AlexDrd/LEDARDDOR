@@ -16,6 +16,8 @@ export interface TeamConfig<C> {
   rounds(c: C): { openStep: number; revealStep: number }[]
   seconds(c: C): number
   isValid(c: C, index: number, text: string): boolean
+  /** Temps écoulé : la réponse s'affiche toute seule (sinon l'animateur la lance). */
+  autoReveal?: boolean
   score(c: C, index: number, text: string): number
   /** Réponse plausible (valide) pour le simulateur de l'animateur. `rand` : aléatoire dans [0, 1[. */
   sample?(c: C, index: number, rand: () => number): string
@@ -43,6 +45,8 @@ export interface DuelConfig<C> {
   prompt(c: C, index: number): string
   /** Course : l'énoncé public de l'item en jeu, sans la réponse. */
   ask?(c: C, index: number): string
+  /** Course : réponse tapée sur un téléphone, juste ou non. */
+  accepts?(c: C, index: number, text: string): boolean
   /** Aide pour l'animateur seul (ex. définition du mot), si elle existe. */
   hint?(c: C, index: number): string | undefined
 }
@@ -81,6 +85,8 @@ export interface PlayerAnswerProps {
   /** Rejette avec un message français lisible si la réponse n'est pas enregistrée. */
   onAnswer: (text: string) => Promise<void>
 }
+/** Réponse de l'équipe laissée sur le téléphone pendant la révélation (lecture seule). */
+export type PlayerReviewProps = Pick<PlayerAnswerProps, 'view' | 'myTeamAnswer'>
 export interface EditorProps<C = unknown> {
   themeId: string
   questionId?: string

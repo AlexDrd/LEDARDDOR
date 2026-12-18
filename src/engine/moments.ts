@@ -1,5 +1,13 @@
 import type { GameState, ItemMeta } from './types'
 
+/** Entre la fin du chrono et la réponse : les derniers votes, partis à temps, finissent d'arriver. */
+const REVEAL_GRACE_MS = 600
+/** Vote d'équipe : moment où la réponse s'affiche toute seule (jamais derrière les scores ou la roue). */
+export function revealAt(s: GameState): number | null {
+  const deadline = s.round?.status === 'open' ? s.round.team?.deadline : null
+  return s.phase === 'playing' && deadline && !s.overlay && !s.wheel ? deadline + REVEAL_GRACE_MS : null
+}
+
 /**
  * La réponse est tombée : question terminée (dévoilée, trouvée ou duel gagné), entracte des scores ou cérémonie.
  * C'est le moment où les joueurs peuvent réagir sans gêner personne.

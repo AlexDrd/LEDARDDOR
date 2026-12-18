@@ -16,7 +16,7 @@ export function checkAmbianceUpload(slot: AmbianceSlot, type: string, size: numb
 
 /** Emplacements remplacés par l'organisateur, avec la date de leur fichier. */
 export async function listAmbiance(db: SupabaseClient): Promise<AmbianceVersions> {
-  const { data, error } = await db.storage.from('media').list('ambiance')
+  const { data, error } = await db.storage.from('media').list('ambiance', { limit: 1000 })
   if (error) throw new Error(`ambiance : ${error.message}`)
   const out: AmbianceVersions = {}
   for (const f of data ?? []) {

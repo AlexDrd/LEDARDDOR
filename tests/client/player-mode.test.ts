@@ -16,6 +16,9 @@ describe('playerMode', () => {
   it('duel : jamais de saisie de rapidité', () => {
     expect(playerMode({ ...open, duel: { winnerTeamId: null } }, false)).toBe('watch')
   })
+  it('calcul mental ouvert aux téléphones : saisie de rapidité', () => {
+    expect(playerMode({ ...open, duel: { winnerTeamId: null, phones: true } }, false)).toBe('speed')
+  })
   it('manche fermée : gagnant', () => {
     expect(playerMode({ status: 'closed', winner: null }, false)).toBe('winner')
     expect(playerMode(null, false)).toBe('watch')

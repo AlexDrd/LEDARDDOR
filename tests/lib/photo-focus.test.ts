@@ -1,9 +1,14 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { FramedPhoto } from '@/formats/shared/FramedPhoto'
 import { describe, expect, it } from 'vitest'
 import { focusFromPoint, focusStyle, photoFocusSchema } from '@/lib/photo-focus'
 
 describe('cadrage d’une photo', () => {
-  it('sans cadrage : la photo est calée sur le haut (souvent la tête)', () => {
-    expect(focusStyle(undefined)).toEqual({ objectPosition: '50% 0%' })
+  it('sans cadrage : photo entière sur son double flouté ; cadrée : elle remplit la case', () => {
+    const html = (focus: Parameters<typeof FramedPhoto>[0]['focus']) => renderToStaticMarkup(createElement(FramedPhoto, { src: 'x.jpg', alt: 'Zoé', focus }))
+    expect(html(null)).toMatch(/alt="Zoé"[^>]*object-contain/)
+    expect(html({ x: 70, y: 25, zoom: 2 })).toMatch(/alt="Zoé"[^>]*object-cover/)
   })
   it('avec cadrage : le point choisi reste en place et le zoom se fait autour de lui', () => {
     expect(focusStyle({ x: 70, y: 25, zoom: 2 })).toEqual({ objectPosition: '70% 25%', transform: 'scale(2)', transformOrigin: '70% 25%' })

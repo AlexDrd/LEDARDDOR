@@ -6,7 +6,7 @@ import { jingleUrl, playJingle, preloadJingle, startElevator, useAmbiancePicture
 import { serverTime } from '@/client/clock'
 import { justFound, seenOf, waitingSince } from '@/client/live-fx'
 import { getSupabaseBrowser } from '@/client/supabase-browser'
-import { ELEVATOR_WAIT_MS, REACTIONS, ambianceOn, type ReactionSlot } from '@/lib/ambiance'
+import { ELEVATOR_WAIT_MS, REACTIONS, ambianceOn, elevatorVolume, type ReactionSlot } from '@/lib/ambiance'
 import { textOn } from '@/lib/team-colors'
 import { fxTopic } from '@/lib/topics'
 
@@ -54,7 +54,7 @@ export function LiveFx({ code, snapshot }: { code: string; snapshot: PublicSnaps
   }, [code])
 
   const since = waitingSince(snapshot)
-  useElevator(since === null ? null : Math.max(since, lastAnswerAt))
+  useElevator(since === null ? null : Math.max(since, lastAnswerAt), elevatorVolume(snapshot.ambiance))
 
   return (
     <>
@@ -65,14 +65,21 @@ export function LiveFx({ code, snapshot }: { code: string; snapshot: PublicSnaps
 }
 
 /** Musique d'attente 20 s après `since` (heure serveur) ; elle s'arrête en douceur dès que quelque chose bouge. */
-function useElevator(since: number | null) {
+function useElevator(since: number | null, volume: number) {
+  const level = useRef(volume)
+  const playing = useRef<ReturnType<typeof startElevator> | null>(null)
+  // Réglé depuis la télécommande, même pendant qu'elle joue.
+  useEffect(() => {
+    level.current = volume
+    playing.current?.setLevel(volume)
+  }, [volume])
   useEffect(() => {
     if (since === null) return
-    let stop: (() => void) | null = null
-    const id = setTimeout(() => { stop = startElevator() }, Math.max(0, since + ELEVATOR_WAIT_MS - serverTime()))
+    const id = setTimeout(() => { playing.current = startElevator(level.current) }, Math.max(0, since + ELEVATOR_WAIT_MS - serverTime()))
     return () => {
       clearTimeout(id)
-      stop?.()
+      playing.current?.stop()
+      playing.current = null
     }
   }, [since])
 }

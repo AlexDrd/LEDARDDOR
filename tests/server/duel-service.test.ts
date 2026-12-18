@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryGameStore } from '@/server/memory-store'
 import { RecordingBroadcaster } from '@/server/broadcaster'
-import { createGame, getHostSnapshot, getPublicSnapshot, hostAction, type Deps } from '@/server/game-service'
+import { createGame, getHostSnapshot, getPublicSnapshot, hostAction, joinGame, submitAnswer, type Deps } from '@/server/game-service'
 import type { QuizItemRow } from '@/server/store'
 
 const quizId = crypto.randomUUID()
@@ -251,6 +251,89 @@ describe('service duel — calcul mental (course)', () => {
     expect(v?.current).toMatch(/\d/)
     await hostAction(rd, rcode, { type: 'duelJudge', ok: true, teamId: tb, expected: 3 })
     expect((await duelView())?.winnerTeamId).toBe(tb)
+  })
+})
+
+describe('service duel — calcul mental sur les téléphones', () => {
+  let s: MemoryGameStore
+  let b: RecordingBroadcaster
+  let pd: Deps
+  let pcode: string
+  let teams: string[]
+  let tokens: string[]
+  beforeEach(async () => {
+    s = new MemoryGameStore()
+    b = new RecordingBroadcaster()
+    const qid = crypto.randomUUID()
+    const calcs = [['12 × 7 + 5', '89'], ['79 × 49', '3 871'], ['6 × 7', '42'], ['9 × 9', '81'], ['7 × 8', '56'], ['6 × 6', '36'], ['8 × 9', '72']].map(([q, a]) => ({ q, a }))
+    s.seedQuiz(qid, [{ id: crypto.randomUUID(), position: 0, kind: 'question', label: null, question: { id: crypto.randomUUID(), format: 'duel', points: 3, content: { variant: 'calcul', lives: 4, calcs } } }])
+    pd = { store: s, broadcaster: b }
+    ;({ code: pcode } = await createGame(pd, { quizId: qid, teams: [{ name: 'A', color: '#f00' }, { name: 'B', color: '#00f' }] }))
+    teams = (await s.listTeams((await s.getGameByCode(pcode))!.id)).map((t) => t.id)
+    tokens = []
+    for (const [i, nickname] of ['Léo', 'Zoé'].entries()) {
+      const j = await joinGame(pd, pcode, { nickname })
+      await hostAction(pd, pcode, { type: 'assignPlayer', playerId: j.playerId, teamId: teams[i] })
+      tokens.push(j.token)
+    }
+    await hostAction(pd, pcode, { type: 'start' })
+    await hostAction(pd, pcode, { type: 'next' })
+  })
+  const view = async () => (await getPublicSnapshot(pd, pcode)).current!.round!.duel!
+  const phones = (on: boolean) => hostAction(pd, pcode, { type: 'calcPhones', on })
+
+  it('coupé par défaut : les téléphones ne répondent pas', async () => {
+    expect((await view()).phones).toBe(false)
+    expect(await submitAnswer(pd, pcode, tokens[0], '89', 0)).toBe('closed')
+    expect((await view()).n).toBe(0)
+  })
+  it('activé : la première bonne réponse marque et passe au calcul suivant', async () => {
+    await phones(true)
+    expect((await view()).phones).toBe(true)
+    expect(await submitAnswer(pd, pcode, tokens[1], '88', 0)).toBe('wrong')
+    expect((await view()).n).toBe(0)
+    expect(await submitAnswer(pd, pcode, tokens[1], ' 89 ', 0)).toBe('won')
+    const v = await view()
+    expect(v.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: teams[1] }])
+    expect(v.current).toBe('79 × 49')
+    // Nombre à quatre chiffres : avec ou sans espace.
+    expect(await submitAnswer(pd, pcode, tokens[0], '3871', 1)).toBe('won')
+  })
+  it('deux bonnes réponses en même temps : un seul point', async () => {
+    await phones(true)
+    const r = await Promise.all(tokens.map((t) => submitAnswer(pd, pcode, t, '89', 0)))
+    expect([...r].sort()).toEqual(['too_late', 'won'])
+    expect((await view()).n).toBe(1)
+  })
+  it('réponse au calcul précédent : trop tard, jamais comptée pour le suivant', async () => {
+    await phones(true)
+    await hostAction(pd, pcode, { type: 'duelJudge', ok: false, expected: 0 })
+    expect(await submitAnswer(pd, pcode, tokens[0], '3871', 0)).toBe('too_late')
+    expect((await view()).n).toBe(1)
+  })
+  it('quatrième bonne réponse : le duel est gagné et les points tombent, une seule fois', async () => {
+    await phones(true)
+    for (const [i, a] of ['89', '3 871', '42', '81'].entries()) expect(await submitAnswer(pd, pcode, tokens[0], a, i)).toBe('won')
+    const snap = await getPublicSnapshot(pd, pcode)
+    expect(snap.current!.round).toMatchObject({ status: 'closed', winner: { teamId: teams[0] } })
+    expect(snap.teams.map((t) => t.score)).toEqual([3, 0])
+    expect(await submitAnswer(pd, pcode, tokens[1], '56', 4)).toBe('closed')
+  })
+  it('l’animateur voit les essais, mais « Valider » ne ferme pas le duel ; il peut toujours annuler', async () => {
+    await phones(true)
+    await submitAnswer(pd, pcode, tokens[0], '12', 0)
+    const [a] = (await getHostSnapshot(pd, pcode)).attempts
+    expect(a).toMatchObject({ text: '12', nickname: 'Léo', accepted: false })
+    await hostAction(pd, pcode, { type: 'acceptAttempt', attemptId: a.id })
+    expect((await getPublicSnapshot(pd, pcode)).current!.round!.status).toBe('open')
+    await submitAnswer(pd, pcode, tokens[0], '89', 0)
+    await hostAction(pd, pcode, { type: 'duelUndo', expected: 1 })
+    expect((await view()).current).toBe('12 × 7 + 5')
+  })
+  it('coupé en cours de route : retour à l’oral', async () => {
+    await phones(true)
+    await phones(false)
+    expect(await submitAnswer(pd, pcode, tokens[0], '89', 0)).toBe('closed')
   })
 })
 

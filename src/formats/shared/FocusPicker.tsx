@@ -1,6 +1,7 @@
 'use client'
 
-import { focusFromPoint, focusStyle, type PhotoFocus } from '@/lib/photo-focus'
+import { focusFromPoint, type PhotoFocus } from '@/lib/photo-focus'
+import { FramedPhoto } from './FramedPhoto'
 
 const ZOOM_DEFAULT = 1.6
 
@@ -20,7 +21,7 @@ export function FocusPicker({ src, alt, focus, onChange }: {
   }
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-black/25 p-3">
-      <p className="text-sm text-cream/80">Cadrage : clique sur le visage, puis règle le zoom. À droite, la case telle qu&apos;elle sera à la télé.</p>
+      <p className="text-sm text-cream/80">Sans cadrage, la photo est montrée en entier. Pour un gros plan, clique sur le visage, puis règle le zoom. À droite, la case telle qu&apos;elle sera à la télé.</p>
       <div className="flex flex-wrap items-start gap-4">
         <div className="relative w-fit">
           {/* eslint-disable-next-line @next/next/no-img-element -- photo entière, le clic donne le point du visage */}
@@ -31,8 +32,7 @@ export function FocusPicker({ src, alt, focus, onChange }: {
           ) : null}
         </div>
         <div className="relative h-64 w-40 shrink-0 overflow-hidden rounded-2xl border-4 border-gold bg-black/30">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt="" className="absolute inset-0 h-full w-full object-cover" style={focusStyle(focus)} />
+          <FramedPhoto src={src} alt="" focus={focus} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -42,7 +42,7 @@ export function FocusPicker({ src, alt, focus, onChange }: {
           <span className="w-10 tabular-nums">{focus ? `×${focus.zoom.toFixed(1)}` : '—'}</span>
         </label>
         <button type="button" disabled={!focus} onClick={() => onChange(undefined)} className="rounded-xl bg-white/15 px-3 py-1.5 text-sm disabled:opacity-40">
-          Sans cadrage
+          Photo entière
         </button>
       </div>
     </div>

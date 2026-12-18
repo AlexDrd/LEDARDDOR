@@ -5,6 +5,7 @@ import type { TeamView } from '@/engine/snapshot'
 import { CurtainSweep } from '@/components/GameIntro'
 import { WheelTokens } from '@/components/Scoreboard'
 import { TrophyScene } from '@/components/TrophyScene'
+import { DEFAULT_WHEEL } from '@/lib/wheel'
 import { intermissionRows, standingLine, type IntermissionRow } from '@/lib/intermission'
 import { Confetti } from './Confetti'
 import { GoldDust } from './GoldDust'
@@ -31,7 +32,7 @@ const rise = (at: number): CSSProperties => ({ animationDelay: `${at}s` })
  * la statuette du Dard d'Or et une pluie de confettis. Les équipes entrent du dernier au premier.
  * À monter avec `key={itemId}` : chaque pause rejoue la cérémonie.
  */
-export function ScoresIntermission({ teams, spins }: { teams: TeamView[]; spins?: Record<string, number> }) {
+export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.spins }: { teams: TeamView[]; spins?: Record<string, number>; spinsTotal?: number }) {
   const rows = intermissionRows(teams)
   return (
     <div className="flex h-full w-full justify-center">
@@ -61,7 +62,7 @@ export function ScoresIntermission({ teams, spins }: { teams: TeamView[]; spins?
 
           <ol className="flex min-w-0 flex-1 flex-col justify-center gap-[2.2vh]">
             {rows.map((row) => (
-              <TeamPlaque key={row.team.id} row={row} rows={rows} used={spins ? (spins[row.team.id] ?? 0) : undefined} />
+              <TeamPlaque key={row.team.id} row={row} rows={rows} used={spins ? (spins[row.team.id] ?? 0) : undefined} total={spinsTotal} />
             ))}
           </ol>
         </div>
@@ -70,7 +71,7 @@ export function ScoresIntermission({ teams, spins }: { teams: TeamView[]; spins?
   )
 }
 
-function TeamPlaque({ row, rows, used }: { row: IntermissionRow; rows: IntermissionRow[]; used?: number }) {
+function TeamPlaque({ row, rows, used, total }: { row: IntermissionRow; rows: IntermissionRow[]; used?: number; total: number }) {
   const at = FIRST_ROW_AT + row.reveal * ROW_GAP
   const { team, rank, leader } = row
   const medal = MEDALS[rank] ?? DIM_MEDAL
@@ -93,7 +94,7 @@ function TeamPlaque({ row, rows, used }: { row: IntermissionRow; rows: Intermiss
           <div className="flex items-center gap-[1vw]">
             <span className="min-w-0 break-words font-elegant text-[4.6vh] font-bold italic leading-tight text-cream">{team.name}</span>
             {leader ? <span aria-hidden className="shrink-0 text-[4vh] text-gold-light">✦</span> : null}
-            {used !== undefined ? <WheelTokens used={used} /> : null}
+            {used !== undefined ? <WheelTokens used={used} total={total} /> : null}
           </div>
           <p className="text-[2.4vh] tracking-wide text-gold-light/85">{standingLine(row, rows)}</p>
           <div className="h-[1vh] w-full overflow-hidden rounded-full bg-black/40">

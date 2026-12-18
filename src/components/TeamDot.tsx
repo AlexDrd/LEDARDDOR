@@ -16,7 +16,7 @@ export function TeamDot({ team, mark = '✓', size = '5vh', dim = false, label }
       role="img"
       aria-label={label ?? team.name}
       title={team.name}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-black leading-none text-cream ring-2 ring-cream/60 ${dim ? 'opacity-50' : ''}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-black leading-none text-cream border-2 border-cream/60 ${dim ? 'opacity-50' : ''}`}
       style={{ backgroundColor: team.color, width: size, height: size, fontSize: `calc(${size} * 0.55)` }}
     >
       {mark}

@@ -1,13 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { WHEEL_SPINS_PER_TEAM } from '@/lib/wheel'
+import type { WheelConfig } from '@/lib/wheel'
 
 /** Entre deux questions, un joueur peut faire venir la roue à la télé pour son équipe (sauf si l'animateur l'a bloquée). */
-export function WheelCall({ code, token, used, locked }: { code: string; token: string; used: number; locked: boolean }) {
+export function WheelCall({ code, token, config, used, locked }: { code: string; token: string; config: WheelConfig; used: number; locked: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const left = Math.max(0, WHEEL_SPINS_PER_TEAM - used)
+  const left = Math.max(0, config.spins - used)
 
   async function call() {
     setBusy(true)
@@ -38,7 +38,7 @@ export function WheelCall({ code, token, used, locked }: { code: string; token: 
         onClick={() => void call()}
         className="gold-button min-h-16 w-full rounded-full px-6 text-xl font-bold uppercase tracking-[0.08em] disabled:opacity-50 active:scale-95"
       >
-        🎡 Invoquer la roue
+        {config.texts.call}
       </button>
       <p className="text-sm text-cream/70">{left} tour{left > 1 ? 's' : ''} restant{left > 1 ? 's' : ''} pour ton équipe</p>
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}

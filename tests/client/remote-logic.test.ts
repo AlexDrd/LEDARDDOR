@@ -70,6 +70,10 @@ describe('canAccept', () => {
     const closed = snap({ current: { ...snap().current!, round: { status: 'closed', winner: null } } })
     expect(canAccept(att('a', 'x'), closed)).toBe(false)
   })
+  it('jamais pendant un duel (les points viennent des jugements)', () => {
+    const duel = { teams: [], turnTeamId: null, last: null, cited: [], winnerTeamId: null, exhausted: false, n: 0 }
+    expect(canAccept(att('a', 'x'), snap({ current: { ...snap().current!, round: { status: 'open', winner: null, duel } } }))).toBe(false)
+  })
   it('jamais pendant une manche équipe (votes)', () => {
     const team = snap({ current: { ...snap().current!, round: { status: 'open', winner: null, team: { deadline: 1, answered: [], results: null } } } })
     expect(canAccept(att('a', 'x'), team)).toBe(false)

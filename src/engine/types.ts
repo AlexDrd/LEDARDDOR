@@ -1,4 +1,5 @@
 import type { AmbianceSwitches } from '@/lib/ambiance'
+import type { WheelConfig } from '@/lib/wheel'
 import type { TeamJingle } from '@/lib/jingle'
 
 /** 'intro' : écran d'annonce d'un jeu, inséré automatiquement avant chaque série (jamais stocké). */
@@ -40,7 +41,7 @@ export interface GameState {
   /** Chrono de duel lancé par l'animateur : valable pour la manche `key` tant que l'historique a `expected` jugements. */
   duelTimer?: { key: string; expected: number; deadline: number }
   /**
-   * Roue des jokers à l'écran pour l'équipe : `pool` = cases sur le disque (indices de WHEEL_SEGMENTS),
+   * Roue des jokers à l'écran pour l'équipe : `pool` = cases sur le disque (indices de wheelSegments(wheelConfig)),
    * `segment`/`startedAt` = case tirée et début de la rotation (null tant que l'animateur n'a pas lancé).
    * `respin` : roue rouverte par une Relance (le tirage ne compte pas comme un tour).
    * `by` : pseudo du joueur qui l'a lancée depuis son téléphone (absent : l'animateur) ; `calledBy` : qui l'a fait venir.
@@ -48,6 +49,12 @@ export interface GameState {
   wheel?: { spin: number; teamId: string; pool: number[]; segment: number | null; startedAt: number | null; applied?: boolean; respin?: boolean; by?: string; calledBy?: string }
   /** Numéro de la dernière roue affichée : il ne se répète jamais dans une partie. */
   wheelCount?: number
+  /** Cases déjà tirées dans la partie (`id` de WheelSegment) : elles ne sont plus sur la roue. */
+  wheelDrawn?: string[]
+  /** Roue réglée dans l'Atelier, relue au début de la partie et à chaque roue affichée (absente : la roue d'origine). */
+  wheelConfig?: WheelConfig
+  /** Joueurs qui ont lancé la roue depuis leur téléphone, dans l'ordre (chacun son tour). */
+  wheelLaunched?: string[]
   /** Roue bloquée sur les téléphones des joueurs par l'animateur. */
   wheelLocked?: boolean
   /** Derniers effets d'ambiance envoyés à la télé (`n` : numéro, `at` : heure serveur) ; chacun ne se joue qu'une fois. */
@@ -56,6 +63,8 @@ export interface GameState {
   jingles?: Record<string, TeamJingle>
   /** Ambiance coupée ou remise par l'animateur (absent : tout est en marche). */
   ambiance?: AmbianceSwitches
+  /** Calcul mental : les joueurs répondent sur leur téléphone (absent : à l'oral, l'animateur juge). */
+  calcPhones?: boolean
   /** Tours de roue utilisés par équipe (les relances ne comptent pas). */
   wheelSpins?: Record<string, number>
   /** Date.now() du dernier déplacement (compte à rebours de mémorisation). */

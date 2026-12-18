@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classement, correctOrder, countWellPlaced, parseOrder, type ClassementContent } from '@/formats/classement/definition'
+import { classement, correctOrder, countWellPlaced, isRightAt, parseOrder, wrongAt, type ClassementContent } from '@/formats/classement/definition'
 import { getFormat } from '@/formats/registry'
 
 const mk = (id: string, value: number, extra: object = {}) => ({ id, name: `N-${id}`, image: `${id}.jpg`, value, source: 'https://example.org/s', ...extra })
@@ -44,6 +44,23 @@ describe('format Classement', () => {
     const ties = { ...c, items: [mk('zzz999', 5), mk('yyy888', 5), mk('xxx777', 1), mk('www666', 9)] }
     expect(team.score(ties, 0, 'xxx777,yyy888,zzz999,www666')).toBe(4)
     expect(team.score(ties, 0, 'xxx777,zzz999,yyy888,www666')).toBe(4)
+  })
+  it('isRightAt : seulement les rangs dévoilés, une valeur égale compte', () => {
+    const revealed = [{ id: 'a' }, { id: 'b', same: ['c'] }, { id: 'c', same: ['b'] }]
+    expect([0, 1, 2, 3].map((r) => isRightAt(['a', 'c', 'd', 'b'], r, revealed))).toEqual([true, true, false, false])
+    expect(isRightAt(['a', 'b'], 1, revealed.slice(0, 1))).toBe(false)
+    // L'ex æquo n'est pas encore dévoilé : déjà bon.
+    expect(isRightAt(['a', 'c'], 1, revealed.slice(0, 2))).toBe(true)
+  })
+  it('wrongAt : les erreurs d’un rang dévoilé, équipes regroupées par élément', () => {
+    const answers = [{ teamId: 't1', answer: 'a,b,c' }, { teamId: 't2', answer: 'b,a,c' }, { teamId: 't3', answer: 'b,c,a' }, { teamId: 't4', answer: null }]
+    expect(wrongAt(answers, 0, [{ id: 'a' }])).toEqual([{ id: 'b', teamIds: ['t2', 't3'] }])
+    expect(wrongAt(answers, 1, [{ id: 'a' }])).toEqual([])
+  })
+  it('éléments de même valeur : signalés dans la révélation', () => {
+    const ties = { ...c, items: [mk('zzz999', 5), mk('yyy888', 5), mk('xxx777', 1), mk('www666', 9)] }
+    const shown = classement.publicView(ties, 3).revealed as { id: string; same?: string[] }[]
+    expect(shown.map((x) => [x.id, x.same])).toEqual([['xxx777', undefined], ['zzz999', ['yyy888']]])
   })
   it('countWellPlaced', () => {
     const ranked = [{ id: 'a', value: 1 }, { id: 'b', value: 2 }]

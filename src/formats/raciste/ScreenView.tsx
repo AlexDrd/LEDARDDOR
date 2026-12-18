@@ -1,6 +1,7 @@
 import { mediaUrl } from '@/client/media'
 import { TeamName } from '@/components/TeamName'
-import { focusStyle, readFocus } from '@/lib/photo-focus'
+import { readFocus } from '@/lib/photo-focus'
+import { FramedPhoto } from '../shared/FramedPhoto'
 import type { ScreenViewProps } from '../types'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -20,9 +21,7 @@ function readPage(v: unknown): Page | null {
 }
 
 function Photo({ src, alt, focus }: { src: string; alt: string; focus?: unknown }) {
-  // Cadrage réglé dans l'atelier (point du visage, zoom) ; sinon calée sur le haut, là où est la tête.
-  // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={mediaUrl(src)} alt={alt} className="absolute inset-0 h-full w-full object-cover" style={focusStyle(readFocus(focus))} /> : null
+  return src ? <FramedPhoto src={mediaUrl(src)} alt={alt} focus={readFocus(focus)} /> : null
 }
 
 function Header({ page, children }: { page: Pick<Page, 'number' | 'count'>; children?: React.ReactNode }) {

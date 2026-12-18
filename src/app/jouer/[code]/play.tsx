@@ -9,7 +9,7 @@ import { gameTopic } from '@/lib/topics'
 import { useGameChannel } from '@/client/useGameChannel'
 import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
-import { PLAYER_ANSWER } from '@/formats/player-ui'
+import { PLAYER_ANSWER, PLAYER_REVIEW } from '@/formats/player-ui'
 import { playerMode, roundWinnerId } from '@/client/player-mode'
 import { Brand } from '@/components/theme/Brand'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
@@ -17,7 +17,7 @@ import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
 import { introText } from '@/formats/intros'
 import { preloadAmbiance } from '@/client/ambiance'
-import { canCallWheel } from '@/lib/wheel'
+import { DEFAULT_WHEEL, canCallWheel } from '@/lib/wheel'
 import { REACTION_SLOTS, ambianceOn } from '@/lib/ambiance'
 import { JingleRecorder } from './jingle-recorder'
 import { ReactionBar } from './reaction-bar'
@@ -69,7 +69,7 @@ function Title() {
   return (
     <div className="flex items-center gap-3">
       <MonkeyHead className="h-10" />
-      <p className="gold-text font-display text-2xl font-black tracking-[0.15em]">LE DARD D&apos;OR</p>
+      <p className="gold-text whitespace-nowrap font-display text-[clamp(1.1rem,6.2vw,1.5rem)] font-black tracking-[0.15em]">LE DARD D&apos;OR</p>
     </div>
   )
 }
@@ -86,7 +86,7 @@ function forgetToken(key: string) {
   } catch {}
 }
 
-/** `seat` et `pseudo` ne servent qu'au simulateur : jeton isolé, pseudo pré-rempli et adhésion automatique. */
+/** `pseudo` : celui de la dernière soirée, pré-rempli. `seat` (simulateur) : jeton isolé et adhésion automatique. */
 export function Play({ code, seat, pseudo }: { code: string; seat?: string; pseudo?: string }) {
   const key = storageKey(code, seat)
   const [state, setState] = useState<PlayState>({ status: 'checking' })
@@ -186,7 +186,7 @@ function JoinForm({ code, storeKey, pseudo, autoJoin, onDone }: { code: string; 
       const res = await fetch(`/api/games/${code}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: nickname.trim() }),
+        body: JSON.stringify({ nickname: nickname.trim(), remember: !autoJoin }),
       })
       if (res.status === 409) {
         setError('La partie a déjà commencé : impossible de la rejoindre.')
@@ -264,7 +264,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
   }, [code, storeKey, token, onGone])
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
   // Visage du dilemme (lancer ou ranger la roue) et réactions chargés d'avance.
-  useEffect(() => { if (token) void preloadAmbiance(['dilemme', ...REACTION_SLOTS]) }, [token])
+  useEffect(() => { if (token) void preloadAmbiance(['dilemme', 'coupable', ...REACTION_SLOTS]) }, [token])
   // Partie suivante lancée par l'animateur : même jeton (le joueur y est déjà, dans son équipe), on y passe.
   const nextCode = snapshot?.nextCode ?? null
   const router = useRouter()
@@ -345,10 +345,12 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
   const cur = snapshot.current
   const round = cur?.kind === 'question' ? cur.round : null
   const TeamAnswer = (round?.team || round?.turn) && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
+  const TeamReview = round?.team && round.status === 'closed' && cur?.view ? PLAYER_REVIEW[cur.view.format] : undefined
   // Roue invocable entre deux questions ; bloquée par l'animateur, on le dit à la place du bouton.
+  const wheelConfig = snapshot.wheelConfig ?? DEFAULT_WHEEL
   const wheelUsed = snapshot.wheelSpins[myTeamId] ?? 0
   const callable = canCallWheel({
-    phase: snapshot.phase, wheel: snapshot.wheel, locked: false, used: wheelUsed,
+    phase: snapshot.phase, wheel: snapshot.wheel, locked: false, used: wheelUsed, spins: wheelConfig.spins,
     current: cur ? { kind: cur.kind, step: cur.step, steps: cur.steps, roundOpen: cur.round?.status === 'open' } : null,
   })
   // Cri d'équipe : au salon, puis entre deux jeux pour le refaire (jamais pendant une question).
@@ -362,7 +364,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
       <Title />
       {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} /> : null}
       {snapshot.phase === 'playing' && snapshot.wheel ? (
-        <WheelLauncher key={snapshot.wheel.spin} code={code} token={token} wheel={snapshot.wheel} locked={!!snapshot.wheelLocked} myTeamId={myTeamId} teams={snapshot.teams} />
+        <WheelLauncher key={snapshot.wheel.spin} code={code} token={token} wheel={snapshot.wheel} config={wheelConfig} waitsFor={(snapshot as PlayerSnapshot).wheelWaitsFor} locked={!!snapshot.wheelLocked} myTeamId={myTeamId} teams={snapshot.teams} />
       ) : null}
       {TeamAnswer && cur?.view && round && round.status === 'open' ? (
         <div className="w-full max-w-sm">
@@ -380,7 +382,11 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
       ) : mode === 'speed' ? (
         // Le champ de rapidité seulement pour une manche de rapidité ; une manche d'équipe sans PLAYER_ANSWER -> « Regardez l'écran ».
         <div className="w-full max-w-sm">
-          <SpeedAnswerInput code={code} token={token} />
+          <SpeedAnswerInput code={code} token={token} calc={round?.duel?.current ? { n: round.duel.n, q: round.duel.current } : undefined} />
+        </div>
+      ) : snapshot.phase === 'playing' && snapshot.wheel ? null /* La roue seule : l'annonce du jeu suivant revient une fois qu'elle est rangée. */ : TeamReview && cur?.view ? (
+        <div className="w-full max-w-sm">
+          <TeamReview view={cur.view} myTeamAnswer={(snapshot as PlayerSnapshot).myTeamAnswer ?? null} />
         </div>
       ) : winner ? (
         <p className="text-center text-3xl font-bold leading-snug">
@@ -389,7 +395,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
       ) : cur?.kind === 'intro' && cur.intro ? (
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="gold-text font-display text-4xl font-black">{introText(cur.intro.format, cur.intro.variant).title}</p>
-          <p className="font-elegant text-xl italic text-cream/80">« {introText(cur.intro.format, cur.intro.variant).tagline} »</p>
+          <p className="text-balance font-elegant text-xl italic text-cream/80">«&nbsp;{introText(cur.intro.format, cur.intro.variant).tagline}&nbsp;»</p>
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 text-center">
@@ -406,7 +412,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
       {snapshot.reactionsOpen ? <ReactionBar code={code} token={token} /> : null}
       {callable ? (
         <div className="mt-auto flex w-full justify-center pb-4">
-          <WheelCall code={code} token={token} used={wheelUsed} locked={!!snapshot.wheelLocked} />
+          <WheelCall code={code} token={token} config={wheelConfig} used={wheelUsed} locked={!!snapshot.wheelLocked} />
         </div>
       ) : null}
     </main>

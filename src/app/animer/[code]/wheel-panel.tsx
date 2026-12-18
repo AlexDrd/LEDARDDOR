@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useRemaining } from '@/components/Countdown'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { textOn } from '@/lib/team-colors'
-import { WHEEL_SEGMENTS, WHEEL_SPINS_PER_TEAM, WHEEL_SPIN_MS, wheelLegend, wheelScoreChanges } from '@/lib/wheel'
+import { DEFAULT_WHEEL, wheelLegend, wheelScoreChanges, wheelSegments, wheelSpinMs } from '@/lib/wheel'
 
 export type WheelCommand =
   | { type: 'wheelOpen'; teamId: string }
@@ -22,12 +22,13 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
  * puis appliquer la case, relancer ou ranger la roue.
  */
 export function WheelPanel({ snapshot, busy, run }: {
-  snapshot: Pick<PublicSnapshot, 'wheel' | 'wheelSpins' | 'wheelLocked' | 'teams'>
+  snapshot: Pick<PublicSnapshot, 'wheel' | 'wheelSpins' | 'wheelConfig' | 'wheelLocked' | 'teams'>
   busy: string | null
   run: (key: string, cmd: WheelCommand) => Promise<boolean>
 }) {
   const wheel = snapshot.wheel
-  const left = useRemaining(wheel?.startedAt != null ? wheel.startedAt + WHEEL_SPIN_MS : null)
+  const config = snapshot.wheelConfig ?? DEFAULT_WHEEL
+  const left = useRemaining(wheel?.startedAt != null ? wheel.startedAt + wheelSpinMs(config) : null)
   const name = (id: string) => snapshot.teams.find((t) => t.id === id)?.name ?? '?'
   const card = 'flex flex-col gap-3 rounded-2xl border border-gold/30 bg-black/25 p-4'
   const off = busy === 'wheel'
@@ -56,7 +57,7 @@ export function WheelPanel({ snapshot, busy, run }: {
   if (!wheel) {
     const open = (t: TeamView) => {
       const used = snapshot.wheelSpins[t.id] ?? 0
-      if (used >= WHEEL_SPINS_PER_TEAM && !window.confirm(`${t.name} a déjà utilisé ses ${WHEEL_SPINS_PER_TEAM} tours. Afficher la roue quand même ?`)) return
+      if (used >= config.spins && !window.confirm(`${t.name} a déjà utilisé ${config.spins > 1 ? `ses ${config.spins} tours` : 'son tour'}. Afficher la roue quand même ?`)) return
       void run('wheel', { type: 'wheelOpen', teamId: t.id })
     }
     return (
@@ -64,7 +65,7 @@ export function WheelPanel({ snapshot, busy, run }: {
         <p className="text-sm tracking-[0.3em] text-gold-light">🎡 ROUE DES JOKERS</p>
         <div className="grid grid-cols-2 gap-2">
           {snapshot.teams.map((t) => {
-            const left = Math.max(0, WHEEL_SPINS_PER_TEAM - (snapshot.wheelSpins[t.id] ?? 0))
+            const left = Math.max(0, config.spins - (snapshot.wheelSpins[t.id] ?? 0))
             return (
               <button
                 key={t.id}
@@ -86,7 +87,7 @@ export function WheelPanel({ snapshot, busy, run }: {
     )
   }
 
-  const seg = wheel.segment === null ? undefined : WHEEL_SEGMENTS[wheel.segment]
+  const seg = wheel.segment === null ? undefined : wheelSegments(config)[wheel.segment]
   const idle = wheel.startedAt === null
   const spinning = !idle && (left === null || left > 0)
   const changes = seg ? wheelScoreChanges(seg, wheel.teamId, snapshot.teams) : []
@@ -142,10 +143,10 @@ export function WheelPanel({ snapshot, busy, run }: {
       <details className="rounded-xl bg-black/20 px-3 py-2" open={idle}>
         <summary className="cursor-pointer text-sm font-bold text-gold-light">📜 À lire : les cases de la roue</summary>
         <ul className="mt-2 flex flex-col gap-1.5">
-          {wheelLegend(wheel.pool).map(({ segment: s, count }) => (
-            <li key={s.label} className="flex gap-2 text-sm leading-snug">
+          {wheelLegend(config, wheel.pool).map(({ segment: s, count }) => (
+            <li key={s.id} className={`flex gap-2 text-sm leading-snug ${count > 0 ? '' : 'line-through opacity-45'}`}>
               <span className="shrink-0">{s.emoji}</span>
-              <span><b>{s.label}{count > 1 ? ` ×${count}` : ''}</b> — {s.detail}</span>
+              <span><b>{s.label}{count > 1 ? ` ×${count}` : ''}</b>{s.detail ? ` — ${s.detail}` : ''}</span>
             </li>
           ))}
         </ul>

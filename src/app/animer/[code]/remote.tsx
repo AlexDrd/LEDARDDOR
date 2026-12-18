@@ -6,8 +6,8 @@ import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
 import { useWakeLock } from '@/client/useWakeLock'
 import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
-import { Countdown } from '@/components/Countdown'
-import { RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
+import { Countdown, useRemaining } from '@/components/Countdown'
+import { CalcPhonesSwitch, RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { Attempts } from './attempts'
@@ -27,6 +27,7 @@ import { textOn } from '@/lib/team-colors'
 import { introText } from '@/formats/intros'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
 
+const AUTO_REVEAL_HOLD_MS = 1500
 const shell = 'velvet-stage flex min-h-dvh flex-col text-cream'
 const bigBtn =
   'flex min-h-20 min-w-0 flex-1 flex-col items-center justify-center rounded-full px-3 text-xl font-bold uppercase tracking-[0.1em] disabled:opacity-40 active:scale-[0.98] active:brightness-90'
@@ -91,7 +92,10 @@ export function Remote({ code }: { code: string }) {
   const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
   // Le téléphone ne doit pas se mettre en veille pendant la soirée.
   useWakeLock()
-  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? null) : null)
+  useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? round.team?.revealAt ?? null) : null)
+  // Réponse affichée toute seule : « Suivant » attend un instant, un appui parti trop tard la sauterait.
+  const shownAt = snapshot?.current?.stepStartedAt ?? null
+  const settling = !!useRemaining(round?.team?.auto && round.team.results && shownAt !== null ? shownAt + AUTO_REVEAL_HOLD_MS : null)
 
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
   async function run(key: string, cmd: Command): Promise<boolean> {
@@ -158,7 +162,8 @@ export function Remote({ code }: { code: string }) {
   const navigate = (type: 'prev' | 'next') => {
     if (type === 'next' && hint?.endsGame && !window.confirm('C’était le dernier élément : terminer la partie ?')) return
     navigator.vibrate?.(15)
-    void run(type, { type })
+    // « Suivant » vaut pour l'écran que l'animateur a sous les yeux : déjà changé entre-temps, le serveur l'ignore.
+    void run(type, type === 'next' && snapshot.current ? { type: 'nextFrom', index: snapshot.position - 1, step: snapshot.current.step } : { type })
   }
   const end = () => {
     if (window.confirm('Terminer la partie ? Cette action est définitive.')) void run('end', { type: 'end' })
@@ -335,6 +340,8 @@ export function Remote({ code }: { code: string }) {
 
         <OutlinePanel snapshot={snapshot} busy={busy} run={run} />
 
+        <CalcPhonesSwitch snapshot={snapshot} busy={busy} run={run} />
+
         <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} onPending={setDuelPending} />
 
         {snapshot.phase === 'playing' ? <WheelPanel snapshot={snapshot} busy={busy} run={run} /> : null}
@@ -408,7 +415,7 @@ export function Remote({ code }: { code: string }) {
               <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => navigate('prev')} className={`${bigBtn} basis-2/5 border-2 border-gold/60 text-gold-light`}>
                 ◀ Préc.
               </button>
-              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 gold-button`}>
+              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending || settling} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 gold-button`}>
                 <span>Suivant ▶</span>
                 {hint ? <span className="w-full truncate text-xs font-semibold normal-case tracking-normal opacity-80">{hint.text}</span> : null}
               </button>

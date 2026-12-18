@@ -8,7 +8,7 @@ export interface RacisteContent {
   /** Nom du joueur ou de la joueuse, affiché avec sa photo. */
   name: string
   photo: string
-  /** Cadrage de la photo (point du visage et zoom), réglé dans l'atelier ; sans lui, calée sur le haut. */
+  /** Cadrage de la photo (point du visage et zoom), réglé dans l'atelier ; sans lui, montrée en entier. */
   focus?: PhotoFocus
   /** Pays pour lequel il ou elle joue (la réponse), et ses variantes acceptées. */
   country: string

@@ -2,7 +2,7 @@ interface RoundLike {
   status: 'open' | 'closed'
   winner: { teamId: string } | null
   turn?: { teamId: string | null; history: { teamId: string; verdict: string }[] }
-  duel?: { winnerTeamId: string | null }
+  duel?: { winnerTeamId: string | null; phones?: boolean }
   team?: unknown
 }
 
@@ -13,8 +13,8 @@ export function playerMode(round: RoundLike | null | undefined, hasTeamAnswer: b
   if (!round) return 'watch'
   if (round.status === 'open') {
     if (hasTeamAnswer) return 'team'
-    // Manches d'équipe, tour par tour et duel : jamais le champ de rapidité.
-    return !round.team && !round.turn && !round.duel ? 'speed' : 'watch'
+    // Manches d'équipe, tour par tour et duel : jamais le champ de rapidité, sauf calcul mental ouvert aux téléphones.
+    return !round.team && !round.turn && (!round.duel || round.duel.phones) ? 'speed' : 'watch'
   }
   return 'winner'
 }

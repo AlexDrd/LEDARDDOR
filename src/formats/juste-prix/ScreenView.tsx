@@ -24,12 +24,12 @@ function BigCell({ item }: { item: Item }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-col items-center gap-2 overflow-hidden rounded-2xl border border-gold/30 bg-black/25 px-2 py-3">
       {/* Nom jamais coupé : il passe à la ligne autant qu'il faut. */}
-      <p className="w-full shrink-0 text-center text-4xl font-bold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]">{item.name}</p>
+      <p className="w-full shrink-0 text-center text-[1.65rem] font-bold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]">{item.name}</p>
       {/* L'image prend toute la place libre de la carte, entière (jamais recadrée). */}
       <div className="relative min-h-[12vh] w-full flex-1">
         <Photo item={item} className="absolute inset-0 h-full w-full rounded-xl" />
       </div>
-      {item.description ? <p className="line-clamp-3 w-full shrink-0 text-center text-2xl leading-snug text-cream/75">{item.description}</p> : null}
+      {item.description ? <p className="line-clamp-3 w-full shrink-0 text-center text-xl leading-snug text-cream/75">{item.description}</p> : null}
     </div>
   )
 }
@@ -160,7 +160,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   if (view.step === 0 || !turn) {
     return (
       <div className={wrap}>
-        <h1 className="shrink-0 text-center text-6xl font-bold leading-tight text-cream">Trouvez le prix total !</h1>
+        <h1 className="shrink-0 text-center text-4xl font-bold leading-tight text-cream">Trouvez le prix total !</h1>
         <div className={gridClass} style={grid}>
           {items.map((it) => <BigCell key={it.id} item={it} />)}
         </div>
@@ -179,17 +179,17 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   const recent = lastGuesses(history, 6)
   return (
     <div className={wrap}>
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-10">
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8">
         {won ? null : closed ? (
-          <p className="tv-fade-in text-5xl font-bold leading-tight text-cream/80">Manche terminée</p>
+          <p className="tv-fade-in text-3xl font-bold leading-tight text-cream/80">Manche terminée</p>
         ) : (
           <>
             {current ? (
-              <span className="flex items-center gap-4 text-5xl font-bold leading-tight text-cream">
-                Au tour de <TeamDot team={current} mark={null} size="6vh" />
+              <span className="flex items-center gap-3 text-3xl font-bold leading-tight text-cream">
+                Au tour de <TeamDot team={current} mark={null} size="4vh" />
               </span>
             ) : null}
-            <Countdown deadline={turn.deadline} />
+            <Countdown deadline={turn.deadline} className="text-3xl font-bold tabular-nums text-gold" />
           </>
         )}
       </div>
@@ -200,10 +200,10 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
         </div>
         {/* Les propositions empilées, dans l'ordre où elles ont été dites (pastille de l'équipe, jamais le nom). */}
         {/* Secondaires à l'écran (chacun les voit aussi sur son téléphone) : colonne étroite, place aux objets. */}
-        <aside className="flex w-[20%] shrink-0 flex-col gap-2 overflow-hidden rounded-2xl border border-gold/20 bg-black/20 px-3 py-3">
-          <p className="shrink-0 text-center text-lg tracking-[0.3em] text-gold-light/80">PROPOSITIONS</p>
+        <aside className="flex w-[15%] shrink-0 flex-col gap-2 overflow-hidden rounded-2xl border border-gold/20 bg-black/20 px-3 py-3">
+          <p className="shrink-0 text-center text-base tracking-[0.2em] text-gold-light/80">PROPOSITIONS</p>
           {recent.length === 0 ? (
-            <p className="flex flex-1 items-center justify-center text-center text-3xl font-bold leading-tight text-cream/60">Faites vos propositions !</p>
+            <p className="flex flex-1 items-center justify-center text-center text-2xl font-bold leading-tight text-cream/60">Faites vos propositions !</p>
           ) : (
             <ol className="flex min-h-0 flex-1 flex-col gap-2">
               {recent.map((g, i) => {
@@ -213,18 +213,18 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                   return (
                     <li key={n} className="tv-fade-in flex shrink-0 flex-col items-center gap-1 rounded-xl bg-gold/15 px-2 py-2 ring-2 ring-gold/60">
                       <span className="flex items-center gap-3 font-bold leading-none tabular-nums text-cream">
-                        {t ? <TeamDot team={t} mark={null} size="4vh" /> : null}
-                        <span className="text-5xl">{euro(g.value)}</span>
+                        {t ? <TeamDot team={t} mark={null} size="3vh" /> : null}
+                        <span className="text-3xl">{euro(g.value)}</span>
                       </span>
-                      <span className={`text-4xl font-bold leading-tight ${g.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
+                      <span className={`text-2xl font-bold leading-tight ${g.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
                         {verdictLabel(g.verdict)} {verdictArrow(g.verdict)}
                       </span>
                     </li>
                   )
                 }
                 return (
-                  <li key={n} className={`flex shrink-0 items-center gap-3 px-2 text-3xl leading-tight tabular-nums ${i < 3 ? 'text-cream/85' : 'text-cream/50'}`}>
-                    {t ? <TeamDot team={t} mark={null} size="3vh" dim={i >= 3} /> : null}
+                  <li key={n} className={`flex shrink-0 items-center gap-3 px-2 text-xl leading-tight tabular-nums ${i < 3 ? 'text-cream/85' : 'text-cream/50'}`}>
+                    {t ? <TeamDot team={t} mark={null} size="2.2vh" dim={i >= 3} /> : null}
                     <span className="flex-1">{euro(g.value)}</span>
                     <span aria-label={verdictLabel(g.verdict)} className="text-gold-light">{verdictArrow(g.verdict)}</span>
                   </li>

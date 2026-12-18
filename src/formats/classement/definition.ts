@@ -54,11 +54,37 @@ export function countWellPlaced(order: string[], ranked: { id: string; value: nu
   return n
 }
 
+/** Élément dévoilé ; `same` : les autres éléments de même valeur (interchangeables, même pas encore dévoilés). */
+export interface RankedId { id: string; same?: string[] }
+/** L'élément mis à ce rang est-il le bon, d'après les rangs déjà dévoilés (une valeur égale compte, comme pour les points) ? */
+export function isRightAt(order: string[], rank: number, revealed: RankedId[]): boolean {
+  const right = revealed[rank]
+  const placed = order[rank]
+  return !!right && placed !== undefined && (placed === right.id || !!right.same?.includes(placed))
+}
+
+/** Erreurs à un rang dévoilé : chaque élément mis là à tort, avec les équipes qui l'y ont mis. */
+export function wrongAt(answers: { teamId: string; answer: string | null }[], rank: number, revealed: RankedId[]): { id: string; teamIds: string[] }[] {
+  const wrong = new Map<string, string[]>()
+  for (const { teamId, answer } of answers) {
+    const order = answer ? parseOrder(answer) : []
+    const placed = order[rank]
+    if (!revealed[rank] || !placed || isRightAt(order, rank, revealed)) continue
+    wrong.set(placed, [...(wrong.get(placed) ?? []), teamId])
+  }
+  return [...wrong].map(([id, teamIds]) => ({ id, teamIds }))
+}
+
 /** Unité d'un classement de dates : écrite dans la consigne, jamais à côté de la valeur (« 1889 », pas « 1889 année »). */
 export const YEAR_UNIT = 'année'
 /** Unité affichée après une valeur ; rien pour les années. */
 export const valueUnit = (unit: string): string => (unit.trim().toLowerCase() === YEAR_UNIT ? '' : unit.trim())
 const unitSuffix = (unit: string) => (valueUnit(unit) ? ` ${valueUnit(unit)}` : '')
+
+const sameValue = (c: ClassementContent, i: ClassementItem): { same?: string[] } => {
+  const same = c.items.filter((x) => x.id !== i.id && x.value === i.value).map((x) => x.id)
+  return same.length ? { same } : {}
+}
 
 export const classement: FormatDef<ClassementContent> = {
   id: 'classement',
@@ -98,6 +124,7 @@ export const classement: FormatDef<ClassementContent> = {
       view.revealed = correctOrder(c).slice(0, k).map((i) => ({
         id: i.id, name: i.name, image: i.image, value: i.value,
         ...(i.anecdote ? { anecdote: i.anecdote } : {}),
+        ...sameValue(c, i),
       }))
       if (step >= n + 2) view.final = true
     }

@@ -35,3 +35,14 @@ export function matchesAnswer(input: string, accepted: string[], { anyOrder = fa
     return normInput === normAccepted || (anyOrder && sortWords(normInput) === sortWords(normAccepted))
   })
 }
+
+/** Même nombre, quelle que soit l'écriture (« 3871 », « 3 871 », « 12,5 ») ; hors nombres, comparaison habituelle. */
+export function sameNumber(input: string, answer: string): boolean {
+  const read = (s: string) => {
+    const t = s.replace(/\s/g, '').replace(/[−–]/g, '-').replace(',', '.')
+    return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null
+  }
+  const a = read(input)
+  const b = read(answer)
+  return a !== null && b !== null ? a === b : matchesAnswer(input, [answer])
+}
