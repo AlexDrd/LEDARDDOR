@@ -9,6 +9,7 @@ import { deriveSwappedNames, type SwapFaceContent } from '@/formats/swap-face/de
 import type { QuizItemRow } from '@/server/store'
 import { DEFAULT_WHEEL, wheelSegments } from '@/lib/wheel'
 import { encodeWav } from '@/lib/wav'
+import { offeredAvatars } from '@/lib/avatars'
 
 const WHEEL_SEGMENTS = wheelSegments(DEFAULT_WHEEL)
 const quizId = crypto.randomUUID()
@@ -86,7 +87,7 @@ describe('game-service', () => {
     expect(pub.teams.flatMap((t) => t.nicknames)).not.toContain('Sheepeo')
     expect((await getPlayerSnapshot(c.d, c.code, r.token)).me.teamId).toBeNull()
     const host = await getHostSnapshot(c.d, c.code)
-    expect(host.players.find((p) => p.nickname === 'Sheepeo')).toEqual({ id: r.playerId, nickname: 'Sheepeo', teamId: null })
+    expect(host.players.find((p) => p.nickname === 'Sheepeo')).toMatchObject({ id: r.playerId, nickname: 'Sheepeo', teamId: null })
   })
 
   it('l’animateur place, déplace puis retire un joueur au salon', async () => {
@@ -212,7 +213,7 @@ describe('game-service', () => {
     const snap = await getPublicSnapshot(c.d, c.code)
     expect(snap.teams.find((t) => t.id === c.teamA)!.score).toBe(1)
     expect(snap.teams.find((t) => t.id === c.teamB)!.score).toBe(0)
-    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamA } })
+    expect(snap.current?.round).toMatchObject({ status: 'closed', winner: { teamId: c.teamA } })
     expect(snap.current?.step).toBe(1)
     expect(snap.current?.view?.data.swappedNames).toBeDefined()
   })
@@ -252,7 +253,7 @@ describe('game-service', () => {
     await act({ type: 'prev' })
     const snap = await getPublicSnapshot(c.d, c.code)
     expect(snap.current?.step).toBe(0)
-    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamA } })
+    expect(snap.current?.round).toMatchObject({ status: 'closed', winner: { teamId: c.teamA } })
     expect(await submitAnswer(c.d, c.code, c.b1, ANSWER)).toBe('closed')
     expect(snap.teams.find((t) => t.id === c.teamA)!.score).toBe(1)
     const g = (await c.store.getGameByCode(c.code))!
@@ -273,7 +274,7 @@ describe('game-service', () => {
     await act({ type: 'acceptAttempt', attemptId: att.id })
     const snap = await getPublicSnapshot(c.d, c.code)
     expect(snap.teams.find((t) => t.id === c.teamB)!.score).toBe(1)
-    expect(snap.current?.round).toEqual({ status: 'closed', winner: { teamId: c.teamB } })
+    expect(snap.current?.round).toMatchObject({ status: 'closed', winner: { teamId: c.teamB } })
     const g = (await c.store.getGameByCode(c.code))!
     expect((await c.store.listWins(g.id))[0].source).toBe('host')
   })
@@ -598,7 +599,7 @@ describe('réponses par équipe (comparaison)', () => {
     expect(await score(c.teamA)).toBe(3)
     expect(await score(c.teamB)).toBe(0)
     const r = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!.results!
-    expect(r).toContainEqual({ teamId: c.teamA, answer: 'A', correct: true })
+    expect(r).toContainEqual(expect.objectContaining({ teamId: c.teamA, answer: 'A', correct: true }))
     expect(r).toContainEqual({ teamId: c.teamB, answer: null, correct: false })
     await act({ type: 'prev' }); await act({ type: 'next' })
     expect(await score(c.teamA)).toBe(3)
@@ -678,7 +679,7 @@ describe('réponses par équipe (classement)', () => {
     expect(await score(c.teamA)).toBe(8)
     expect(await score(c.teamB)).toBe(8)
     const r = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!.results!
-    expect(r).toContainEqual({ teamId: c.teamA, answer: RIGHT, correct: true })
+    expect(r).toContainEqual(expect.objectContaining({ teamId: c.teamA, answer: RIGHT, correct: true }))
   })
 
   it('classement : la révélation reste à la main de l’animateur', async () => {
@@ -766,6 +767,23 @@ describe('effets d’ambiance', () => {
     c.d.wrongFx = undefined
     await submitAnswer(c.d, c.code, c.a1, 'Zidane')
     expect((await pub()).fx?.wrong).toBeUndefined()
+  })
+  it('jeu du raciste : le singe partout, à chaque mauvaise réponse, sans tirage ni pause', async () => {
+    c = await setup([
+      { id: ids.title, position: 0, kind: 'title', label: 'Bienvenue', question: null },
+      { id: ids.q1, position: 1, kind: 'question', label: null, question: { id: qids.q1, format: 'raciste', points: 1, content: { photo: 'p.jpg', name: 'Han Ying', country: 'Allemagne', aliases: [], note: '' } } },
+    ])
+    c.d.wrongFx = () => 0.99
+    await toQ1()
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Japon')).toBe('wrong')
+    expect((await pub()).fx?.wrong).toMatchObject({ n: 1, teamId: c.teamA, text: 'Japon', everywhere: true })
+    expect(await submitAnswer(c.d, c.code, c.b1, 'Chine')).toBe('wrong')
+    expect((await pub()).fx?.wrong).toMatchObject({ n: 2, teamId: c.teamB, text: 'Chine', everywhere: true })
+    // Presque juste : les singes sortent, mais sans souffler la réponse.
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Alemagne')).toBe('wrong')
+    expect((await pub()).fx?.wrong).toMatchObject({ n: 3, text: '', everywhere: true })
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Allemagne')).toBe('won')
+    expect((await pub()).fx?.wrong?.n).toBe(3)
   })
 })
 
@@ -980,5 +998,81 @@ describe('réactions, cris d’équipe et ambiance', () => {
     expect(next.ambiance).toEqual({ ascenseur: false, ascenseurVolume: 40 })
     expect(next.calcPhones).toBe(true)
     expect(next.jingles).toEqual({ [next.teams[1].id]: expect.objectContaining({ file: c.teamB, by: 'b1' }) })
+  })
+})
+
+describe('emoji des joueurs', () => {
+  const FILES = ['doge-bonk.gif', 'pepe-ok.webp']
+  const OFFERED = offeredAvatars(FILES)
+  beforeEach(() => { c.d.listAvatars = async () => FILES })
+  const pub = () => getPublicSnapshot(c.d, c.code)
+  const avatarOf = async (token: string) => (await getPlayerSnapshot(c.d, c.code, token)).me.avatar
+
+  it('choisi en arrivant, montré au salon, gardé en revenant', async () => {
+    const z = await joinGame(c.d, c.code, { nickname: 'Zoé', avatar: 'doge-bonk.gif' })
+    expect(await avatarOf(z.token)).toBe('doge-bonk.gif')
+    const s = await pub()
+    expect(s.unassigned.at(-1)).toBe('Zoé')
+    expect(s.unassignedAvatars?.at(-1)).toBe('doge-bonk.gif')
+    await joinGame(c.d, c.code, { nickname: 'Zoé', avatar: 'pepe-ok.webp', token: z.token })
+    expect(await avatarOf(z.token)).toBe('doge-bonk.gif')
+    await act({ type: 'assignPlayer', playerId: z.playerId, teamId: c.teamA })
+    expect((await pub()).teams[0].avatars?.at(-1)).toBe('doge-bonk.gif')
+    expect((await getHostSnapshot(c.d, c.code)).players.at(-1)).toMatchObject({ nickname: 'Zoé', avatar: 'doge-bonk.gif' })
+  })
+
+  it('un par personne : déjà pris, il faut en choisir un autre', async () => {
+    await joinGame(c.d, c.code, { nickname: 'Zoé', avatar: 'doge-bonk.gif' })
+    const before = (await pub()).unassigned.length
+    await expect(joinGame(c.d, c.code, { nickname: 'Max', avatar: 'doge-bonk.gif' })).rejects.toThrow('pris')
+    expect((await pub()).unassigned).toHaveLength(before)
+  })
+
+  it('sans choix ou inconnu (simulateur, vieille page) : un emoji libre', async () => {
+    const all = await Promise.all([avatarOf(c.a1), avatarOf(c.a2), avatarOf(c.b1)])
+    const odd = await joinGame(c.d, c.code, { nickname: 'Odd', avatar: 'https://pirate' })
+    const gone = await joinGame(c.d, c.code, { nickname: 'Vieux', avatar: 'retire.gif' })
+    all.push(await avatarOf(gone.token))
+    const guest = await addTestPlayer(c.d, c.code, 'Invité')
+    all.push(await avatarOf(odd.token), await avatarOf(guest.token))
+    expect(all.every((a) => OFFERED.includes(a!))).toBe(true)
+    expect(new Set(all).size).toBe(6)
+  })
+
+  it('plus d’invités que d’emojis : on partage', async () => {
+    for (let i = 0; i < OFFERED.length; i++) await joinGame(c.d, c.code, { nickname: `J${i}` })
+    const last = await joinGame(c.d, c.code, { nickname: 'Dernier', avatar: 'doge-bonk.gif' })
+    expect(await avatarOf(last.token)).toBe('doge-bonk.gif')
+  })
+
+  it('deux invités le visent au même instant : un seul l’obtient, l’autre en reçoit un libre', async () => {
+    const r = await Promise.allSettled(['x', 'y', 'z'].map((nickname) => joinGame(c.d, c.code, { nickname, avatar: 'doge-bonk.gif' })))
+    const got = await Promise.all(r.flatMap((x) => (x.status === 'fulfilled' ? [avatarOf(x.value.token)] : [])))
+    expect(got.filter((a) => a === 'doge-bonk.gif')).toHaveLength(1)
+    expect(new Set(got).size).toBe(got.length)
+  })
+
+  it('liste des fichiers injoignable : on entre quand même, avec un classique', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    c.d.listAvatars = async () => { throw new Error('panne') }
+    const z = await joinGame(c.d, c.code, { nickname: 'Zoé' })
+    expect(offeredAvatars([])).toContain(await avatarOf(z.token))
+    vi.restoreAllMocks()
+  })
+
+  it('bonne réponse : la télé sait qui a trouvé ; mauvaise : rien', async () => {
+    await toQ1()
+    await submitAnswer(c.d, c.code, c.b1, 'Zidane')
+    expect((await pub()).current?.round?.winner).toBeNull()
+    await submitAnswer(c.d, c.code, c.a2, ANSWER)
+    expect((await pub()).current?.round?.winner).toEqual({ teamId: c.teamA, player: { nickname: 'a2', avatar: await avatarOf(c.a2) } })
+  })
+
+  it('suit le joueur dans la partie suivante', async () => {
+    const avatar = await avatarOf(c.a1)
+    await act({ type: 'start' })
+    await act({ type: 'end' })
+    const { code } = await startNextGame(c.d, c.code, quizId)
+    expect((await getPlayerSnapshot(c.d, code, c.a1)).me.avatar).toBe(avatar)
   })
 })

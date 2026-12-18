@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { playButton, preloadAmbiance, useAmbiancePictures } from '@/client/ambiance'
+import { playButton, preloadAmbiance, usePicture } from '@/client/ambiance'
 import { useRemaining } from '@/components/Countdown'
 import { SweatyMonkey } from '@/components/theme/SweatyMonkey'
 import { TeamName } from '@/components/TeamName'
@@ -31,7 +31,6 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
 }) {
   const [sent, setSent] = useState<null | 'spin' | 'close'>(null)
   const [error, setError] = useState<string | null>(null)
-  const pictures = useAmbiancePictures()
   const left = useRemaining(wheel.startedAt !== null ? wheel.startedAt + wheelSpinMs(config) : null)
   const team = teams.find((t) => t.id === wheel.teamId)
   const mine = wheel.teamId === myTeamId
@@ -39,6 +38,10 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
   const seg = wheel.segment === null ? undefined : wheelSegments(config)[wheel.segment]
   const slot = seg ? wheelSlot(seg.case) : null
   const { texts } = config
+  // `undefined` : encore en chargement ; on laisse la place libre plutôt que de montrer une image de secours qui changerait.
+  const dilemma = usePicture('dilemme')
+  const culprit = usePicture('coupable')
+  const casePhoto = usePicture(slot)
 
   // La photo de la case se charge pendant que la roue tourne, et elle seule.
   useEffect(() => { if (slot) void preloadAmbiance([slot]) }, [slot])
@@ -78,12 +81,12 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
         <>
           <div className="flex min-w-0 flex-col items-center gap-[clamp(0.5rem,1.6dvh,0.75rem)] [@media(max-height:480px)]:w-2/5">
             {texts.dilemma ? <p className="text-sm tracking-[0.3em] text-gold-light [@media(max-height:480px)]:text-xs [@media(max-height:480px)]:tracking-widest">{texts.dilemma}</p> : null}
-            {pictures.dilemme ? (
+            {dilemma ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={pictures.dilemme} alt="" className="max-h-[min(13rem,27dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/60 object-contain [@media(max-height:480px)]:max-h-[38dvh]" />
-            ) : (
+              <img src={dilemma} alt="" className="tv-fade-in max-h-[min(13rem,27dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/60 object-contain [@media(max-height:480px)]:max-h-[38dvh]" />
+            ) : dilemma === null ? (
               <SweatyMonkey className="h-[min(10rem,24dvh)]" />
-            )}
+            ) : <span aria-hidden className="block h-[min(13rem,27dvh)] [@media(max-height:480px)]:h-[38dvh]" />}
           </div>
           <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
             <div className="grid w-full grid-cols-2 gap-3">
@@ -101,20 +104,20 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
         <>
           {wheel.by ? (
             <p className="flex max-w-full items-center gap-3 text-xl">
-              {pictures.coupable ? (
+              {culprit ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={pictures.coupable} alt="" className="h-16 w-auto max-w-24 shrink-0 rounded-lg object-contain" />
-              ) : <span aria-hidden className="text-4xl leading-none">😈</span>}
+                <img src={culprit} alt="" className="h-16 w-auto max-w-24 shrink-0 rounded-lg object-contain" />
+              ) : <span aria-hidden className="inline-block min-w-12 text-4xl leading-none">{culprit === null ? '😈' : '\u00a0'}</span>}
               {texts.culprit ? <span>{texts.culprit}</span> : null}
               <span className="min-w-0 break-words font-elegant text-2xl font-bold italic leading-tight text-gold-light">{wheel.by}</span>
             </p>
           ) : null}
           {landed && seg ? (
             <>
-              {slot && pictures[slot] ? (
+              {casePhoto ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={pictures[slot]} alt="" className="wheel-pop max-h-[min(16rem,36dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/60 object-contain" />
-              ) : <p className="wheel-pop text-6xl" aria-hidden>{seg.emoji}</p>}
+                <img src={casePhoto} alt="" className="wheel-pop max-h-[min(16rem,36dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/60 object-contain" />
+              ) : casePhoto === null ? <p className="wheel-pop text-6xl" aria-hidden>{seg.emoji}</p> : <span aria-hidden className="block h-[min(16rem,36dvh)]" />}
               <p className="text-balance text-2xl font-bold">{seg.label.replace(' !', '\u00a0!')}</p>
               {seg.detail ? <p className="text-base text-cream/80">{seg.detail}</p> : null}
             </>

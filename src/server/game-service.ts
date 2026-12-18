@@ -20,6 +20,7 @@ import { fxTopic, gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
 import { buildOutline, withBoards, withIntros } from './quiz-rows'
 import { DEFAULT_WHEEL, canCallWheel, pickSegment, wheelAfterLaunch, wheelPool, wheelScoreChanges, wheelSegments, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
+import { freeAvatar, isFree, offeredAvatars } from '@/lib/avatars'
 import { HORN_GAP_MS, ambianceOn, elevatorVolume, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
 import { isJingleWav } from '@/lib/jingle'
 import { answerShown, revealAt } from '@/engine/moments'
@@ -34,6 +35,8 @@ export interface Deps {
   reference?: Pick<RefDatasets, 'words'>
   /** Hasard du singe gêné sur les mauvaises réponses (activé en production ; absent : jamais de singe). */
   wrongFx?: () => number
+  /** Fichiers d'emojis de l'organisateur (absent : les classiques seulement). */
+  listAvatars?: () => Promise<string[]>
   /** Range le cri d'une équipe (fichier à son nom, remplacé à chaque enregistrement). */
   saveJingle?: (file: string, wav: ArrayBuffer) => Promise<void>
   /** Roue réglée dans l'Atelier, ou null si rien n'a été changé (absent : la roue d'origine). */
@@ -175,14 +178,17 @@ export async function startNextGame(d: Deps, code: string, quizId: string): Prom
   const ng = await load(d, created.code)
   const fresh = await d.store.listTeams(ng.id)
   const teamOf = new Map(teams.map((t, i) => [t.id, fresh[i]?.id ?? null]))
+  const avatars: Record<string, string> = {}
   for (const p of await d.store.listPlayers(g.id)) {
-    await d.store.createPlayer({ gameId: ng.id, teamId: p.teamId ? (teamOf.get(p.teamId) ?? null) : null, nickname: p.nickname, tokenHash: p.tokenHash })
+    const to = await d.store.createPlayer({ gameId: ng.id, teamId: p.teamId ? (teamOf.get(p.teamId) ?? null) : null, nickname: p.nickname, tokenHash: p.tokenHash })
+    const avatar = g.state.avatars?.[p.id]
+    if (avatar) avatars[to.id] = avatar
   }
-  // Les cris d'équipe et les réglages d'ambiance suivent dans la nouvelle partie.
+  // Les emojis, les cris d'équipe et les réglages d'ambiance suivent dans la nouvelle partie.
   const { jingles, ambiance, calcPhones } = g.state
-  if (jingles || ambiance || calcPhones) {
+  if (jingles || ambiance || calcPhones || g.state.avatars) {
     const kept = Object.entries(jingles ?? {}).flatMap(([id, j]) => { const to = teamOf.get(id); return to ? [[to, j] as const] : [] })
-    await commitIfChanged(d, created.code, async (cur) => ({ ...cur.state, jingles: Object.fromEntries(kept), ...(ambiance ? { ambiance } : {}), ...(calcPhones ? { calcPhones } : {}) }))
+    await commitIfChanged(d, created.code, async (cur) => ({ ...cur.state, avatars, jingles: Object.fromEntries(kept), ...(ambiance ? { ambiance } : {}), ...(calcPhones ? { calcPhones } : {}) }))
   }
   let next = created.code
   await commitIfChanged(d, code, async (cur) => {
@@ -198,17 +204,49 @@ export class GameStartedError extends Error {}
  * Rejoindre : le joueur arrive sans équipe, c'est l'animateur qui le place.
  * Seulement au salon ; un joueur déjà inscrit (même jeton) retrouve sa place à tout moment.
  */
-export async function joinGame(d: Deps, code: string, input: { nickname: string; token?: string }) {
+export async function joinGame(d: Deps, code: string, input: { nickname: string; avatar?: string; token?: string }) {
   const g = await load(d, code)
   const existing = input.token ? await d.store.findPlayerByTokenHash(g.id, hashToken(input.token)) : null
   if (existing && input.token) return { playerId: existing.id, teamId: existing.teamId, token: input.token }
   const nickname = input.nickname.trim()
   if (nickname.length < 1 || nickname.length > 20) throw new ValidationError('Le pseudo doit faire de 1 à 20 caractères')
   if (g.state.phase !== 'lobby') throw new GameStartedError('La partie a déjà commencé')
+  const offered = await listOffered(d)
+  const wanted = input.avatar && offered.includes(input.avatar) ? input.avatar : undefined
+  if (wanted && !isFree(wanted, takenAvatars(g.state), offered)) throw new ValidationError('Cet emoji vient d’être pris, choisis-en un autre.')
   const token = generatePlayerToken()
   const p = await d.store.createPlayer({ gameId: g.id, teamId: null, nickname, tokenHash: hashToken(token) })
-  await touch(d, code)
+  await giveAvatar(d, code, p.id, offered, wanted)
   return { playerId: p.id, teamId: p.teamId, token }
+}
+
+/** Emojis proposés ; le dossier de l'organisateur injoignable n'empêche personne d'entrer. */
+export async function listOffered(d: Deps): Promise<string[]> {
+  try {
+    return offeredAvatars((await d.listAvatars?.()) ?? [])
+  } catch (e) {
+    console.warn('Emojis de l’organisateur indisponibles', e)
+    return offeredAvatars([])
+  }
+}
+
+const takenAvatars = (s: GameState) => Object.values(s.avatars ?? {})
+
+/**
+ * Donne son emoji au joueur et prévient les écrans. Sans choix, ou pris à l'instant par un autre : un emoji libre
+ * (vérifié à l'écriture, donc jamais deux fois le même). Jamais bloquant.
+ */
+async function giveAvatar(d: Deps, code: string, playerId: string, offered: string[], wanted?: string): Promise<void> {
+  try {
+    await commitIfChanged(d, code, async (cur) => {
+      const taken = takenAvatars(cur.state)
+      const avatar = wanted && isFree(wanted, taken, offered) ? wanted : freeAvatar(taken, offered)
+      return { ...cur.state, avatars: { ...cur.state.avatars, [playerId]: avatar } }
+    })
+  } catch (e) {
+    console.warn('Emoji non enregistré', e)
+    await touch(d, code)
+  }
 }
 
 /**
@@ -230,7 +268,7 @@ export async function addTestPlayer(d: Deps, code: string, nickname: string) {
     teamId = balanceTeams(counts, [p.id])[0]?.teamId ?? null
     if (teamId) await d.store.updatePlayerTeam(p.id, teamId)
   }
-  await touch(d, code)
+  await giveAvatar(d, code, p.id, await listOffered(d))
   return { playerId: p.id, teamId, token }
 }
 
@@ -317,7 +355,7 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
   const snap = await buildPublic(d.store, g, await quizRows(d, g.quizId))
   const key = g.state.round?.team ? g.state.round.key : null
   const myTeamAnswer = key && p.teamId ? ((await latestTeamAnswers(d.store, g.id, key, [p.teamId])).get(p.teamId) ?? null) : null
-  return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId }, myTeamAnswer, wheelWaitsFor: (await wheelQueue(d, g, g.state, p)).map((x) => x.nickname) }
+  return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId, avatar: g.state.avatars?.[p.id] }, myTeamAnswer, wheelWaitsFor: (await wheelQueue(d, g, g.state, p)).map((x) => x.nickname) }
 }
 
 export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapshot> {
@@ -368,7 +406,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const nextTimer = nextTimerOf(g.state, buildMetas(rows), new Set([...wins.map((w) => w.roundKey), ...(g.state.scored ?? [])]), Date.now())
   return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
     outline: buildOutline(rows), furthest: Math.max(g.state.furthest ?? -1, g.state.index),
-    players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId })) }
+    players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId, avatar: g.state.avatars?.[p.id] })) }
 }
 
 /** claimWin → points → applyWin, pour la manche ouverte courante. */
@@ -516,7 +554,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
       // La télé sait que la salle répond (musique d'attente) ; le texte, lui, ne sort pas.
       d.broadcaster.send(fxTopic(code), 'answer', {}),
     ])
-    await maybeShowWrong(d, code, g, { teamId: p.teamId, text, accepted: speed.acceptedAnswers(q.content) })
+    await maybeShowWrong(d, code, g, { teamId: p.teamId, text, accepted: speed.acceptedAnswers(q.content), always: speed.wrongEverywhere })
     return 'wrong'
   }
   // Réclamer la victoire d'abord (course entre équipes), diffuser la tentative ensuite.
@@ -527,8 +565,8 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   }
 }
 
-/** De temps en temps, montre la mauvaise réponse à la télé avec le singe gêné. Décoratif : un échec ne gêne jamais la réponse. */
-async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: string; text: string; accepted: string[] }): Promise<void> {
+/** De temps en temps (`always` : à chaque fois, sur tout l'écran), montre la mauvaise réponse à la télé avec le singe gêné. Décoratif : un échec ne gêne jamais la réponse. */
+async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: string; text: string; accepted: string[]; always?: boolean }): Promise<void> {
   if (!d.wrongFx) return
   const key = g.state.round?.key
   // Tiré une seule fois par réponse (une reprise sur conflit ne retente pas sa chance).
@@ -541,7 +579,7 @@ async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: st
       const at = Date.now()
       const text = wrongFxText({ ...a, draw, lastAt: st.fx?.wrong?.at, now: at })
       if (text === null) return null
-      return { ...st, fx: { ...st.fx, wrong: { n: (st.fx?.wrong?.n ?? 0) + 1, at, teamId: a.teamId, text } } }
+      return { ...st, fx: { ...st.fx, wrong: { n: (st.fx?.wrong?.n ?? 0) + 1, at, teamId: a.teamId, text, ...(a.always ? { everywhere: true } : {}) } } }
     })
   } catch (e) {
     console.warn('Singe gêné non affiché', e)
@@ -577,7 +615,7 @@ async function duelCommand(
       if (history.length === 0 || status.winnerTeamId) return null
       next = history.slice(0, -1)
     } else {
-      const j = { ok: cmd.ok, ...(cmd.face !== undefined ? { face: cmd.face } : {}), ...(cmd.teamId !== undefined ? { teamId: cmd.teamId } : {}) }
+      const j = { ok: cmd.ok, ...(cmd.face !== undefined ? { face: cmd.face } : {}), ...(cmd.teamId !== undefined ? { teamId: cmd.teamId } : {}), ...(by ? { playerId: by.id } : {}) }
       if (!canJudge(status, cfg.kind(content), j, cfg.itemCount(content))) return null
       next = [...history, j]
     }

@@ -25,7 +25,7 @@ export function AmbianceEditor({ versions }: { versions: AmbianceVersions }) {
       <PictureCard
         slot="choc"
         title="😱 Singe choqué"
-        when="De temps en temps, 2 secondes sur un bord de la télé, à côté d’une mauvaise réponse. Choisis une tête tournée vers la droite, si possible détourée."
+        when="De temps en temps, 2 secondes sur un bord de la télé, à côté d’une mauvaise réponse. Au jeu du raciste : à chaque mauvaise réponse, sur tout l’écran. Choisis une tête tournée vers la droite, si possible détourée."
         version={versions.choc}
         origin={versions.singe === undefined ? <MonkeyHead className="h-24" /> : (
           // eslint-disable-next-line @next/next/no-img-element

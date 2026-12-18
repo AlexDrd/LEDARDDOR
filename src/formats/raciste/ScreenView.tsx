@@ -1,4 +1,5 @@
 import { mediaUrl } from '@/client/media'
+import { FinderIcon } from '@/components/AvatarIcon'
 import { TeamName } from '@/components/TeamName'
 import { readFocus } from '@/lib/photo-focus'
 import { FramedPhoto } from '../shared/FramedPhoto'
@@ -100,8 +101,9 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
     <div className={shell}>
       <Header page={page}>
         {winner ? (
-          <p key="banner" className="tv-fade-in font-elegant text-5xl italic text-cream">
-            <TeamName team={winner} /> a trouvé !
+          <p key="banner" className="tv-fade-in flex items-center gap-5 font-elegant text-5xl italic text-cream">
+            <FinderIcon player={round?.winner?.player} size="6rem" />
+            <span><TeamName team={winner} /> a trouvé !</span>
           </p>
         ) : null}
       </Header>

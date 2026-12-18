@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { playAmbiance, useAmbiancePictures } from '@/client/ambiance'
 import { serverTime } from '@/client/clock'
-import { AwkwardFace, awkwardVariant } from '@/components/AwkwardFace'
+import { AwkwardFace, awkwardCrowd, awkwardVariant } from '@/components/AwkwardFace'
 import { FX_FRESH_MS } from '@/lib/ambiance'
 
 const HORN_MS = 4000
 const WRONG_MS = 2100
+/** Comme l'animation `awkward-crowd` de globals.css. */
+const CROWD_MS = 2000
 
 /** Vrai pendant `ms` à l'arrivée d'un effet récent ; un effet ancien (télé rechargée) ne rejoue pas. */
 function useOnce(at: number, ms: number): boolean {
@@ -24,10 +26,11 @@ function useOnce(at: number, ms: number): boolean {
 /** Effets d'ambiance par-dessus le jeu : rappel à l'ordre de l'animateur, singe gêné sur une mauvaise réponse. */
 export function FxLayer({ fx, teams }: { fx: PublicSnapshot['fx']; teams: TeamView[] }) {
   const wrong = fx?.wrong
+  const Monkeys = wrong?.everywhere ? AwkwardCrowd : AwkwardMonkey
   const horn = fx?.horn
   return (
     <>
-      {wrong ? <AwkwardMonkey key={`w${wrong.n}`} n={wrong.n} at={wrong.at} text={wrong.text} color={teams.find((t) => t.id === wrong.teamId)?.color} /> : null}
+      {wrong ? <Monkeys key={`w${wrong.n}`} n={wrong.n} at={wrong.at} text={wrong.text} color={teams.find((t) => t.id === wrong.teamId)?.color} /> : null}
       {horn ? <Horn key={`h${horn.n}`} at={horn.at} /> : null}
     </>
   )
@@ -48,6 +51,33 @@ function Horn({ at }: { at: number }) {
         <p className="gold-text font-display text-[11vh] font-black leading-none">Votre attention !</p>
         <p className="font-elegant text-[4.5vh] italic text-cream">Tout le monde regarde la télé, ça continue…</p>
       </div>
+    </div>
+  )
+}
+
+/** Des singes choqués sur toute la télé, avec la mauvaise réponse au milieu (rien si elle soufflerait la bonne). */
+function AwkwardCrowd({ n, at, text, color = '#C9A24B' }: { n: number; at: number; text: string; color?: string }) {
+  const on = useOnce(at, CROWD_MS)
+  const pictures = useAmbiancePictures()
+  const image = pictures.choc ?? pictures.singe
+  if (!on) return null
+  return (
+    <div className="awkward-crowd pointer-events-none fixed inset-0 z-30 overflow-hidden">
+      {awkwardCrowd(n).map((h, i) => (
+        <span key={i} className="absolute" style={{ left: `${h.x}%`, top: `${h.y}%`, transform: `translate(-50%, -50%) rotate(${h.tilt}deg)` }}>
+          <span className="awkward-pop block" style={{ animationDelay: `${h.delay}ms` }}>
+            <AwkwardFace variant={h.variant} image={image} size={`${h.size}vh`} />
+          </span>
+        </span>
+      ))}
+      {text ? (
+        <p
+          className="absolute left-1/2 top-1/2 w-max max-w-[70vw] -translate-x-1/2 -translate-y-1/2 break-words rounded-3xl border-4 bg-black/85 px-[2.5vw] py-[2vh] text-center font-elegant text-[8vh] font-bold italic leading-tight text-cream"
+          style={{ borderColor: color }}
+        >
+          « {text} »
+        </p>
+      ) : null}
     </div>
   )
 }

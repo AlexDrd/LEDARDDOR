@@ -20,6 +20,41 @@ function setPictures(next: Pictures) {
 
 export const ambianceUrl = (slot: AmbianceSlot, version: number) => `${mediaUrl(ambiancePath(slot))}?v=${version}`
 
+/** Dernière liste reçue ; `null` : pas encore. */
+let known: AmbianceVersions | null = null
+const failed = new Set<ImageSlot>()
+
+/** Image d'un emplacement : son adresse ; `null` s'il n'y en a pas (montrer celle d'origine) ; `undefined` tant qu'on ne sait pas encore. */
+export function pictureState(slot: ImageSlot): string | null | undefined {
+  return pictures[slot] ?? (failed.has(slot) || (known && known[slot] === undefined) ? null : undefined)
+}
+
+const RETRY_MS = [500, 1500, 4000]
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** Un réseau de téléphone rate parfois une demande : on réessaie avant de renoncer. */
+async function withRetry<T>(job: () => Promise<T>): Promise<T> {
+  for (const wait of RETRY_MS) {
+    try {
+      return await job()
+    } catch {
+      await sleep(wait)
+    }
+  }
+  return job()
+}
+
+async function loadPicture(url: string): Promise<void> {
+  const img = new Image()
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('image'))
+    img.src = url
+  })
+  // Décodée d'avance pour s'afficher d'un coup ; un navigateur en arrière-plan peut ne jamais répondre.
+  await Promise.race([img.decode().catch(() => {}), sleep(1000)])
+  ratios.set(url, img.naturalWidth / img.naturalHeight || 1)
+}
+
 /**
  * Charge les sons et les images choisis par l'organisateur ; ce qui manque garde sa version d'origine.
  * `only` : ces images seulement, sans toucher au son (téléphones des joueurs).
@@ -28,15 +63,25 @@ export async function preloadAmbiance(only?: ImageSlot[]): Promise<void> {
   const ctx = only ? null : unlockAudio()
   let versions: AmbianceVersions
   try {
-    const res = await fetch('/api/ambiance', { cache: 'no-store' })
-    if (!res.ok) return
-    versions = (await res.json()) as AmbianceVersions
+    versions = await withRetry(async () => {
+      const res = await fetch('/api/ambiance', { cache: 'no-store' })
+      if (!res.ok) throw new Error(`liste ${res.status}`)
+      return (await res.json()) as AmbianceVersions
+    })
   } catch (e) {
     console.warn('Ambiance indisponible', e)
+    if (only) only.forEach((slot) => failed.add(slot))
+    else known ??= {}
+    setPictures({ ...pictures })
     return
   }
-  if (!only) {
+  known = versions
+  if (only) {
+    only.forEach((slot) => failed.delete(slot))
+    setPictures({ ...pictures })
+  } else {
     buffers.clear()
+    failed.clear()
     setPictures(NONE)
   }
   const entries = (Object.entries(versions) as [AmbianceSlot, number][]).filter(([slot]) => !only || (only as AmbianceSlot[]).includes(slot))
@@ -44,26 +89,43 @@ export async function preloadAmbiance(only?: ImageSlot[]): Promise<void> {
     const url = ambianceUrl(slot, version)
     try {
       if (!isSoundSlot(slot)) {
+        if (pictures[slot] === url) return
         // Publiée une fois chargée : jamais de case vide sur la roue.
-        const img = new Image()
-        img.src = url
-        await img.decode()
-        ratios.set(url, img.naturalWidth / img.naturalHeight || 1)
-        setPictures({ ...pictures, [slot]: url })
+        await withRetry(() => loadPicture(url))
+        // Remplacée ou retirée entre-temps : la liste la plus récente a raison.
+        if (known?.[slot] === version) setPictures({ ...pictures, [slot]: url })
       } else if (ctx) {
-        const res = await fetch(url)
-        if (res.ok) buffers.set(slot, await ctx.decodeAudioData(await res.arrayBuffer()))
+        const data = await withRetry(async () => {
+          const res = await fetch(url)
+          if (!res.ok) throw new Error(`son ${res.status}`)
+          return res.arrayBuffer()
+        })
+        buffers.set(slot, await ctx.decodeAudioData(data))
       }
     } catch (e) {
       console.warn(`${slot} indisponible`, e)
+      if (!isSoundSlot(slot)) {
+        failed.add(slot)
+        setPictures({ ...pictures })
+      }
     }
   }))
+}
+
+const subscribePictures = (l: () => void) => {
+  listeners.add(l)
+  return () => { listeners.delete(l) }
+}
+
+/** `pictureState`, suivi en direct. */
+export function usePicture(slot: ImageSlot | null): string | null | undefined {
+  return useSyncExternalStore(subscribePictures, () => (slot ? pictureState(slot) : null), () => undefined)
 }
 
 /** Images de l'organisateur (singe gêné, cases de la roue) déjà chargées ; absente : la version d'origine. */
 export function useAmbiancePictures(): Pictures {
   return useSyncExternalStore(
-    (l) => { listeners.add(l); return () => { listeners.delete(l) } },
+    subscribePictures,
     () => pictures,
     () => NONE,
   )

@@ -295,6 +295,7 @@ describe('service duel — calcul mental sur les téléphones', () => {
     expect(await submitAnswer(pd, pcode, tokens[1], ' 89 ', 0)).toBe('won')
     const v = await view()
     expect(v.log).toEqual([{ text: '12 × 7 + 5 = 89', teamId: teams[1] }])
+    expect(v.last?.player?.avatar).toBeTruthy()
     expect(v.current).toBe('79 × 49')
     // Nombre à quatre chiffres : avec ou sans espace.
     expect(await submitAnswer(pd, pcode, tokens[0], '3871', 1)).toBe('won')

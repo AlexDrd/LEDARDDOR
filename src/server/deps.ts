@@ -1,5 +1,6 @@
 import { jinglePath } from '@/lib/jingle'
 import { SupabaseBroadcaster } from './broadcaster'
+import { listAvatarFiles } from './avatars'
 import type { Deps } from './game-service'
 import { requireEnv, getSupabaseAdmin } from './supabase-admin'
 import { SupabaseGameStore } from './supabase-store'
@@ -20,6 +21,7 @@ export function getDeps(): Deps {
       .upload(jinglePath(file), wav, { contentType: 'audio/wav', upsert: true, cacheControl: '60' })
     if (error) throw new Error(`cri d’équipe : ${error.message}`)
   }
+  g.__dardDeps.listAvatars = () => listAvatarFiles(getSupabaseAdmin())
   g.__dardDeps.loadWheel = () => loadWheelConfig(getSupabaseAdmin())
   return g.__dardDeps
 }

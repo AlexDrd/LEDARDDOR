@@ -7,6 +7,7 @@ import { classifyError, HttpError } from '../status'
 import type { PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { gameTopic } from '@/lib/topics'
 import { useGameChannel } from '@/client/useGameChannel'
+import { AvatarIcon } from '@/components/AvatarIcon'
 import { SpeedAnswerInput } from '@/components/SpeedAnswerInput'
 import { TeamBadge } from '@/components/TeamBadge'
 import { PLAYER_ANSWER, PLAYER_REVIEW } from '@/formats/player-ui'
@@ -17,8 +18,10 @@ import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
 import { introText } from '@/formats/intros'
 import { preloadAmbiance } from '@/client/ambiance'
+import { isFree, offeredAvatars } from '@/lib/avatars'
 import { DEFAULT_WHEEL, canCallWheel } from '@/lib/wheel'
 import { REACTION_SLOTS, ambianceOn } from '@/lib/ambiance'
+import { AvatarPicker } from './avatar-picker'
 import { JingleRecorder } from './jingle-recorder'
 import { ReactionBar } from './reaction-bar'
 import { WheelCall } from './wheel-call'
@@ -80,14 +83,31 @@ type PlayState =
   | { status: 'unreachable' }
   | { status: 'ready'; token: string | null }
 
+const takenIn = (s: PublicSnapshot): string[] =>
+  [...(s.unassignedAvatars ?? []), ...s.teams.flatMap((t) => t.avatars ?? [])].filter((a) => a !== null)
+
+/** Emojis proposés ; les classiques en attendant la liste, ou si elle ne vient pas. */
+function useOffered(): string[] {
+  const [offered, setOffered] = useState(() => offeredAvatars([]))
+  useEffect(() => {
+    let alive = true
+    fetch('/api/avatars', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`emojis ${r.status}`))))
+      .then((list: string[]) => { if (alive) setOffered(list) })
+      .catch((e: unknown) => console.warn('Emojis indisponibles', e))
+    return () => { alive = false }
+  }, [])
+  return offered
+}
+
 function forgetToken(key: string) {
   try {
     localStorage.removeItem(key)
   } catch {}
 }
 
-/** `pseudo` : celui de la dernière soirée, pré-rempli. `seat` (simulateur) : jeton isolé et adhésion automatique. */
-export function Play({ code, seat, pseudo }: { code: string; seat?: string; pseudo?: string }) {
+/** `pseudo`, `avatar` : ceux de la dernière soirée, déjà choisis. `seat` (simulateur) : jeton isolé et adhésion automatique. */
+export function Play({ code, seat, pseudo, avatar }: { code: string; seat?: string; pseudo?: string; avatar?: string }) {
   const key = storageKey(code, seat)
   const [state, setState] = useState<PlayState>({ status: 'checking' })
   const [attempt, setAttempt] = useState(0)
@@ -161,6 +181,7 @@ export function Play({ code, seat, pseudo }: { code: string; seat?: string; pseu
       storeKey={key}
       simulated={!!seat}
       pseudo={pseudo}
+      avatar={avatar}
       token={state.token}
       onJoined={(token) => setState({ status: 'ready', token })}
       onGone={() => setState({ status: 'ready', token: null })}
@@ -169,7 +190,20 @@ export function Play({ code, seat, pseudo }: { code: string; seat?: string; pseu
   )
 }
 
-function JoinForm({ code, storeKey, pseudo, autoJoin, onDone }: { code: string; storeKey: string; pseudo?: string; autoJoin: boolean; onDone: (token: string) => void }) {
+export function JoinForm({ code, storeKey, pseudo, avatar, taken, autoJoin, onDone }: {
+  code: string
+  storeKey: string
+  pseudo?: string
+  avatar?: string
+  /** Emojis déjà pris par les autres invités. */
+  taken: string[]
+  autoJoin: boolean
+  onDone: (token: string) => void
+}) {
+  const offered = useOffered()
+  const [picked, setPicked] = useState(avatar ?? null)
+  // Celui de la dernière soirée, ou celui qu'on visait, peut être pris ou retiré entre-temps.
+  const mine = picked && offered.includes(picked) && isFree(picked, taken, offered) ? picked : null
   const [nickname, setNickname] = useState(pseudo ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -180,16 +214,24 @@ function JoinForm({ code, storeKey, pseudo, autoJoin, onDone }: { code: string; 
       setError('Choisis un pseudo')
       return
     }
+    if (!mine && !autoJoin) {
+      setError(picked && taken.includes(picked) ? 'Ton emoji est déjà pris, choisis-en un autre.' : 'Choisis ton emoji')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
       const res = await fetch(`/api/games/${code}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: nickname.trim(), remember: !autoJoin }),
+        body: JSON.stringify({ nickname: nickname.trim(), avatar: mine ?? undefined, remember: !autoJoin }),
       })
       if (res.status === 409) {
         setError('La partie a déjà commencé : impossible de la rejoindre.')
+        return
+      }
+      if (res.status === 400) {
+        setError(((await res.json()) as { error?: string }).error ?? 'Impossible de rejoindre, réessaie.')
         return
       }
       if (!res.ok) throw new Error('join')
@@ -227,19 +269,26 @@ function JoinForm({ code, storeKey, pseudo, autoJoin, onDone }: { code: string; 
         autoComplete="off"
         className="-mt-2 w-full rounded-2xl border-2 border-gold/70 bg-black/25 px-5 py-4 text-center font-elegant text-2xl italic text-cream placeholder:text-cream/40 focus:border-gold-light focus:outline-none"
       />
-      <button type="submit" disabled={busy} className="gold-button rounded-full px-5 py-4 text-xl font-bold uppercase tracking-[0.12em] disabled:opacity-50">
-        Rejoindre
-      </button>
-      {error ? <p role="alert" className="text-center text-red-300">{error}</p> : null}
+      <p className="text-center text-sm tracking-[0.3em] text-gold-light">VOTRE EMOJI</p>
+      <p className="-mt-3 text-center text-sm text-cream/75">Il s&apos;affiche sur la télé quand tu trouves.</p>
+      <AvatarPicker value={mine} offered={offered} taken={taken} onPick={(id) => { setPicked(id); setError(null) }} />
+      {/* Toujours sous le pouce, même au milieu de la grille. */}
+      <div className="sticky bottom-0 -mx-2 flex flex-col gap-2 bg-gradient-to-t from-velvet via-velvet/95 to-transparent px-2 pb-3 pt-5">
+        {error ? <p role="alert" className="rounded-xl bg-black/85 px-3 py-2 text-center font-bold text-red-300">{error}</p> : null}
+        <button type="submit" disabled={busy} className="gold-button flex min-h-14 items-center justify-center gap-3 rounded-full px-5 py-2 text-xl font-bold uppercase tracking-[0.12em] disabled:opacity-50">
+          <AvatarIcon id={mine} size="2.25rem" /> Rejoindre
+        </button>
+      </div>
     </form>
   )
 }
 
-function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRetry }: {
+function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGone, onRetry }: {
   code: string
   storeKey: string
   simulated: boolean
   pseudo?: string
+  avatar?: string
   token: string | null
   onJoined: (token: string) => void
   onGone: () => void
@@ -319,7 +368,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
         </div>
         <p className="text-sm tracking-[0.3em] text-cream/60">SOIRÉE {code}</p>
         {snapshot.phase === 'lobby'
-          ? <JoinForm code={code} storeKey={storeKey} pseudo={pseudo} autoJoin={simulated && !!pseudo} onDone={onJoined} />
+          ? <JoinForm code={code} storeKey={storeKey} pseudo={pseudo} avatar={avatar} taken={takenIn(snapshot)} autoJoin={simulated && !!pseudo} onDone={onJoined} />
           : <p className="text-center text-xl">La partie a déjà commencé : impossible de la rejoindre.</p>}
       </main>
     )
@@ -331,6 +380,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
         <Title />
         <div className="my-auto flex flex-col items-center gap-5 text-center">
           <p className="text-sm tracking-[0.3em] text-gold-light">BIENVENUE</p>
+          <AvatarIcon id={me.avatar} size="8rem" />
           <p className="gold-text font-display text-5xl font-black">{me.nickname}</p>
           <div className="gold-rule w-48" />
           <p className="font-elegant text-2xl italic text-cream/90">L&apos;animateur va vous placer dans une équipe…</p>
@@ -362,7 +412,7 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
   return (
     <main className={shell}>
       <Title />
-      {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} /> : null}
+      {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} avatar={me.avatar} /> : null}
       {snapshot.phase === 'playing' && snapshot.wheel ? (
         <WheelLauncher key={snapshot.wheel.spin} code={code} token={token} wheel={snapshot.wheel} config={wheelConfig} waitsFor={(snapshot as PlayerSnapshot).wheelWaitsFor} locked={!!snapshot.wheelLocked} myTeamId={myTeamId} teams={snapshot.teams} />
       ) : null}
@@ -389,8 +439,9 @@ function Game({ code, storeKey, simulated, pseudo, token, onJoined, onGone, onRe
           <TeamReview view={cur.view} myTeamAnswer={(snapshot as PlayerSnapshot).myTeamAnswer ?? null} />
         </div>
       ) : winner ? (
-        <p className="text-center text-3xl font-bold leading-snug">
-          L&apos;équipe <TeamName team={winner} /> {round?.duel ? 'remporte le duel' : 'a trouvé'}
+        <p className="flex flex-col items-center gap-3 text-center text-3xl font-bold leading-snug">
+          <AvatarIcon id={round?.winner?.player?.avatar} size="6rem" />
+          <span>L&apos;équipe <TeamName team={winner} /> {round?.duel ? 'remporte le duel' : 'a trouvé'}</span>
         </p>
       ) : cur?.kind === 'intro' && cur.intro ? (
         <div className="flex flex-col items-center gap-3 text-center">

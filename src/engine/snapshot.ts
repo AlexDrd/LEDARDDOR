@@ -2,7 +2,18 @@ import type { GameState, ItemKind } from './types'
 import type { FormatId, HostItemView, PublicItemView } from '@/formats/types'
 import type { AttemptRow } from '@/server/store'
 
-export interface TeamView { id: string; name: string; color: string; score: number; players: number; nicknames: string[] }
+/** Joueur qui a donné une réponse : son pseudo et son emoji. */
+export interface FinderView { nickname: string; avatar?: string }
+export interface TeamView {
+  id: string
+  name: string
+  color: string
+  score: number
+  players: number
+  nicknames: string[]
+  /** Emojis, dans l'ordre de `nicknames`. */
+  avatars?: (string | null)[]
+}
 export interface PublicSnapshot {
   code: string
   version: number
@@ -32,6 +43,8 @@ export interface PublicSnapshot {
   teams: TeamView[]
   /** Pseudos des joueurs pas encore placés dans une équipe (ordre d'arrivée). */
   unassigned: string[]
+  /** Leurs emojis, dans le même ordre. */
+  unassignedAvatars?: (string | null)[]
   current: null | {
     itemId: string
     kind: ItemKind
@@ -44,7 +57,8 @@ export interface PublicSnapshot {
     view: PublicItemView | null
     round: null | {
       status: 'open' | 'closed'
-      winner: null | { teamId: string }
+      /** `player` absent : point donné à l'équipe par l'animateur. */
+      winner: null | { teamId: string; player?: FinderView }
       turn?: {
         teamId: string | null
         deadline: number | null
@@ -54,7 +68,7 @@ export interface PublicSnapshot {
         /** `found` : course (calcul mental), bonnes réponses de l'équipe ; `lives` = nombre à atteindre pour gagner. */
         teams: { teamId: string; lives: number; alive: boolean; found?: number }[]
         turnTeamId: string | null
-        last: null | { teamId: string; ok: boolean; text: string; image?: string }
+        last: null | { teamId: string; ok: boolean; text: string; image?: string; player?: FinderView }
         /** `teamId` : l'équipe qui a trouvé ce visage. */
         cited: { index: number; name: string; image: string; teamId?: string }[]
         /** Visages, duel terminé seulement : ceux que personne n'a trouvés (jamais avant, la grille resterait secrète). */
@@ -80,13 +94,13 @@ export interface PublicSnapshot {
         /** Temps écoulé, la réponse s'affiche toute seule : le jeu le fait (`auto`), et quand (heure serveur ; null : pas maintenant). */
         auto?: boolean
         revealAt?: number | null
-        results: null | { teamId: string; answer: string | null; correct: boolean }[]
+        results: null | { teamId: string; answer: string | null; correct: boolean; player?: FinderView }[]
       }
     }
   }
 }
 export interface PlayerSnapshot extends PublicSnapshot {
-  me: { playerId: string; nickname: string; teamId: string | null }
+  me: { playerId: string; nickname: string; teamId: string | null; avatar?: string }
   /** dernière réponse de l'équipe actuelle du joueur pour la manche équipe en cours */
   myTeamAnswer: string | null
   /** Roue, chacun son tour : pseudos des coéquipiers qui la lancent avant lui (vide : il peut). */
@@ -107,7 +121,7 @@ export interface HostSnapshot extends PublicSnapshot {
   outline: { title: string; start: number; end: number; items: { index: number; label: string }[] }[]
   furthest: number
   /** Tous les joueurs (ordre d'arrivée), pour les placer dans les équipes. */
-  players: { id: string; nickname: string; teamId: string | null }[]
+  players: { id: string; nickname: string; teamId: string | null; avatar?: string }[]
   /** Manche duel (ouverte ou fermée) ; `expected` = longueur de l'historique vue par l'animateur. */
   duel: null | {
     kind: 'list' | 'faces' | 'race'

@@ -40,6 +40,7 @@ export const raciste: FormatDef<RacisteContent> = {
     openStep: 0,
     revealStep: 1,
     acceptedAnswers: (c) => [c.country, ...c.aliases],
+    wrongEverywhere: true,
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.
   publicView(c, step) {

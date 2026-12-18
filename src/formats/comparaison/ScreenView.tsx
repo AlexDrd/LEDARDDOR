@@ -3,6 +3,7 @@ import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
 import { formatDisplayNumber } from './parse-number'
+import { FinderIcon } from '@/components/AvatarIcon'
 import { TeamDot } from '@/components/TeamDot'
 
 type Round = NonNullable<PublicSnapshot['current']>['round']
@@ -48,7 +49,7 @@ function Card({ letter, side, unit, gold, picks, teams }: {
       <div className="flex min-h-[5vh] w-full shrink-0 flex-wrap content-start items-start justify-center gap-2">
         {picks?.map((r) => {
           const t = teams.find((x) => x.id === r.teamId)
-          return t ? <span key={r.teamId} className="tv-fade-in inline-flex"><TeamDot team={t} mark={r.correct ? '✓' : '✗'} label={`${t.name} : ${r.correct ? 'bonne réponse' : 'mauvaise réponse'}`} /></span> : null
+          return t ? <span key={r.teamId} className="tv-fade-in inline-flex items-center gap-1">{r.correct ? <FinderIcon player={r.player} size="5vh" /> : null}<TeamDot team={t} mark={r.correct ? '✓' : '✗'} label={`${t.name} : ${r.correct ? 'bonne réponse' : 'mauvaise réponse'}`} /></span> : null
         })}
       </div>
     </figure>

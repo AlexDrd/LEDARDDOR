@@ -183,6 +183,24 @@ h1 {
   55%, 100% { transform: scaleX(1); }
 }
 .awkward-turn { animation: awkward-turn 2.1s ease-in-out both; }
+/* Emoji du joueur qui a trouvé : il surgit et se dandine. */
+@keyframes finder-pop {
+  0% { opacity: 0; transform: scale(0) rotate(-30deg); }
+  45% { opacity: 1; transform: scale(1.35) rotate(12deg); }
+  65% { transform: scale(0.92) rotate(-8deg); }
+  82% { transform: scale(1.06) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+.finder-pop { animation: finder-pop 0.9s ease-out both; }
+/* Foule de singes choqués sur tout l'écran : chaque tête surgit, l'ensemble disparaît au bout de 2 s. */
+@keyframes awkward-crowd { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.awkward-crowd { animation: awkward-crowd 2s linear both; }
+@keyframes awkward-pop {
+  0% { opacity: 0; transform: scale(0.2); }
+  70% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.awkward-pop { animation: awkward-pop 0.28s ease-out both; }
 /* Rappel à l'ordre : le bandeau surgit, le bateau tangue. */
 @keyframes horn-banner {
   0% { opacity: 0; transform: scale(0.5); }
@@ -211,7 +229,7 @@ h1 {
   .tv-fade-in { animation-duration: 0.01s; }
   .spell-fly { animation: none; opacity: 0; }
   .wheel-pop, .wheel-enter, .wheel-side, .wheel-strike { animation: none; }
-  .swap-spin-in, .swap-name-in, .awkward-peek, .awkward-peek-left, .awkward-drop, .awkward-zoom, .awkward-shake, .awkward-flicker, .awkward-turn, .horn-banner, .horn-boat { animation: none; }
+  .swap-spin-in, .swap-name-in, .awkward-peek, .awkward-peek-left, .awkward-drop, .awkward-crowd, .awkward-pop, .finder-pop, .awkward-zoom, .awkward-shake, .awkward-flicker, .awkward-turn, .horn-banner, .horn-boat { animation: none; }
   .wheel-exit { animation-duration: 0.01s; }
   .spell-land, .spell-next { animation: none; }
   .tv-confetti { display: none; }

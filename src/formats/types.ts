@@ -11,6 +11,8 @@ export interface SpeedConfig<C> {
   acceptedAnswers(content: C): string[]
   /** Ordre des mots libre (prénom et nom inversés). Aucune faute de frappe n'est jamais tolérée. */
   anyOrder?: boolean
+  /** Chaque mauvaise réponse couvre la télé de singes choqués (sinon : un seul, de temps en temps, sur un bord). */
+  wrongEverywhere?: boolean
 }
 export interface TeamConfig<C> {
   rounds(c: C): { openStep: number; revealStep: number }[]

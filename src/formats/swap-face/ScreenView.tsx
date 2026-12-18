@@ -2,6 +2,7 @@ import type { TeamView } from '@/engine/snapshot'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import type { PublicItemView } from '../types'
 import { Fragment, useState, type CSSProperties } from 'react'
+import { FinderIcon } from '@/components/AvatarIcon'
 import { mediaUrl } from '@/client/media'
 
 type Round = NonNullable<PublicSnapshot['current']>['round']
@@ -81,10 +82,11 @@ export function ScreenView({ view, round, teams }: { view: PublicItemView; round
         {winner ? (
           <p
             key="banner"
-            className="tv-fade-in rounded-3xl px-12 py-2 text-5xl font-bold leading-tight text-cream"
+            className="tv-fade-in flex items-center gap-6 rounded-3xl px-10 py-1 text-5xl font-bold leading-tight text-cream"
             style={{ backgroundColor: winner.color }}
           >
-            {winner.name} a trouvé !
+            <FinderIcon player={round?.winner?.player} size="8.5vh" />
+            <span>{winner.name} a trouvé !</span>
           </p>
         ) : (
           <h2 className="gold-text font-display text-6xl font-black leading-tight">Swap Face</h2>

@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { Suspense } from 'react'
-import { PSEUDO_COOKIE, readPseudo } from '@/lib/pseudo-cookie'
+import { AVATAR_COOKIE, PSEUDO_COOKIE, readAvatar, readPseudo } from '@/lib/pseudo-cookie'
 import { Play } from './play'
 
 type Params = Promise<{ code: string }>
@@ -14,8 +14,9 @@ async function CodeGate({ params, searchParams }: { params: Params; searchParams
   // Simulateur de l'animateur : ?joueur=N isole le jeton, ?pseudo= fait entrer le joueur tout seul.
   const seat = first(q.joueur)?.match(/^\d{1,2}$/)?.[0]
   const pseudo = seat ? first(q.pseudo)?.trim().slice(0, 20) || undefined : undefined
-  const known = seat ? undefined : readPseudo((await cookies()).get(PSEUDO_COOKIE)?.value)
-  return <Play code={decodeURIComponent(code).trim().toUpperCase()} seat={seat} pseudo={pseudo ?? known} />
+  const jar = seat ? undefined : await cookies()
+  const known = readPseudo(jar?.get(PSEUDO_COOKIE)?.value)
+  return <Play code={decodeURIComponent(code).trim().toUpperCase()} seat={seat} pseudo={pseudo ?? known} avatar={readAvatar(jar?.get(AVATAR_COOKIE)?.value)} />
 }
 
 export default function JouerCodePage({ params, searchParams }: { params: Params; searchParams: Search }) {

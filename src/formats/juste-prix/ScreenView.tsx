@@ -1,5 +1,6 @@
+import { AvatarIcon } from '@/components/AvatarIcon'
 import { TeamName } from '@/components/TeamName'
-import type { TeamView } from '@/engine/snapshot'
+import type { FinderView, TeamView } from '@/engine/snapshot'
 import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
@@ -42,13 +43,15 @@ const INK = 'text-[#2B0710]'
  * 2. le total recule à gauche et un ticket de caisse entre à droite, prix cachés ;
  * 3. tous les prix s'affichent d'un coup.
  */
-function Reveal({ items, prices, ticket, total, winner, history, teams }: {
+function Reveal({ items, prices, ticket, total, winner, finder, history, teams }: {
   items: Item[]
   prices: number[]
   /** Le ticket de caisse est entré (prix encore cachés tant que `prices` est vide). */
   ticket: boolean
   total: number
   winner: TeamView | undefined
+  /** Le joueur qui a donné le prix exact. */
+  finder?: FinderView
   history: Guess[]
   teams: TeamView[]
 }) {
@@ -73,9 +76,10 @@ function Reveal({ items, prices, ticket, total, winner, history, teams }: {
         />
         <div className="gold-rule w-[36rem]" />
         {winner ? (
-          <p className="tv-fade-in font-elegant text-6xl italic text-cream" style={{ animationDelay: '2.4s' }}>
-            Bravo à l&apos;équipe <TeamName team={winner} /> !
-          </p>
+          <div className="tv-fade-in flex items-center gap-6 font-elegant text-6xl italic text-cream" style={{ animationDelay: '2.4s' }}>
+            <AvatarIcon id={finder?.avatar} size="14vh" />
+            <p>Bravo à l&apos;équipe <TeamName team={winner} /> !</p>
+          </div>
         ) : (
           <div className="tv-fade-in flex flex-col items-center gap-3" style={{ animationDelay: '2.4s' }}>
             <p className="font-elegant text-6xl italic text-cream">Personne n&apos;a trouvé…</p>
@@ -150,6 +154,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
         ticket={data.ticket === true}
         total={data.total ?? 0}
         winner={winner}
+        finder={round?.winner?.player}
         history={history}
         teams={teams}
       />

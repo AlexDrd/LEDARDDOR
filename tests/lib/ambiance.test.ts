@@ -4,7 +4,7 @@ import { cutMono, encodeWav, soundBounds } from '@/lib/wav'
 import { DEFAULT_WHEEL } from '@/lib/wheel'
 import { checkAmbianceUpload } from '@/server/ambiance'
 import { isPhone } from '@/client/presentation'
-import { AWKWARD_VARIANTS, awkwardVariant, isFlipped } from '@/components/AwkwardFace'
+import { AWKWARD_VARIANTS, awkwardCrowd, awkwardVariant, isFlipped } from '@/components/AwkwardFace'
 
 const base = { text: 'mimion rinner', accepted: ['Mimie Renner', 'Jérémy Mathy'], draw: 0.1, now: 100_000 }
 
@@ -28,6 +28,22 @@ describe('singe gêné', () => {
     expect(isFlipped({ side: 'left' }, true)).toBe(false) // à gauche, regarde déjà à droite
     expect(isFlipped({ side: 'right' }, true)).toBe(true)
     expect(isFlipped({ side: 'left', hanging: true }, true)).toBe(true) // le demi-tour inverse le regard
+  })
+  it('à chaque fois : ni tirage ni pause ; texte vide quand il donnerait la réponse', () => {
+    const always = { ...base, always: true, draw: 0.99, lastAt: base.now - 1 }
+    expect(wrongFxText(always)).toBe('mimion rinner')
+    expect(wrongFxText({ ...always, text: 'mimie rener' })).toBe('')
+    expect(wrongFxText({ ...always, text: ' ?! ' })).toBe('')
+  })
+  it('foule de singes : couvre tout l’écran, sans deux voisins pareils', () => {
+    const crowd = awkwardCrowd(1)
+    for (const [x, y] of [[0, 0], [50, 0], [0, 50], [50, 50]]) {
+      expect(crowd.filter((h) => h.x >= x && h.x < x + 50 && h.y >= y && h.y < y + 50).length).toBeGreaterThanOrEqual(4)
+    }
+    expect(crowd.every((h, i) => i === 0 || h.variant.id !== crowd[i - 1].variant.id)).toBe(true)
+    expect(crowd.every((h) => h.variant.side === (h.x < 50 ? 'left' : 'right'))).toBe(true)
+    expect(awkwardCrowd(1)).toEqual(crowd)
+    expect(awkwardCrowd(2)).not.toEqual(crowd)
   })
   it('ignore le vide et coupe les romans', () => {
     expect(wrongFxText({ ...base, text: ' ?! ' })).toBeNull()

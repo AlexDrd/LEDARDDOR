@@ -1,5 +1,5 @@
 /** Course : `teamId` = équipe qui a trouvé la première (absent si personne n'a trouvé). */
-export interface DuelJudgement { ok: boolean; face?: number; teamId?: string }
+export interface DuelJudgement { ok: boolean; face?: number; teamId?: string; playerId?: string }
 /**
  * list : chacun son tour sur une liste ; faces : grille de visages ;
  * race : course, la première équipe à `lives` bonnes réponses gagne (7 calculs, 4 pour gagner : un BO7).

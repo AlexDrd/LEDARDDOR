@@ -1,5 +1,6 @@
 'use client'
 
+import { FinderIcon } from '@/components/AvatarIcon'
 import { TeamName } from '@/components/TeamName'
 import type { CSSProperties } from 'react'
 import type { TeamView } from '@/engine/snapshot'
@@ -321,7 +322,10 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
       return (
         <div className={wrap}>
           {winner ? (
-            <p className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream">L&apos;équipe <TeamName team={winner} /> remporte le duel !</p>
+            <p className="tv-fade-in flex shrink-0 items-center justify-center gap-6 text-center text-7xl font-bold leading-tight text-cream">
+              <FinderIcon player={round?.winner?.player} size="12vh" />
+              <span>L&apos;équipe <TeamName team={winner} /> remporte le duel !</span>
+            </p>
           ) : (
             <p className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream/80">Pas de gagnant</p>
           )}
@@ -356,8 +360,8 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
         <Teams states={states} teams={teams} max={max} turnId={null} race />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           {last ? (
-            <p key={`last-${duel?.n}`} className="tv-fade-in text-4xl text-cream/80">
-              {lastTeam ? <><TeamName team={lastTeam} /> a trouvé !</> : <span className="font-elegant italic">Personne n&apos;a trouvé…</span>}
+            <p key={`last-${duel?.n}`} className="tv-fade-in flex items-center gap-4 text-4xl text-cream/80">
+              {lastTeam ? <><FinderIcon player={last.player} size="9vh" /><span><TeamName team={lastTeam} /> a trouvé !</span></> : <span className="font-elegant italic">Personne n&apos;a trouvé…</span>}
             </p>
           ) : (
             <p className="text-4xl tracking-[0.4em] text-gold-light">{duel?.phones ? 'RÉPONDEZ SUR VOS TÉLÉPHONES' : 'LE PLUS RAPIDE GAGNE'}</p>

@@ -7,6 +7,8 @@ import { RacisteCover } from '@/formats/raciste/ScreenView'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { soundBlocked, subscribeSound, unlockAudio } from '@/client/audio'
+import { AvatarIcon } from '@/components/AvatarIcon'
+import { avatarSrc } from '@/lib/avatars'
 import { preloadAmbiance } from '@/client/ambiance'
 import { fitTvViewport, keepAwake } from '@/client/presentation'
 import { useGameChannel } from '@/client/useGameChannel'
@@ -146,6 +148,9 @@ function Game({ code, onNext }: { code: string; onNext: (next: string) => void }
 export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
   // Sons et image de l'organisateur chargés d'avance : ils partent sans attendre le réseau.
   useEffect(() => { void preloadAmbiance() }, [])
+  // Les emojis des joueurs aussi : un GIF s'anime dès la bonne réponse.
+  const faces = [...(snapshot.unassignedAvatars ?? []), ...snapshot.teams.flatMap((t) => t.avatars ?? [])].flatMap((a) => (a ? (avatarSrc(a) ?? []) : [])).join(' ')
+  useEffect(() => { for (const src of faces.split(' ')) if (src) new Image().src = src }, [faces])
   const wheel = useLinger(snapshot.phase === 'playing' ? (snapshot.wheel ?? null) : null, 600)
   return (
     <Stage className={shell}>
@@ -194,13 +199,16 @@ function useNameRows(): number {
 }
 
 /** Liste de pseudos à 48 px ; au-delà de la capacité, « +N ». */
-function NameList({ names, capacity, cols, muted }: { names: string[]; capacity: number; cols: 1 | 2; muted?: boolean }) {
+function NameList({ names, avatars, capacity, cols, muted }: { names: string[]; avatars?: (string | null)[]; capacity: number; cols: 1 | 2; muted?: boolean }) {
   const extra = names.length > capacity ? names.length - (capacity - 1) : 0
   const shown = extra ? names.slice(0, capacity - 1) : names
   return (
     <ul className={`grid gap-x-6 gap-y-1 ${cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
       {shown.map((n, i) => (
-        <li key={`${n}-${i}`} className={`tv-fade-in truncate font-elegant text-5xl italic leading-tight ${muted ? 'text-cream/60' : 'text-cream'}`}>{n}</li>
+        <li key={`${n}-${i}`} className={`tv-fade-in flex min-w-0 items-center gap-3 font-elegant text-5xl italic leading-tight ${muted ? 'text-cream/60' : 'text-cream'}`}>
+          <AvatarIcon id={avatars?.[i]} size="3.25rem" />
+          <span className="min-w-0 truncate pr-2">{n}</span>
+        </li>
       ))}
       {extra ? <li className="text-5xl leading-none text-gold">+{extra}</li> : null}
     </ul>
@@ -228,7 +236,7 @@ function TeamColumn({ teams, rows, jingles }: { teams: TeamView[]; rows: number;
               {t.players}
             </span>
           </p>
-          <NameList names={t.nicknames} capacity={perCard} cols={1} />
+          <NameList names={t.nicknames} avatars={t.avatars} capacity={perCard} cols={1} />
         </div>
       ))}
     </div>
@@ -275,7 +283,7 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
             <span className="shrink-0 font-display text-4xl font-black text-cream/80">{snapshot.unassigned.length}</span>
           </p>
           <p className="font-elegant text-3xl italic text-gold-light">{connected} invité{connected > 1 ? 's' : ''} arrivé{connected > 1 ? 's' : ''}</p>
-          <NameList names={snapshot.unassigned} capacity={Math.max(2, (rows - 1) * 2)} cols={2} muted />
+          <NameList names={snapshot.unassigned} avatars={snapshot.unassignedAvatars} capacity={Math.max(2, (rows - 1) * 2)} cols={2} muted />
         </div>
         <TeamColumn teams={right} rows={rows} jingles={snapshot.jingles} />
       </div>

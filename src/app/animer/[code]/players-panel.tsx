@@ -1,6 +1,7 @@
 'use client'
 
 import type { HostSnapshot } from '@/engine/snapshot'
+import { AvatarIcon } from '@/components/AvatarIcon'
 import { textOn } from '@/lib/team-colors'
 
 type Player = HostSnapshot['players'][number]
@@ -24,7 +25,7 @@ export function PlayersPanel({ players, teams, lobby, busy, onAssign, onAuto }: 
   const row = (p: Player) => (
     <li key={p.id} className="flex flex-col gap-2 rounded-xl border border-gold/15 bg-black/20 p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-elegant text-xl font-bold italic">{p.nickname}</span>
+        <span className="flex min-w-0 items-center gap-2"><AvatarIcon id={p.avatar} size="2rem" /><span className="min-w-0 truncate pr-1 font-elegant text-xl font-bold italic">{p.nickname}</span></span>
         {lobby && p.teamId !== null ? (
           <button
             type="button"

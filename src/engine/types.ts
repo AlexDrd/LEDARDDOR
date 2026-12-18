@@ -23,7 +23,15 @@ export interface GameFx {
   /** Rappel à l'ordre (corne de bateau) lancé par l'animateur. */
   horn?: { n: number; at: number }
   /** Mauvaise réponse montrée avec le singe gêné. */
-  wrong?: { n: number; at: number; teamId: string; text: string }
+  wrong?: {
+    n: number
+    at: number
+    teamId: string
+    /** Vide : trop proche de la bonne réponse pour être montrée (seulement avec `everywhere`). */
+    text: string
+    /** Des singes sur tout l'écran, au lieu d'un seul sur un bord. */
+    everywhere?: boolean
+  }
 }
 export interface GameState {
   phase: 'lobby' | 'playing' | 'ended'
@@ -37,7 +45,7 @@ export interface GameState {
   /** Propositions des manches tour par tour, indexées par clé de manche (= id de l'élément). */
   guesses?: Record<string, { teamId: string; value: number }[]>
   /** Historique des jugements des duels, par clé de manche (= id de l'élément). Tout le reste en est dérivé. */
-  duels?: Record<string, { ok: boolean; face?: number; teamId?: string }[]>
+  duels?: Record<string, { ok: boolean; face?: number; teamId?: string; playerId?: string }[]>
   /** Chrono de duel lancé par l'animateur : valable pour la manche `key` tant que l'historique a `expected` jugements. */
   duelTimer?: { key: string; expected: number; deadline: number }
   /**
@@ -59,6 +67,8 @@ export interface GameState {
   wheelLocked?: boolean
   /** Derniers effets d'ambiance envoyés à la télé (`n` : numéro, `at` : heure serveur) ; chacun ne se joue qu'une fois. */
   fx?: GameFx
+  /** Emoji de chaque joueur (voir `src/lib/avatars.ts`), par identifiant de joueur. */
+  avatars?: Record<string, string>
   /** Cri enregistré par chaque équipe. */
   jingles?: Record<string, TeamJingle>
   /** Ambiance coupée ou remise par l'animateur (absent : tout est en marche). */

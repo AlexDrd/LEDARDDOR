@@ -5,15 +5,19 @@ import type { GameState, ItemMeta } from '@/engine/types'
 import { answerShown, revealAt } from '@/engine/moments'
 import { ambianceOn } from '@/lib/ambiance'
 import { reduceHost } from '@/engine/reducer'
-import type { PublicSnapshot } from '@/engine/snapshot'
+import type { FinderView, PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, resolveSteps } from '@/formats/registry'
 import type { DuelConfig } from '@/formats/types'
-import type { GameRow, GameStore, QuizItemRow } from './store'
+import type { AttemptRow, GameRow, GameStore, QuizItemRow } from './store'
 import { boardPage } from './quiz-rows'
 
 /** Réponse d'une équipe = sa tentative la plus récente, quel que soit le nombre de tentatives de la manche. */
 export async function latestTeamAnswers(store: GameStore, gameId: string, key: string, teamIds: string[]): Promise<Map<string, string>> {
-  return new Map((await store.latestAttemptPerTeam(gameId, key, teamIds)).map((a) => [a.teamId, a.text]))
+  return new Map([...(await latestTeamAttempts(store, gameId, key, teamIds))].map(([id, a]) => [id, a.text]))
+}
+
+async function latestTeamAttempts(store: GameStore, gameId: string, key: string, teamIds: string[]): Promise<Map<string, AttemptRow>> {
+  return new Map((await store.latestAttemptPerTeam(gameId, key, teamIds)).map((a) => [a.teamId, a]))
 }
 
 export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
@@ -75,6 +79,11 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
   ])
   const scores = computeScores(teams.map((t) => t.id), events)
   const s = game.state
+  const finder = (playerId: string | null | undefined): { player?: FinderView } => {
+    const p = playerId ? players.find((x) => x.id === playerId) : undefined
+    const avatar = p && s.avatars?.[p.id]
+    return p ? { player: { nickname: p.nickname, ...(avatar ? { avatar } : {}) } } : {}
+  }
   const row = s.phase === 'playing' ? rows[s.index] : undefined
   let current: PublicSnapshot['current'] = null
   if (row) {
@@ -89,7 +98,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     let round: NonNullable<PublicSnapshot['current']>['round'] = null
     if (s.round) {
       const w = wins.find((x) => x.roundKey === s.round!.key)
-      round = { status: s.round.status, winner: w ? { teamId: w.teamId } : null }
+      round = { status: s.round.status, winner: w ? { teamId: w.teamId, ...finder(w.playerId) } : null }
       const tn = s.round.turn
       if (tn && row.question) {
         const f = getFormat(row.question.format)
@@ -111,7 +120,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         const race = cfg.kind(content) === 'race'
         if (lastJ && race) {
           const idx = history.length - 1
-          if (idx < cfg.itemCount(content)) last = { teamId: lastJ.teamId ?? '', ok: lastJ.ok, text: cfg.reveal(content, idx).text }
+          if (idx < cfg.itemCount(content)) last = { teamId: lastJ.teamId ?? '', ok: lastJ.ok, text: cfg.reveal(content, idx).text, ...finder(lastJ.playerId) }
         } else if (lastJ) {
           const judged = duelStatus(ids, s.index, cfg.lives(content), cfg.kind(content), cfg.itemCount(content), history.slice(0, -1)).turnTeamId
           const idx = cfg.kind(content) === 'list' ? history.length - 1 : lastJ.face
@@ -169,7 +178,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
       }
       const rt = s.round.team
       if (rt) {
-        const answers = await latestTeamAnswers(store, game.id, s.round.key, teams.map((t) => t.id))
+        const answers = await latestTeamAttempts(store, game.id, s.round.key, teams.map((t) => t.id))
         const q = row.question
         const f = q ? getFormat(q.format) : undefined
         round.team = {
@@ -179,8 +188,9 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           revealAt: f?.team?.autoReveal ? revealAt(s) : null,
           results: rt.revealed && q && f?.team
             ? teams.map((t) => {
-                const answer = answers.get(t.id) ?? null
-                return { teamId: t.id, answer, correct: answer !== null && f.team!.score(q.content, rt.index, answer) > 0 }
+                const given = answers.get(t.id)
+                const answer = given?.text ?? null
+                return { teamId: t.id, answer, correct: answer !== null && f.team!.score(q.content, rt.index, answer) > 0, ...finder(given?.playerId) }
               })
             : null,
         }
@@ -195,9 +205,10 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     reactionsOpen: ambianceOn(s.ambiance, 'reactions') && answerShown(s, row ? buildMetas([row])[0] : undefined),
     teams: teams.map((t) => {
       const ps = players.filter((p) => p.teamId === t.id)
-      return { id: t.id, name: t.name, color: t.color, score: scores[t.id] ?? 0, players: ps.length, nicknames: ps.map((p) => p.nickname) }
+      return { id: t.id, name: t.name, color: t.color, score: scores[t.id] ?? 0, players: ps.length, nicknames: ps.map((p) => p.nickname), avatars: ps.map((p) => s.avatars?.[p.id] ?? null) }
     }),
     unassigned: players.filter((p) => p.teamId === null).map((p) => p.nickname),
+    unassignedAvatars: players.filter((p) => p.teamId === null).map((p) => s.avatars?.[p.id] ?? null),
     current,
   }
 }

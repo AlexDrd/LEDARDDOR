@@ -31,6 +31,29 @@ export const AWKWARD_VARIANTS: AwkwardVariant[] = [
 /** Variante de la n-ième apparition (n à partir de 1). */
 export const awkwardVariant = (n: number): AwkwardVariant => AWKWARD_VARIANTS[(Math.max(1, n) - 1) % AWKWARD_VARIANTS.length]
 
+const CROWD_COLS = 6
+const CROWD_ROWS = 4
+
+/** Une tête de la foule : centre en % de l'écran, hauteur en vh, inclinaison en degrés, retard d'apparition en ms. */
+export interface CrowdHead { variant: AwkwardVariant; x: number; y: number; size: number; tilt: number; delay: number }
+
+/** La n-ième foule de singes : une tête par case d'une grille invisible, un peu décalée, pour couvrir tout l'écran sans trou. */
+export function awkwardCrowd(n: number): CrowdHead[] {
+  // Hasard reproductible : la télé ne redessine pas une autre foule en plein milieu.
+  const rand = (i: number, salt: number) => {
+    const v = Math.sin((i + 1) * 12.9898 + salt * 78.233 + n * 37.719) * 43758.5453
+    return v - Math.floor(v)
+  }
+  return Array.from({ length: CROWD_COLS * CROWD_ROWS }, (_, i) => {
+    const x = ((i % CROWD_COLS) + 0.3 + rand(i, 1) * 0.4) * (100 / CROWD_COLS)
+    const y = (Math.floor(i / CROWD_COLS) + 0.35 + rand(i, 2) * 0.3) * (100 / CROWD_ROWS)
+    return {
+      variant: { ...awkwardVariant(n + i), side: x < 50 ? 'left' : 'right', copies: 1 },
+      x, y, size: 27 + rand(i, 3) * 9, tilt: rand(i, 4) * 36 - 18, delay: Math.round(rand(i, 5) * 250),
+    }
+  })
+}
+
 /** Faut-il retourner l'image pour qu'elle regarde la réponse ? L'image de l'organisateur regarde à droite, le singe doré à gauche. */
 export function isFlipped(v: Pick<AwkwardVariant, 'side' | 'hanging'>, looksRight: boolean): boolean {
   const wantsRight = v.side === 'left'
