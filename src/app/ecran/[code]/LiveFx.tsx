@@ -13,6 +13,8 @@ import { fxTopic } from '@/lib/topics'
 /** Durée de vol d'une réaction (voir globals.css) et nombre affiché au plus en même temps. */
 const FLIGHT_MS = 4200
 const MAX_FLYING = 40
+/** Cri interrompu (question suivante, coupé par l'animateur) : le son et le bandeau s'effacent lentement. */
+const CRY_FADE_MS = 1500
 
 interface Flying { id: number; slot: ReactionSlot; nickname: string; teamId: string; x: number; y: number; drift: number; tilt: number }
 
@@ -103,14 +105,14 @@ export function Reactions({ flying, teams }: { flying: Flying[]; teams: PublicSn
   )
 }
 
-/** Joue le cri de l'équipe au moment où elle trouve ; coupé net si l'animateur le coupe ou passe à la suite. */
+/** Joue le cri de l'équipe au moment où elle trouve ; il s'éteint en fondu si l'animateur le coupe ou passe à la suite. */
 function TeamCry({ snapshot }: { snapshot: PublicSnapshot }) {
   const now = seenOf(snapshot)
   const [seen, setSeen] = useState(now)
-  const [call, setCall] = useState<{ teamId: string } | null>(null)
+  const [call, setCall] = useState<{ teamId: string; n: number } | null>(null)
   if (seen.key !== now.key || seen.open !== now.open || seen.winner !== now.winner) {
     setSeen(now)
-    if (justFound(seen, now)) setCall({ teamId: now.winner! })
+    if (justFound(seen, now)) setCall((c) => ({ teamId: now.winner!, n: (c?.n ?? 0) + 1 }))
     else if (seen.key !== now.key) setCall(null)
   }
 
@@ -120,20 +122,31 @@ function TeamCry({ snapshot }: { snapshot: PublicSnapshot }) {
 
   const jingle = call ? snapshot.jingles?.[call.teamId] : undefined
   const url = jingle && !jingle.muted && ambianceOn(snapshot.ambiance, 'jingles') ? jingleUrl(jingle) : null
-  const played = useRef<{ call: object; at: number } | null>(null)
+  // Coupé : la victoire est oubliée, remettre les cris ne rejoue pas celui-ci.
+  if (call && !url) setCall(null)
   useEffect(() => {
     if (!call || !url) return
-    // Une seule fois par victoire : remettre le son après l'avoir coupé ne rejoue pas le cri.
-    if (played.current?.call === call && performance.now() - played.current.at > 1000) return
-    played.current = { call, at: performance.now() }
-    return playJingle(url)
+    return playJingle(url, CRY_FADE_MS / 1000)
   }, [call, url])
 
-  const team = call && url ? snapshot.teams.find((t) => t.id === call.teamId) : undefined
-  if (!team) return null
+  // Le bandeau reste monté le temps de son fondu.
+  const showing = url ? call : null
+  const [kept, setKept] = useState(showing)
+  if (showing && showing !== kept) setKept(showing)
+  const leaving = !showing && kept !== null
+  useEffect(() => {
+    if (!leaving) return
+    const id = setTimeout(() => setKept(null), CRY_FADE_MS)
+    return () => clearTimeout(id)
+  }, [leaving])
+  const shown = showing ?? kept
+  const team = shown ? snapshot.teams.find((t) => t.id === shown.teamId) : undefined
+  if (!shown || !team) return null
   return (
-    <p key={`${now.key}:${team.id}`} className="cry-banner pointer-events-none fixed bottom-[3vh] left-1/2 z-30 whitespace-nowrap rounded-full border-4 border-gold px-[2vw] py-[1vh] font-display text-[4vh] font-black shadow-[0_8px_30px_rgba(0,0,0,0.6)]" style={{ backgroundColor: team.color, color: textOn(team.color) }}>
-      📣 {team.name}
-    </p>
+    <div key={shown.n} className="pointer-events-none fixed inset-0 z-30 transition-opacity ease-out" style={{ opacity: leaving ? 0 : 1, transitionDuration: `${CRY_FADE_MS}ms` }}>
+      <p className="cry-banner absolute bottom-[3vh] left-1/2 whitespace-nowrap rounded-full border-4 border-gold px-[2vw] py-[1vh] font-display text-[4vh] font-black shadow-[0_8px_30px_rgba(0,0,0,0.6)]" style={{ backgroundColor: team.color, color: textOn(team.color) }}>
+        📣 {team.name}
+      </p>
+    </div>
   )
 }

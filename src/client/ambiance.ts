@@ -131,14 +131,7 @@ export function startElevator(): () => void {
     gain.gain.linearRampToValueAtTime(volume, ctx.currentTime + 2)
     src.connect(gain).connect(ctx.destination)
     src.start()
-    fadeOut = () => {
-      const t = ctx.currentTime
-      const level = gain.gain.value
-      gain.gain.cancelScheduledValues(t)
-      gain.gain.setValueAtTime(level, t)
-      gain.gain.linearRampToValueAtTime(0, t + 0.5)
-      src.stop(t + 0.55)
-    }
+    fadeOut = () => fadeAndStop(ctx, src, gain, 0.5)
   })
   return () => {
     stopped = true
@@ -170,18 +163,36 @@ export function preloadJingle(url: string): Promise<AudioBuffer | null> {
   return loading
 }
 
-/** Joue un cri d'équipe ; renvoie de quoi le couper net. */
-export function playJingle(url: string): () => void {
+/** Joue un cri d'équipe, dont la fin s'éteint doucement ; renvoie de quoi l'arrêter en fondu (`fade` secondes). */
+export function playJingle(url: string, fade = 0.1): () => void {
   let stopped = false
-  let src: AudioBufferSourceNode | null = null
+  let fadeOut: (() => void) | null = null
   void withAudio(async (ctx) => {
     const buffer = await preloadJingle(url)
-    if (buffer && !stopped) src = playBuffer(ctx, buffer)
+    if (!buffer || stopped) return
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    const gain = ctx.createGain()
+    const end = ctx.currentTime + buffer.duration
+    gain.gain.setValueAtTime(1, end - Math.min(0.8, buffer.duration * 0.25))
+    gain.gain.linearRampToValueAtTime(0, end)
+    src.connect(gain).connect(ctx.destination)
+    src.start()
+    fadeOut = () => fadeAndStop(ctx, src, gain, fade)
   })
   return () => {
     stopped = true
-    src?.stop()
+    fadeOut?.()
   }
+}
+
+function fadeAndStop(ctx: AudioContext, src: AudioBufferSourceNode, gain: GainNode, seconds: number) {
+  const t = ctx.currentTime
+  const level = gain.gain.value
+  gain.gain.cancelScheduledValues(t)
+  gain.gain.setValueAtTime(level, t)
+  gain.gain.linearRampToValueAtTime(0, t + seconds)
+  src.stop(t + seconds + 0.05)
 }
 
 /** « Faaaah ! » désabusé : un souffle (f), puis une voix de synthèse sur « a » qui retombe, avec un peu d'écho. */
