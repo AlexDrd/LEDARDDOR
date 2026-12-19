@@ -13,9 +13,11 @@ export class MemoryGameStore implements GameStore {
   private wins = new Map<string, WinRow>()
   private scoreEvents: { row: ScoreEventRow; seq: number }[] = []
   private quizzes = new Map<string, QuizItemRow[]>()
+  private titles = new Map<string, string>()
   private played = new Map<string, Set<string>>()
 
-  seedQuiz(quizId: string, items: QuizItemRow[]): void {
+  seedQuiz(quizId: string, items: QuizItemRow[], title?: string): void {
+    if (title !== undefined) this.titles.set(quizId, title)
     this.quizzes.set(quizId, structuredClone(items))
   }
 
@@ -153,6 +155,10 @@ export class MemoryGameStore implements GameStore {
   async getQuizItems(quizId: string): Promise<QuizItemRow[]> {
     const items = this.quizzes.get(quizId) ?? []
     return structuredClone([...items].sort((a, b) => a.position - b.position))
+  }
+
+  async getQuizTitles(quizIds: string[]): Promise<Record<string, string>> {
+    return Object.fromEntries(quizIds.flatMap((id) => (this.titles.has(id) ? [[id, this.titles.get(id)!]] : [])))
   }
 
   async updateQuestionContent(questionId: string, content: unknown): Promise<void> {

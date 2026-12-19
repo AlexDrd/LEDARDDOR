@@ -18,19 +18,23 @@ export interface DuelStatus {
   exhausted: boolean
 }
 
+/** Vies de départ : les mêmes pour tous, ou par équipe (bonus de la roue). Course : bonnes réponses pour gagner. */
+export type DuelLives = number | Record<string, number>
+const livesOf = (lives: DuelLives, teamId: string): number => (typeof lives === 'number' ? lives : (lives[teamId] ?? 1))
+
 /**
  * État dérivé d'un duel à partir de son seul historique de jugements.
  * `teamIds` : équipes triées par position ; la première à jouer est `itemIndex mod teamIds.length`.
  */
 export function duelStatus(
-  teamIds: string[], itemIndex: number, lives: number, kind: DuelKind, itemCount: number, history: DuelJudgement[],
+  teamIds: string[], itemIndex: number, lives: DuelLives, kind: DuelKind, itemCount: number, history: DuelJudgement[],
 ): DuelStatus {
   const n = teamIds.length
-  const left = teamIds.map(() => lives)
+  const left = teamIds.map((id) => livesOf(lives, id))
   const cited: number[] = []
   const aliveCount = () => left.filter((l) => l > 0).length
   const hasWinner = () => n >= 2 && aliveCount() === 1
-  if (kind === 'race') return raceStatus(teamIds, lives, itemCount, history)
+  if (kind === 'race') return raceStatus(teamIds, typeof lives === 'number' ? lives : Math.max(1, ...Object.values(lives)), itemCount, history)
   let cur = n === 0 ? 0 : (((itemIndex % n) + n) % n)
   let played = 0
   for (const j of history) {
@@ -96,7 +100,7 @@ function raceStatus(teamIds: string[], target: number, itemCount: number, histor
 
 /** Duel à tour de rôle : l'équipe qui jouait au moment de chaque jugement de l'historique. */
 export function turnLog(
-  teamIds: string[], itemIndex: number, lives: number, kind: DuelKind, itemCount: number, history: DuelJudgement[],
+  teamIds: string[], itemIndex: number, lives: DuelLives, kind: DuelKind, itemCount: number, history: DuelJudgement[],
 ): { teamId: string | null; ok: boolean }[] {
   return history.map((j, k) => ({ teamId: duelStatus(teamIds, itemIndex, lives, kind, itemCount, history.slice(0, k)).turnTeamId, ok: j.ok }))
 }

@@ -1,5 +1,5 @@
 import type { AmbianceSwitches } from '@/lib/ambiance'
-import type { WheelConfig } from '@/lib/wheel'
+import type { WheelConfig, WheelKeep } from '@/lib/wheel'
 import type { TeamJingle } from '@/lib/jingle'
 
 /** 'intro' : écran d'annonce d'un jeu, inséré automatiquement avant chaque série (jamais stocké). */
@@ -22,6 +22,8 @@ export interface RoundState {
 export interface GameFx {
   /** Rappel à l'ordre (corne de bateau) lancé par l'animateur. */
   horn?: { n: number; at: number }
+  /** Son d'une case de la roue joué à la demande de l'animateur (`case` : identifiant de la case ; vide : couper le son). */
+  replay?: { n: number; at: number; case: string }
   /** Mauvaise réponse montrée avec le singe gêné. */
   wrong?: {
     n: number
@@ -32,6 +34,17 @@ export interface GameFx {
     /** Des singes sur tout l'écran, au lieu d'un seul sur un bord. */
     everywhere?: boolean
   }
+}
+/** Bonus de la roue gardé par une équipe (`id` : numéro de la roue) : il agit sur les éléments `items`. */
+export interface HeldBonus {
+  id: number
+  teamId: string
+  keep: WheelKeep
+  /** Case sortie : son identifiant (image), son nom et son emoji, tels qu'ils étaient. */
+  case: string
+  label: string
+  emoji: string
+  items: string[]
 }
 export interface GameState {
   phase: 'lobby' | 'playing' | 'ended'
@@ -53,14 +66,19 @@ export interface GameState {
    * `segment`/`startedAt` = case tirée et début de la rotation (null tant que l'animateur n'a pas lancé).
    * `respin` : roue rouverte par une Relance (le tirage ne compte pas comme un tour).
    * `by` : pseudo du joueur qui l'a lancée depuis son téléphone (absent : l'animateur) ; `calledBy` : qui l'a fait venir.
+   * `show` : simple présentation par l'animateur avant la partie (pas d'équipe, on ne la lance pas).
    */
-  wheel?: { spin: number; teamId: string; pool: number[]; segment: number | null; startedAt: number | null; applied?: boolean; respin?: boolean; by?: string; calledBy?: string }
+  wheel?: { spin: number; teamId: string; pool: number[]; segment: number | null; startedAt: number | null; applied?: boolean; respin?: boolean; by?: string; calledBy?: string; show?: boolean }
   /** Numéro de la dernière roue affichée : il ne se répète jamais dans une partie. */
   wheelCount?: number
   /** Cases déjà tirées dans la partie (`id` de WheelSegment) : elles ne sont plus sur la roue. */
   wheelDrawn?: string[]
+  /** Dernière case sortie (identifiant de WheelCase) : son son peut être rejoué, même la roue rangée. */
+  wheelLast?: string
   /** Roue réglée dans l'Atelier, relue au début de la partie et à chaque roue affichée (absente : la roue d'origine). */
   wheelConfig?: WheelConfig
+  /** Bonus gardés, dans l'ordre où ils sont sortis (ceux dont le jeu est passé restent, sans effet). */
+  held?: HeldBonus[]
   /** Joueurs qui ont lancé la roue depuis leur téléphone, dans l'ordre (chacun son tour). */
   wheelLaunched?: string[]
   /** Roue bloquée sur les téléphones des joueurs par l'animateur. */

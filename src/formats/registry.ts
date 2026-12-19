@@ -70,9 +70,9 @@ const plainName = (s: string) => normalizeAnswer(s).replace(/s$/, '')
 
 /**
  * Thème réservé à un jeu : son nom est celui du jeu (« Juste prix », « Classements »…, sans tenir compte
- * des accents, de la casse ni d'un « s » final). On n'y propose alors que ce type de question.
+ * des accents, de la casse ni d'un « s » final). L'identifiant compte aussi : un jeu rebaptisé garde son thème. On n'y propose alors que ce type de question.
  */
 export function themeFormat(themeName: string): FormatDef<unknown> | null {
   const name = plainName(themeName)
-  return FORMATS.find((f) => plainName(f.label) === name) ?? null
+  return FORMATS.find((f) => plainName(f.label) === name || plainName(f.id) === name) ?? null
 }

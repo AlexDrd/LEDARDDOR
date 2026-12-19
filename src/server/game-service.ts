@@ -18,12 +18,13 @@ import { HEX_COLOR } from '@/lib/team-colors'
 import { matchesAnswer } from '@/lib/matching'
 import { fxTopic, gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
-import { buildOutline, withBoards, withIntros } from './quiz-rows'
-import { DEFAULT_WHEEL, canCallWheel, pickSegment, wheelAfterLaunch, wheelPool, wheelScoreChanges, wheelSegments, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
+import { buildOutline, withBoards, withIntros, withProgramme } from './quiz-rows'
+import { DEFAULT_WHEEL, canCallWheel, keepOf, pickSegment, wheelAfterLaunch, wheelPool, wheelScoreChanges, wheelSegments, wheelSpinMs, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
 import { freeAvatar, isFree, offeredAvatars } from '@/lib/avatars'
-import { HORN_GAP_MS, ambianceOn, elevatorVolume, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
+import { HORN_GAP_MS, ambianceOn, elevatorVolume, soundVolume, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
 import { isJingleWav } from '@/lib/jingle'
-import { answerShown, revealAt } from '@/engine/moments'
+import { heldItems, heldPoints } from './held'
+import { answerShown, revealAt, wheelReady } from '@/engine/moments'
 import { CodeTakenError, type GameRow, type GameStore, type PlayerRow, type QuizItemRow } from './store'
 
 export interface Deps {
@@ -58,7 +59,7 @@ async function withWheel(d: Deps): Promise<(st: GameState) => GameState> {
 /** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
 async function quizRows(d: Deps, quizId: string): Promise<QuizItemRow[]> {
   const rows = await d.store.getQuizItems(quizId)
-  return d.introScreens ? withBoards(withIntros(rows)) : rows
+  return d.introScreens ? withBoards(withIntros(withProgramme(rows))) : rows
 }
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}
@@ -83,6 +84,8 @@ export type HostCommand =
   | { type: 'adjustScore'; teamId: string; points: number; reason: 'bonus' | 'correction' }
   /** Roue des jokers : l'affiche pour l'équipe (sans tourner), avec les cases pas encore tirées. */
   | { type: 'wheelOpen'; teamId: string }
+  /** Présente la roue avant la première question (salon compris) : pas d'équipe, elle ne se lance pas. */
+  | { type: 'wheelShow' }
   /** Lance la roue affichée (`spin` = n° de la roue vue par l'animateur). */
   | { type: 'wheelSpin'; spin: number }
   /** Case Relance : remet la roue au départ, prête à être relancée (ce tirage ne compte pas comme un tour). */
@@ -92,12 +95,19 @@ export type HostCommand =
   | { type: 'wheelClose' }
   /** Bloque (ou rend) la roue aux téléphones des joueurs : ni l'appeler, ni la lancer, ni la ranger. */
   | { type: 'wheelLock'; locked: boolean }
+  /** Retire un bonus gardé (`id` : numéro de la roue qui l'a donné). */
+  | { type: 'heldRemove'; id: number }
+  /** Rejoue sur la télé le son de la dernière case sortie. */
+  /** Sans `case` : la dernière case sortie ; `case` : celle choisie sur la table à sons ; `null` : couper le son. */
+  | { type: 'wheelSound'; case?: string | null }
   /** Rappel à l'ordre : corne de bateau et bandeau sur la télé. */
   | { type: 'horn' }
   /** Coupe ou remet les cris d'équipe, la musique d'attente ou les réactions. */
   | { type: 'ambiance'; key: AmbianceSwitch; on: boolean }
   /** Volume de la musique d'ascenseur, en %. */
   | { type: 'elevatorVolume'; volume: number }
+  /** Volume de tous les sons de la télé, en %. */
+  | { type: 'soundVolume'; volume: number }
   /** Calcul mental : réponses sur les téléphones (la première juste marque) ou à l'oral. */
   | { type: 'calcPhones'; on: boolean }
   /** Coupe (ou rend) le cri d'une seule équipe. */
@@ -358,6 +368,16 @@ export async function getPlayerSnapshot(d: Deps, code: string, token: string): P
   return { ...snap, me: { playerId: p.id, nickname: p.nickname, teamId: p.teamId, avatar: g.state.avatars?.[p.id] }, myTeamAnswer, wheelWaitsFor: (await wheelQueue(d, g, g.state, p)).map((x) => x.nickname) }
 }
 
+/** Noms de quiz, pour l'animateur. Simple repère : illisible, la soirée continue sans. */
+export async function quizTitles(d: Deps, quizIds: string[]): Promise<Record<string, string>> {
+  try {
+    return await d.store.getQuizTitles(quizIds)
+  } catch (e) {
+    console.warn('Nom du quiz illisible', e)
+    return {}
+  }
+}
+
 export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapshot> {
   const g = await load(d, code)
   const rows = await quizRows(d, g.quizId)
@@ -369,7 +389,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const rawAttempts = !round ? []
     : round.team ? await d.store.latestAttemptPerTeam(g.id, round.key, snap.teams.map((t) => t.id))
     : await d.store.listAttempts(g.id, round.key, 50)
-  const allPlayers = await d.store.listPlayers(g.id)
+  const [allPlayers, titles] = await Promise.all([d.store.listPlayers(g.id), quizTitles(d, [g.quizId])])
   const nicknames = new Map(allPlayers.map((p) => [p.id, p.nickname]))
   const attempts = rawAttempts.map((a) => ({ ...a, nickname: nicknames.get(a.playerId) ?? '?' }))
   const position = row ? g.state.index + 1 : 0
@@ -393,7 +413,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
       ...(cfg.kind(content) === 'list'
         ? {
             words: cfg.itemCount(content),
-            played: turnLog(snap.teams.map((t) => t.id), g.state.index, cfg.lives(content), 'list', cfg.itemCount(content), history)
+            played: turnLog(snap.teams.map((t) => t.id), g.state.index, dc.lives, 'list', cfg.itemCount(content), history)
               .map((e, i) => ({ text: cfg.reveal(content, i).text, ...e })),
             hint: status.nextItem === null ? null : (cfg.hint?.(content, status.nextItem) ?? null),
             upcoming: status.nextItem === null ? []
@@ -404,7 +424,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   }
   const wins = await d.store.listWins(g.id)
   const nextTimer = nextTimerOf(g.state, buildMetas(rows), new Set([...wins.map((w) => w.roundKey), ...(g.state.scored ?? [])]), Date.now())
-  return { ...snap, hostChannel: g.hostChannel, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
+  return { ...snap, hostChannel: g.hostChannel, quizTitle: titles[g.quizId] ?? null, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
     outline: buildOutline(rows), furthest: Math.max(g.state.furthest ?? -1, g.state.index),
     players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId, avatar: g.state.avatars?.[p.id] })) }
 }
@@ -418,7 +438,7 @@ async function winRound(
   const q = rows.find((r) => r.id === key)?.question
   if (!q) return false
   if (!(await d.store.claimWin({ gameId: g.id, roundKey: key, ...win }))) return false
-  await d.store.addScoreEvent({ gameId: g.id, teamId: win.teamId, points: q.points, reason: 'round', roundKey: key })
+  await d.store.addScoreEvent({ gameId: g.id, teamId: win.teamId, points: heldPoints(g.state, key, win.teamId, q.points), reason: 'round', roundKey: key })
   const metas = buildMetas(rows)
   try {
     await commit(d, code, async (cur) => applyWin(cur.state, key, metas))
@@ -469,7 +489,7 @@ async function submitTurnGuess(
   // Victoire : points d'abord (la manche est déjà fermée par le commit), tentative ensuite.
   if (outcome === 'won') {
     if (!(await d.store.claimWin({ gameId: g.id, roundKey: key, teamId: p.teamId, playerId: p.id, answer: text, source: 'auto' }))) return 'too_late'
-    await d.store.addScoreEvent({ gameId: g.id, teamId: p.teamId, points: q.points, reason: 'round', roundKey: key })
+    await d.store.addScoreEvent({ gameId: g.id, teamId: p.teamId, points: heldPoints(g.state, key, p.teamId, q.points), reason: 'round', roundKey: key })
   }
   const attempt = await d.store.insertAttempt({ gameId: g.id, roundKey: key, playerId: p.id, teamId: p.teamId, text, accepted: verdict === 'exact' })
   try {
@@ -634,7 +654,7 @@ async function duelCommand(
   if (!changed || !winner || !q) return changed
   // Points après le commit (la manche est déjà fermée) ; claimWin garantit un seul événement.
   if (!(await d.store.claimWin({ gameId: g.id, roundKey: row.id, teamId: winner, playerId: by?.id ?? null, answer: by?.text ?? 'duel', source: by ? 'auto' : 'host' }))) return changed
-  await d.store.addScoreEvent({ gameId: g.id, teamId: winner, points: q.points, reason: 'round', roundKey: row.id })
+  await d.store.addScoreEvent({ gameId: g.id, teamId: winner, points: heldPoints(g.state, row.id, winner, q.points), reason: 'round', roundKey: row.id })
   await touch(d, code)
   return changed
 }
@@ -689,7 +709,7 @@ async function addDuelWords(d: Deps, code: string, g: GameRow, cmd: Extract<Host
   await touch(d, code)
 }
 
-type WheelCmd = Extract<HostCommand, { type: 'wheelOpen' | 'wheelSpin' | 'wheelRespin' | 'wheelApply' | 'wheelClose' }>
+type WheelCmd = Extract<HostCommand, { type: 'wheelOpen' | 'wheelShow' | 'wheelSpin' | 'wheelRespin' | 'wheelApply' | 'wheelClose' }>
 
 /** Chacun son tour : coéquipiers qui lancent la roue avant ce joueur. Une relance continue le même tour : ouverte à toute l'équipe. */
 async function wheelQueue(d: Deps, g: GameRow, st: GameState, p: PlayerRow): Promise<PlayerRow[]> {
@@ -711,7 +731,12 @@ export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheel
     const spin = Math.max(w?.spin ?? 0, st.wheelCount ?? 0) + 1
     return { ...st, wheelDrawn: drawn, wheelCount: spin, wheel: { spin, teamId: cmd.teamId, pool, segment: null, startedAt: null } }
   }
-  if (!w || w.spin !== cmd.spin) return null
+  if (cmd.type === 'wheelShow') {
+    if (st.phase === 'ended' || w) return null
+    const spin = (st.wheelCount ?? 0) + 1
+    return { ...st, wheelCount: spin, wheel: { spin, teamId: '', pool: wheelPool(config, st.wheelDrawn).pool, segment: null, startedAt: null, show: true } }
+  }
+  if (!w || w.spin !== cmd.spin || w.show) return null
   if (cmd.type === 'wheelSpin') {
     if (w.segment !== null || w.pool.length === 0) return null
     const segment = w.pool[pickSegment(rand, w.pool.length)]
@@ -720,19 +745,20 @@ export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheel
       ...st,
       // Une case tirée quitte la roue pour le reste de la partie (celle-ci la montre encore jusqu'à ce qu'on la range).
       wheelDrawn: [...(st.wheelDrawn ?? []), segments[segment].id],
+      wheelLast: segments[segment].case,
       wheel: { ...w, segment, startedAt: now, ...(by ? { by } : {}) },
       wheelSpins: w.respin ? spins : { ...spins, [w.teamId]: (spins[w.teamId] ?? 0) + 1 },
     }
   }
-  // Relance : seulement sur une case Relance tirée ; la roue revient sans cette case, prête à tourner.
+  // Relance : seulement sur une case Relance tirée ; la roue revient, prête à tourner (cette case y reste).
   const landed = w.segment === null ? undefined : segments[w.segment]
   if (landed?.effect.kind !== 'respin') return null
-  const { pool, drawn } = wheelPool(config, st.wheelDrawn, landed.id)
+  const { pool, drawn } = wheelPool(config, st.wheelDrawn)
   return { ...st, wheelDrawn: drawn, wheelCount: w.spin + 1, wheel: { spin: w.spin + 1, teamId: w.teamId, pool, segment: null, startedAt: null, respin: true } }
 }
 
 /**
- * La roue depuis le téléphone d'un joueur, toujours pour son équipe : la faire venir entre deux questions (`open`),
+ * La roue depuis le téléphone d'un joueur, toujours pour son équipe : la faire venir sur l'annonce d'un jeu (`open`),
  * la lancer (`spin`) ou la ranger sans la lancer (`close`, aucun tour perdu). Le premier qui appuie décide.
  * `false` : pas le moment, trop tard, ou roue bloquée par l'animateur (qui garde ses propres boutons).
  */
@@ -741,19 +767,17 @@ export async function playerWheel(d: Deps, code: string, token: string, spin: nu
   const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
   if (!p) throw new NotFoundError('Joueur introuvable')
   const teamId = p.teamId
-  const metas = choice === 'open' ? buildMetas(await quizRows(d, g.quizId)) : []
+  const rows = choice === 'open' ? await quizRows(d, g.quizId) : []
   const fresh = choice === 'open' ? await withWheel(d) : (st: GameState) => st
   return commitIfChanged(d, code, async (cur) => {
     const st = fresh(cur.state)
     if (st.wheelLocked) return null
     if (choice === 'open') {
-      const meta = metas[st.index]
-      const current = meta ? { kind: meta.kind, step: st.step, steps: meta.steps, roundOpen: st.round?.status === 'open' } : null
-      if (!teamId || !canCallWheel({ phase: st.phase, wheel: st.wheel, locked: false, used: st.wheelSpins?.[teamId] ?? 0, spins: (st.wheelConfig ?? DEFAULT_WHEEL).spins, current })) return null
+      if (!teamId || !canCallWheel({ phase: st.phase, wheel: st.wheel, ready: wheelReady(st, rows), locked: false, used: st.wheelSpins?.[teamId] ?? 0, spins: (st.wheelConfig ?? DEFAULT_WHEEL).spins, current: rows[st.index] ?? null })) return null
       const next = wheelReduce(st, { type: 'wheelOpen', teamId }, Date.now())
       return next?.wheel ? { ...next, wheel: { ...next.wheel, calledBy: p.nickname } } : null
     }
-    if (st.phase !== 'playing' || !st.wheel) return null
+    if (st.phase !== 'playing' || !st.wheel || st.wheel.show) return null
     if (st.wheel.teamId !== p.teamId) throw new ValidationError('La roue est pour une autre équipe')
     if (choice === 'spin') {
       if ((await wheelQueue(d, g, st, p)).length > 0) return null
@@ -767,15 +791,18 @@ export async function playerWheel(d: Deps, code: string, token: string, spin: nu
   })
 }
 
-/** Réaction d'un joueur, seulement une fois la réponse tombée : diffusée à la télé, jamais enregistrée. */
-export async function sendReaction(d: Deps, code: string, token: string, reaction: ReactionSlot): Promise<boolean> {
+/**
+ * Réactions d'un joueur, seulement une fois la réponse tombée : diffusées à la télé, jamais enregistrées.
+ * Anonymes : ni pseudo ni équipe, juste une marque (tirée de son jeton secret) pour compter combien de personnes choisissent la même.
+ */
+export async function sendReaction(d: Deps, code: string, token: string, taps: { reaction: ReactionSlot; n: number }[]): Promise<boolean> {
   const g = await load(d, code)
   const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
   if (!p) throw new NotFoundError('Joueur introuvable')
   if (!p.teamId || !ambianceOn(g.state.ambiance, 'reactions')) return false
   const row = g.state.phase === 'playing' ? (await quizRows(d, g.quizId))[g.state.index] : undefined
   if (!answerShown(g.state, row ? buildMetas([row])[0] : undefined)) return false
-  await d.broadcaster.send(fxTopic(code), 'reaction', { reaction, nickname: p.nickname, teamId: p.teamId })
+  await d.broadcaster.send(fxTopic(code), 'reaction', { who: hashToken(`reaction:${token}`).slice(0, 10), taps })
   return true
 }
 
@@ -806,23 +833,28 @@ async function wheelCommand(d: Deps, code: string, g: GameRow, cmd: WheelCmd): P
   }
   // Une case tirée mais pas encore comptée (télécommande fermée pendant la rotation) l'est avant de ranger la roue.
   if ((cmd.type === 'wheelClose' || cmd.type === 'wheelOpen') && g.state.wheel) await applyWheel(d, code, g, g.state.wheel.spin)
-  const fresh = cmd.type === 'wheelOpen' ? await withWheel(d) : (st: GameState) => st
+  const fresh = cmd.type === 'wheelOpen' || cmd.type === 'wheelShow' ? await withWheel(d) : (st: GameState) => st
   await commitIfChanged(d, code, async (cur) => wheelReduce(fresh(cur.state), cmd, Date.now()))
 }
 
 /**
- * Compte les points de la case tirée par la roue `spin` : l'appli compte, l'animateur corrige à la main au besoin.
+ * Compte les points de la case tirée (ou range le bonus qu'elle donne pour plus tard) par la roue `spin` : l'appli compte, l'animateur corrige à la main au besoin.
  * Marquée dans l'état d'abord (une seule fois, même en double envoi), points ensuite.
  */
 async function applyWheel(d: Deps, code: string, g: GameRow, spin: number): Promise<void> {
   let applied: NonNullable<GameState['wheel']> | null = null
   let config = DEFAULT_WHEEL
+  const rows = await quizRows(d, g.quizId)
   await commitIfChanged(d, code, async (cur) => {
     const w = cur.state.wheel
     if (!w || w.spin !== spin || w.segment === null || w.applied) return null
     applied = w
     config = cur.state.wheelConfig ?? DEFAULT_WHEEL
-    return { ...cur.state, wheel: { ...w, applied: true } }
+    const seg = wheelSegments(config)[w.segment]
+    const keep = seg ? keepOf(seg.case, seg.effect) : null
+    // Bonus gardé : il attend son jeu, et s'affiche sur les téléphones de l'équipe.
+    const held = keep ? [...(cur.state.held ?? []), { id: spin, teamId: w.teamId, keep, case: seg.case, label: seg.label, emoji: seg.emoji, items: heldItems(rows, cur.state.index, keep) }] : cur.state.held
+    return { ...cur.state, wheel: { ...w, applied: true }, ...(held ? { held } : {}) }
   })
   const w = applied as NonNullable<GameState['wheel']> | null
   const segment = w && w.segment !== null ? wheelSegments(config)[w.segment] : undefined
@@ -884,8 +916,13 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     // Personne ne joue sans équipe : les joueurs restants sont répartis au lancement.
     await placeUnassigned(d, g.id)
   }
-  if (cmd.type === 'wheelOpen' || cmd.type === 'wheelSpin' || cmd.type === 'wheelRespin' || cmd.type === 'wheelApply' || cmd.type === 'wheelClose') {
+  if (cmd.type === 'wheelOpen' || cmd.type === 'wheelShow' || cmd.type === 'wheelSpin' || cmd.type === 'wheelRespin' || cmd.type === 'wheelApply' || cmd.type === 'wheelClose') {
     await wheelCommand(d, code, g, cmd)
+    return
+  }
+  if (cmd.type === 'heldRemove') {
+    await commitIfChanged(d, code, async (cur) =>
+      cur.state.held?.some((h) => h.id === cmd.id) ? { ...cur.state, held: cur.state.held.filter((h) => h.id !== cmd.id) } : null)
     return
   }
   if (cmd.type === 'wheelLock') {
@@ -895,6 +932,11 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   if (cmd.type === 'ambiance') {
     await commitIfChanged(d, code, async (cur) =>
       ambianceOn(cur.state.ambiance, cmd.key) === cmd.on ? null : { ...cur.state, ambiance: { ...cur.state.ambiance, [cmd.key]: cmd.on } })
+    return
+  }
+  if (cmd.type === 'soundVolume') {
+    await commitIfChanged(d, code, async (cur) =>
+      soundVolume(cur.state.ambiance) === cmd.volume ? null : { ...cur.state, ambiance: { ...cur.state.ambiance, volume: cmd.volume } })
     return
   }
   if (cmd.type === 'elevatorVolume') {
@@ -911,6 +953,20 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
       const jingle = cur.state.jingles?.[cmd.teamId]
       if (!jingle || !!jingle.muted === cmd.muted) return null
       return { ...cur.state, jingles: { ...cur.state.jingles, [cmd.teamId]: { ...jingle, muted: cmd.muted } } }
+    })
+    return
+  }
+  if (cmd.type === 'wheelSound') {
+    await commitIfChanged(d, code, async (cur) => {
+      const { wheelLast, wheel, fx } = cur.state
+      const at = Date.now()
+      const play = (id: string) => ({ ...cur.state, fx: { ...fx, replay: { n: (fx?.replay?.n ?? 0) + 1, at, case: id } } })
+      if (cmd.case === null) return play('')
+      // Choisi par l'animateur : il ne dévoile rien, même pendant que la roue tourne.
+      if (cmd.case !== undefined) return (cur.state.wheelConfig ?? DEFAULT_WHEEL).cases.some((c) => c.id === cmd.case) ? play(cmd.case) : null
+      // Pendant que la roue tourne, ce serait dévoiler la case.
+      if (!wheelLast || (wheel?.startedAt != null && at < wheel.startedAt + wheelSpinMs(cur.state.wheelConfig ?? DEFAULT_WHEEL))) return null
+      return play(wheelLast)
     })
     return
   }
@@ -967,7 +1023,7 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     for (const t of teams) {
       const text = answers.get(t.id)
       const points = text === undefined ? 0 : tf.score(q.content, Number(idx), text) * q.points
-      if (points > 0) await d.store.addScoreEvent({ gameId: g.id, teamId: t.id, points, reason: 'round', roundKey: key })
+      if (points > 0) await d.store.addScoreEvent({ gameId: g.id, teamId: t.id, points: heldPoints(after, key, t.id, points), reason: 'round', roundKey: key })
     }
   }
   await touch(d, code)

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { jingleUrl, playBuffer, playJingle } from '@/client/ambiance'
+import { jingleUrl, levelBuffer, playBuffer, playJingle } from '@/client/ambiance'
 import { unlockAudio } from '@/client/audio'
 import { channelsOf, decodeSound, useRecorder } from '@/client/use-recorder'
 import { MAX_JINGLE_SECONDS, type TeamJingle } from '@/lib/jingle'
@@ -33,7 +33,7 @@ export function JingleRecorder({ code, token, jingle }: { code: string; token: s
       if (!channels.some((c) => c.some((v) => Math.abs(v) > 0.02))) throw new Error('On n’entend rien : rapproche le téléphone et criez plus fort !')
       const { start, end } = soundBounds(channels, raw.sampleRate)
       const wav = encodeWav(cutMono(channels, raw.sampleRate, start, Math.min(end, start + MAX_JINGLE_SECONDS)), raw.sampleRate)
-      setDraft({ wav, sound: await decodeSound(new Blob([wav], { type: 'audio/wav' })) })
+      setDraft({ wav, sound: levelBuffer(await decodeSound(new Blob([wav], { type: 'audio/wav' }))) })
     } catch (e) {
       setNote(message(e))
     } finally {

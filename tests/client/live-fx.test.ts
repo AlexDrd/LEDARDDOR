@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foundBy, justFound, seenOf, waitingSince } from '@/client/live-fx'
+import { crowdNeeded, crowdOn, foundBy, justFound, parseReaction, seenOf, waitingSince, type Vote } from '@/client/live-fx'
 import { answerShown } from '@/engine/moments'
 import type { PublicSnapshot } from '@/engine/snapshot'
 import type { GameState, ItemMeta } from '@/engine/types'
@@ -17,6 +17,20 @@ const won: Round = { status: 'closed', winner: { teamId: 'a' } }
 const team = (...right: string[]): Round => ({
   status: 'closed', winner: null,
   team: { deadline: null, answered: [], results: ['a', 'b'].map((teamId) => ({ teamId, answer: '1', correct: right.includes(teamId) })) },
+})
+
+describe('réactions des joueurs', () => {
+  it('gros emoji : des personnes différentes, la même réaction, en peu de temps', () => {
+    const v = (who: string, at: number, slot: Vote['slot'] = 'reaction-rire'): Vote => ({ who, slot, at })
+    expect(crowdOn([v('a', 9000), v('b', 9500), v('c', 10_000)], 'reaction-rire', 10_000)).toBe(3)
+    expect(crowdOn([v('a', 9000), v('a', 9500), v('a', 10_000)], 'reaction-rire', 10_000)).toBe(1) // spam d'une seule
+    expect(crowdOn([v('a', 1000), v('b', 9500), v('c', 9500, 'reaction-bravo')], 'reaction-rire', 10_000)).toBe(1)
+    expect([0, 2, 3, 12].map(crowdNeeded)).toEqual([2, 2, 3, 3])
+  })
+  it('message reçu : réactions inconnues écartées, quantité bornée', () => {
+    expect(parseReaction({ who: 'x', taps: [{ reaction: 'reaction-rire', n: 999 }, { reaction: 'pirate', n: 1 }, null] })).toEqual({ who: 'x', taps: [{ slot: 'reaction-rire', n: 6 }] })
+    for (const bad of [null, {}, { who: 'x', taps: [] }, { who: 1, taps: [{ reaction: 'reaction-rire', n: 1 }] }]) expect(parseReaction(bad)).toBeNull()
+  })
 })
 
 describe('cri d’équipe', () => {

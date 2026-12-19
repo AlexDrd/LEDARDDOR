@@ -18,12 +18,14 @@ import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
 import { introText } from '@/formats/intros'
 import { preloadAmbiance } from '@/client/ambiance'
-import { isFree, offeredAvatars } from '@/lib/avatars'
+import { useOffered } from '@/client/avatars'
+import { isFree } from '@/lib/avatars'
 import { DEFAULT_WHEEL, canCallWheel } from '@/lib/wheel'
 import { REACTION_SLOTS, ambianceOn } from '@/lib/ambiance'
 import { AvatarPicker } from './avatar-picker'
 import { JingleRecorder } from './jingle-recorder'
 import { ReactionBar } from './reaction-bar'
+import { HeldBonuses } from './held-bonus'
 import { WheelCall } from './wheel-call'
 import { WheelLauncher } from './wheel-launcher'
 
@@ -42,7 +44,7 @@ async function fetchMe(code: string, token: string): Promise<PlayerSnapshot> {
   return res.json()
 }
 
-const shell = 'velvet-stage flex min-h-dvh flex-col items-center gap-6 px-6 py-5 text-cream'
+export const shell = 'velvet-stage flex min-h-dvh flex-col items-center gap-6 px-6 py-5 text-cream'
 
 const TEAM_ANSWER_ERRORS: Record<string, string> = {
   too_late: 'Temps écoulé !',
@@ -85,20 +87,6 @@ type PlayState =
 
 const takenIn = (s: PublicSnapshot): string[] =>
   [...(s.unassignedAvatars ?? []), ...s.teams.flatMap((t) => t.avatars ?? [])].filter((a) => a !== null)
-
-/** Emojis proposés ; les classiques en attendant la liste, ou si elle ne vient pas. */
-function useOffered(): string[] {
-  const [offered, setOffered] = useState(() => offeredAvatars([]))
-  useEffect(() => {
-    let alive = true
-    fetch('/api/avatars', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`emojis ${r.status}`))))
-      .then((list: string[]) => { if (alive) setOffered(list) })
-      .catch((e: unknown) => console.warn('Emojis indisponibles', e))
-    return () => { alive = false }
-  }, [])
-  return offered
-}
 
 function forgetToken(key: string) {
   try {
@@ -190,7 +178,7 @@ export function Play({ code, seat, pseudo, avatar }: { code: string; seat?: stri
   )
 }
 
-export function JoinForm({ code, storeKey, pseudo, avatar, taken, autoJoin, onDone }: {
+export function JoinForm({ code, storeKey, pseudo, avatar, taken, autoJoin, onDone, onTrial }: {
   code: string
   storeKey: string
   pseudo?: string
@@ -199,6 +187,8 @@ export function JoinForm({ code, storeKey, pseudo, avatar, taken, autoJoin, onDo
   taken: string[]
   autoJoin: boolean
   onDone: (token: string) => void
+  /** Essai depuis l'Atelier : le choix est rendu ici, rien n'est envoyé. */
+  onTrial?: (nickname: string, avatar: string) => void
 }) {
   const offered = useOffered()
   const [picked, setPicked] = useState(avatar ?? null)
@@ -216,6 +206,10 @@ export function JoinForm({ code, storeKey, pseudo, avatar, taken, autoJoin, onDo
     }
     if (!mine && !autoJoin) {
       setError(picked && taken.includes(picked) ? 'Ton emoji est déjà pris, choisis-en un autre.' : 'Choisis ton emoji')
+      return
+    }
+    if (onTrial) {
+      if (mine) onTrial(nickname.trim(), mine)
       return
     }
     setBusy(true)
@@ -280,6 +274,33 @@ export function JoinForm({ code, storeKey, pseudo, avatar, taken, autoJoin, onDo
         </button>
       </div>
     </form>
+  )
+}
+
+/** Haut de l'écran d'arrivée. `light` : pas de 3D (simulateur : une scène WebGL par téléphone simulé serait trop lourde). */
+export function Invitation({ code, light }: { code: string; light: boolean }) {
+  return (
+    <>
+      <div className="mt-6 flex flex-col items-center gap-4">
+        {light ? <MonkeyHead className="h-20" /> : <TrophyScene className="h-44 w-52" />}
+        <Brand size="md" tagline="Vous êtes convié à la cérémonie" />
+      </div>
+      <p className="text-sm tracking-[0.3em] text-cream/60">SOIRÉE {code}</p>
+    </>
+  )
+}
+
+/** Inscrit, pas encore placé dans une équipe. */
+export function Welcome({ nickname, avatar }: { nickname: string; avatar?: string }) {
+  return (
+    <div className="my-auto flex flex-col items-center gap-5 text-center">
+      <p className="text-sm tracking-[0.3em] text-gold-light">BIENVENUE</p>
+      <AvatarIcon id={avatar} size="8rem" />
+      <p className="gold-text font-display text-5xl font-black">{nickname}</p>
+      <div className="gold-rule w-48" />
+      <p className="font-elegant text-2xl italic text-cream/90">L&apos;animateur va vous placer dans une équipe…</p>
+      <p className="animate-pulse text-3xl" aria-hidden>✦</p>
+    </div>
   )
 }
 
@@ -361,12 +382,7 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
   if (!token || !me) {
     return (
       <main className={shell}>
-        <div className="mt-6 flex flex-col items-center gap-4">
-          {/* Pas de 3D dans le simulateur : une scène WebGL par téléphone simulé serait trop lourde. */}
-          {simulated ? <MonkeyHead className="h-20" /> : <TrophyScene className="h-44 w-52" />}
-          <Brand size="md" tagline="Vous êtes convié à la cérémonie" />
-        </div>
-        <p className="text-sm tracking-[0.3em] text-cream/60">SOIRÉE {code}</p>
+        <Invitation code={code} light={simulated} />
         {snapshot.phase === 'lobby'
           ? <JoinForm code={code} storeKey={storeKey} pseudo={pseudo} avatar={avatar} taken={takenIn(snapshot)} autoJoin={simulated && !!pseudo} onDone={onJoined} />
           : <p className="text-center text-xl">La partie a déjà commencé : impossible de la rejoindre.</p>}
@@ -378,14 +394,7 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
     return (
       <main className={shell}>
         <Title />
-        <div className="my-auto flex flex-col items-center gap-5 text-center">
-          <p className="text-sm tracking-[0.3em] text-gold-light">BIENVENUE</p>
-          <AvatarIcon id={me.avatar} size="8rem" />
-          <p className="gold-text font-display text-5xl font-black">{me.nickname}</p>
-          <div className="gold-rule w-48" />
-          <p className="font-elegant text-2xl italic text-cream/90">L&apos;animateur va vous placer dans une équipe…</p>
-          <p className="animate-pulse text-3xl" aria-hidden>✦</p>
-        </div>
+        <Welcome nickname={me.nickname} avatar={me.avatar} />
       </main>
     )
   }
@@ -396,12 +405,12 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
   const round = cur?.kind === 'question' ? cur.round : null
   const TeamAnswer = (round?.team || round?.turn) && cur?.view ? PLAYER_ANSWER[cur.view.format] : undefined
   const TeamReview = round?.team && round.status === 'closed' && cur?.view ? PLAYER_REVIEW[cur.view.format] : undefined
-  // Roue invocable entre deux questions ; bloquée par l'animateur, on le dit à la place du bouton.
+  // Roue invocable sur l'annonce d'un jeu ; bloquée par l'animateur, on le dit à la place du bouton.
   const wheelConfig = snapshot.wheelConfig ?? DEFAULT_WHEEL
   const wheelUsed = snapshot.wheelSpins[myTeamId] ?? 0
   const callable = canCallWheel({
-    phase: snapshot.phase, wheel: snapshot.wheel, locked: false, used: wheelUsed, spins: wheelConfig.spins,
-    current: cur ? { kind: cur.kind, step: cur.step, steps: cur.steps, roundOpen: cur.round?.status === 'open' } : null,
+    phase: snapshot.phase, wheel: snapshot.wheel, ready: !!snapshot.wheelReady, locked: false, used: wheelUsed, spins: wheelConfig.spins,
+    current: cur,
   })
   // Cri d'équipe : au salon, puis entre deux jeux pour le refaire (jamais pendant une question).
   const cries = ambianceOn(snapshot.ambiance, 'jingles')
@@ -413,7 +422,13 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
     <main className={shell}>
       <Title />
       {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} avatar={me.avatar} /> : null}
-      {snapshot.phase === 'playing' && snapshot.wheel ? (
+      {/* La roue à l'écran montre déjà la case : les bonus gardés reviennent une fois qu'elle est rangée. */}
+      {snapshot.phase === 'playing' && !snapshot.wheel ? (
+        <HeldBonuses held={(snapshot.held ?? []).filter((h) => h.teamId === myTeamId)} lives={round?.duel?.teams.find((t) => t.teamId === myTeamId)?.lives} />
+      ) : null}
+      {snapshot.wheel?.show ? (
+        wheelConfig.texts.showPhone ? <p className="text-balance text-center text-2xl font-bold">{wheelConfig.texts.showPhone}</p> : null
+      ) : snapshot.phase === 'playing' && snapshot.wheel ? (
         <WheelLauncher key={snapshot.wheel.spin} code={code} token={token} wheel={snapshot.wheel} config={wheelConfig} waitsFor={(snapshot as PlayerSnapshot).wheelWaitsFor} locked={!!snapshot.wheelLocked} myTeamId={myTeamId} teams={snapshot.teams} />
       ) : null}
       {TeamAnswer && cur?.view && round && round.status === 'open' ? (
@@ -443,6 +458,11 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
           <AvatarIcon id={round?.winner?.player?.avatar} size="6rem" />
           <span>L&apos;équipe <TeamName team={winner} /> {round?.duel ? 'remporte le duel' : 'a trouvé'}</span>
         </p>
+      ) : cur?.programme?.shown.length ? (
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-sm tracking-[0.3em] text-gold-light">AU PROGRAMME</p>
+          <p className="gold-text font-display text-4xl font-black">{cur.programme.shown.at(-1)!.title}</p>
+        </div>
       ) : cur?.kind === 'intro' && cur.intro ? (
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="gold-text font-display text-4xl font-black">{introText(cur.intro.format, cur.intro.variant).title}</p>

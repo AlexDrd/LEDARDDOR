@@ -1,8 +1,9 @@
+import { heldLives, heldViews } from './held'
 import { computeScores } from '@/engine/scores'
-import { duelStatus, turnLog, type DuelJudgement, type DuelStatus } from '@/engine/duel'
+import { duelStatus, turnLog, type DuelJudgement, type DuelStatus, type DuelLives } from '@/engine/duel'
 import { turnTeamId } from '@/engine/turns'
 import type { GameState, ItemMeta } from '@/engine/types'
-import { answerShown, revealAt } from '@/engine/moments'
+import { answerShown, revealAt, wheelReady } from '@/engine/moments'
 import { ambianceOn } from '@/lib/ambiance'
 import { reduceHost } from '@/engine/reducer'
 import type { FinderView, PublicSnapshot } from '@/engine/snapshot'
@@ -22,7 +23,8 @@ async function latestTeamAttempts(store: GameStore, gameId: string, key: string,
 
 export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
   return rows.map((r) => {
-    if (r.kind !== 'question' || !r.question) return { id: r.id, kind: r.kind, steps: 1 }
+    // « Au programme » : le titre seul, puis un jeu de plus à chaque étape.
+    if (r.kind !== 'question' || !r.question) return { id: r.id, kind: r.kind, steps: 1 + (r.programme?.length ?? 0) }
     const f = getFormat(r.question.format)
     const meta: ItemMeta = { id: r.id, kind: 'question', steps: resolveSteps(f, r.question.content) }
     if (f.speed) meta.speed = { openStep: f.speed.openStep, revealStep: f.speed.revealStep }
@@ -51,6 +53,7 @@ export interface DuelContext {
   content: unknown
   key: string
   history: DuelJudgement[]
+  lives: DuelLives
   status: DuelStatus
 }
 
@@ -60,8 +63,9 @@ export function duelContext(row: QuizItemRow | undefined, st: GameState, teamIds
   const cfg = q ? getFormat(q.format).duel : undefined
   if (!row || !q || !cfg) return null
   const h = history ?? st.duels?.[row.id] ?? []
-  const status = duelStatus(teamIds, st.index, cfg.lives(q.content), cfg.kind(q.content), cfg.itemCount(q.content), h)
-  return { cfg, content: q.content, key: row.id, history: h, status }
+  const lives = heldLives(st, row.id, teamIds, cfg.lives(q.content))
+  const status = duelStatus(teamIds, st.index, lives, cfg.kind(q.content), cfg.itemCount(q.content), h)
+  return { cfg, content: q.content, key: row.id, history: h, lives, status }
 }
 
 export function nextLabelOf(rows: QuizItemRow[], index: number): string | null {
@@ -93,7 +97,9 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
       const data = getFormat(row.question.format).publicView(row.question.content, s.step)
       // Jeux en tableau (drapeaux, têtes) : le tableau en cours (cases déjà jouées, case de la question courante).
       const page = boardPage(rows, s.index)
-      view = { format: row.question.format, step: s.step, data: page ? { ...data, page } : data }
+      // Bonus de la roue : vies de départ propres à chaque équipe.
+      const lives = duelContext(row, s, teams.map((t) => t.id))?.lives
+      view = { format: row.question.format, step: s.step, data: { ...data, ...(page ? { page } : {}), ...(typeof lives === 'object' ? { teamLives: lives } : {}) } }
     }
     let round: NonNullable<PublicSnapshot['current']>['round'] = null
     if (s.round) {
@@ -122,7 +128,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
           const idx = history.length - 1
           if (idx < cfg.itemCount(content)) last = { teamId: lastJ.teamId ?? '', ok: lastJ.ok, text: cfg.reveal(content, idx).text, ...finder(lastJ.playerId) }
         } else if (lastJ) {
-          const judged = duelStatus(ids, s.index, cfg.lives(content), cfg.kind(content), cfg.itemCount(content), history.slice(0, -1)).turnTeamId
+          const judged = duelStatus(ids, s.index, dc.lives, cfg.kind(content), cfg.itemCount(content), history.slice(0, -1)).turnTeamId
           const idx = cfg.kind(content) === 'list' ? history.length - 1 : lastJ.face
           const inRange = idx !== undefined && idx >= 0 && idx < cfg.itemCount(content)
           if (judged && idx !== undefined && inRange) {
@@ -136,7 +142,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         // Visages : l'équipe qui a trouvé chaque visage (petit point de sa couleur sur la case).
         const finders = new Map<number, string>()
         if (faces) {
-          const turns = turnLog(ids, s.index, cfg.lives(content), 'faces', cfg.itemCount(content), history)
+          const turns = turnLog(ids, s.index, dc.lives, 'faces', cfg.itemCount(content), history)
           history.forEach((j, k) => { const t = turns[k]?.teamId; if (j.ok && j.face !== undefined && t) finders.set(j.face, t) })
         }
         const over = s.round.status === 'closed' || status.winnerTeamId !== null
@@ -166,7 +172,7 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
               }
             : cfg.kind(content) === 'list'
               ? {
-                  log: turnLog(ids, s.index, cfg.lives(content), 'list', cfg.itemCount(content), history.slice(0, cfg.itemCount(content)))
+                  log: turnLog(ids, s.index, dc.lives, 'list', cfg.itemCount(content), history.slice(0, cfg.itemCount(content)))
                     .map((e, i) => ({ text: cfg.reveal(content, i).text, teamId: e.teamId, ok: e.ok })),
                 }
               : {}),
@@ -196,11 +202,11 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
         }
       }
     }
-    current = { itemId: row.id, kind: row.kind, label: row.label, ...(row.intro ? { intro: row.intro } : {}), step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
+    current = { itemId: row.id, kind: row.kind, label: row.label, ...(row.intro ? { intro: row.intro } : {}), ...(row.programme ? { programme: { total: row.programme.length, shown: row.programme.slice(0, s.step) } } : {}), step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
   }
   return {
     code: game.code, version: game.version, serverNow: Date.now(), phase: s.phase, closed: !!s.closed, overlay: s.overlay, nextCode: s.nextCode ?? null,
-    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {}, wheelLocked: !!s.wheelLocked, ...(s.wheelConfig ? { wheelConfig: s.wheelConfig } : {}), fx: s.fx ?? {},
+    wheel: s.wheel ?? null, wheelSpins: s.wheelSpins ?? {}, wheelLocked: !!s.wheelLocked, wheelReady: wheelReady(s, rows), held: heldViews(s, rows), ...(s.wheelLast ? { wheelLast: s.wheelLast } : {}), ...(s.wheelConfig ? { wheelConfig: s.wheelConfig } : {}), fx: s.fx ?? {},
     jingles: s.jingles ?? {}, ambiance: s.ambiance ?? {}, calcPhones: !!s.calcPhones,
     reactionsOpen: ambianceOn(s.ambiance, 'reactions') && answerShown(s, row ? buildMetas([row])[0] : undefined),
     teams: teams.map((t) => {

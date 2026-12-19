@@ -24,13 +24,13 @@ function Flag({ src, alt }: { src: string; alt: string }) {
   return src ? <img src={mediaUrl(src)} alt={alt} className="absolute inset-0 h-full w-full object-contain p-3" /> : null
 }
 
-/** En-tête : « Drapeaux » en grand, et le tableau en cours s'il y en a plusieurs. */
+/** En-tête : le nom du jeu en grand, et le tableau en cours s'il y en a plusieurs. */
 function Header({ page, children }: { page: Pick<Page, 'number' | 'count'>; children?: React.ReactNode }) {
   return (
     <div className="flex h-24 w-full shrink-0 items-center justify-between gap-6">
-      <h1 className="flex items-baseline gap-5">
-        <span className="gold-text font-display text-7xl font-black leading-none">Drapeaux</span>
-        {page.count > 1 ? <span className="text-3xl tracking-[0.3em] text-gold-light">TABLEAU {page.number}/{page.count}</span> : null}
+      <h1 className="flex shrink-0 items-baseline gap-5">
+        <span className="gold-text whitespace-nowrap font-display text-[min(3.75rem,3.1vw)] font-black leading-none">DRAPEAUX DU MONDE</span>
+        {page.count > 1 ? <span className="whitespace-nowrap text-[min(1.875rem,1.55vw)] tracking-[0.2em] text-gold-light">TABLEAU {page.number}/{page.count}</span> : null}
       </h1>
       {children}
     </div>
@@ -84,7 +84,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
     <div className={shell}>
       <Header page={page}>
         {winner ? (
-          <p key="banner" className="tv-fade-in flex items-center gap-5 font-elegant text-5xl italic text-cream">
+          <p key="banner" className={`tv-fade-in flex min-w-0 items-center gap-5 font-elegant italic leading-tight text-cream ${winner.name.length > 16 ? 'text-[min(2.1rem,1.75vw)]' : 'text-[min(3rem,2.5vw)]'}`}>
             <FinderIcon player={round?.winner?.player} size="6rem" />
             <span><TeamName team={winner} /> a trouvé !</span>
           </p>

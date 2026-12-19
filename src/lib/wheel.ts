@@ -3,11 +3,20 @@
  * Une partie garde la configuration prise au moment où la roue s'affiche (`GameState.wheelConfig`) ; absente : celle d'origine.
  */
 export type WheelTone = 'bonus' | 'neutral' | 'malus'
+/** Effet qui attend son jeu : points doublés au prochain jeu, une vie de plus ou de moins au prochain duel. */
+export const WHEEL_KEEPS = ['double', 'vie', 'vie-perdue'] as const
+export type WheelKeep = (typeof WHEEL_KEEPS)[number]
+export const KEEP_TEXT: Record<WheelKeep, { what: string; when: string }> = {
+  double: { what: 'Points doublés', when: 'au prochain jeu' },
+  vie: { what: 'Une vie de plus', when: 'au prochain duel' },
+  'vie-perdue': { what: 'Une vie de moins', when: 'au prochain duel' },
+}
 export type WheelEffect =
   | { kind: 'points'; points: number }
   | { kind: 'steal'; points: number }
   | { kind: 'respin' }
-  | { kind: 'note' }
+  /** Pas de points tout de suite. `keep` : bonus gardé pour plus tard (null : rien ; absent : selon la case d'origine, voir `keepOf`). */
+  | { kind: 'note'; keep?: WheelKeep | null }
 
 /** Une case telle que l'organisateur la règle. Présente `count` fois sur la roue, elle sort d'autant plus souvent. */
 export interface WheelCase {
@@ -15,7 +24,7 @@ export interface WheelCase {
   id: string
   label: string
   emoji: string
-  /** Ce qui se passe, dit en une phrase sur la télé. */
+  /** Ce qui se passe, dit en une phrase quand la case sort (et dans la liste si la roue n'est pas secrète). */
   detail: string
   tone: WheelTone
   effect: WheelEffect
@@ -28,14 +37,15 @@ export interface WheelCase {
 export const WHEEL_TEXT_FIELDS = [
   { key: 'calledBy', where: 'tv', label: 'Avant le nom de celui qui l’a invoquée', value: 'Invoquée par' },
   { key: 'idle', where: 'tv', label: 'En attendant qu’une équipe la lance', value: 'à vos téléphones !' },
+  { key: 'show', where: 'tv', label: 'Quand tu la présentes, avant la première question', value: 'Elle vous attend avant chaque jeu…' },
   { key: 'idleLocked', where: 'tv', label: 'En attendant, quand les téléphones sont bloqués', value: 'prête à tourner…' },
   { key: 'culprit', where: 'tv', label: 'Entre la photo et le nom de celui qui l’a lancée (aussi sur les téléphones)', value: '' },
   { key: 'spinning', where: 'tv', label: 'Pendant que la roue tourne', value: 'La roue tourne…' },
-  { key: 'drawn', where: 'tv', label: 'À côté d’une case déjà sortie', value: 'déjà tirée' },
   { key: 'call', where: 'phone', label: 'Bouton pour faire venir la roue', value: '🎡 Invoquer la roue', required: true },
   { key: 'dilemma', where: 'phone', label: 'Au-dessus de l’image du dilemme', value: 'LE GRAND DILEMME' },
   { key: 'spin', where: 'phone', label: 'Bouton rouge de gauche', value: 'Lancer la roue', required: true },
   { key: 'close', where: 'phone', label: 'Bouton rouge de droite', value: 'Ranger la roue', required: true },
+  { key: 'showPhone', where: 'phone', label: 'Pendant que tu la présentes', value: '🎡 Voici la roue… regardez la télé !' },
   { key: 'others', where: 'phone', label: 'Chez les autres, après le nom de l’équipe', value: 'va lancer la roue…' },
   { key: 'wait', where: 'phone', label: 'À celui qui l’a déjà lancée, avant les noms des suivants', value: 'Tu l’as déjà lancée. Au tour de' },
   { key: 'watch', where: 'phone', label: 'Pendant que la roue tourne', value: 'La roue tourne… regardez la télé !' },
@@ -54,6 +64,8 @@ export interface WheelConfig {
   removeDrawn: boolean
   /** Chacun son tour : qui a lancé la roue attend que toute son équipe l'ait lancée. */
   oneEach: boolean
+  /** La liste ne dit pas ce que fait chaque case : on le découvre quand elle sort. */
+  secret: boolean
   texts: WheelTexts
   cases: WheelCase[]
 }
@@ -64,6 +76,7 @@ export const DEFAULT_WHEEL: WheelConfig = {
   seconds: 7,
   removeDrawn: true,
   oneEach: true,
+  secret: true,
   texts: Object.fromEntries(WHEEL_TEXT_FIELDS.map((f) => [f.key, f.value])) as WheelTexts,
   cases: [
     { id: 'plus1', label: '1 Ortolan dans le gosier', emoji: '🐦', detail: '+1 point !', tone: 'bonus', effect: { kind: 'points', points: 1 }, count: 2 },
@@ -78,6 +91,59 @@ export const DEFAULT_WHEEL: WheelConfig = {
     { id: 'vol', label: 'Vol', emoji: '🦹', detail: 'Prend 1 point à l’équipe en tête.', tone: 'bonus', effect: { kind: 'steal', points: 1 }, count: 1 },
     { id: 'bouclier', label: 'Bouclier', emoji: '🛡️', detail: 'Une vie de plus au duel.', tone: 'bonus', effect: { kind: 'note' }, count: 1 },
   ],
+}
+
+/** Ces trois cases existaient avant que l'appli sache garder un bonus : une roue déjà enregistrée en profite sans y toucher. */
+const FIRST_KEEPS: Record<string, WheelKeep> = { double: 'double', bouclier: 'vie', coeur: 'vie-perdue' }
+/** Bonus gardé par une case (`id` : identifiant de la case, pas de la part), sinon null. */
+export const keepOf = (id: string, e: WheelEffect): WheelKeep | null =>
+  e.kind !== 'note' ? null : e.keep !== undefined ? e.keep : (FIRST_KEEPS[id] ?? null)
+
+/** Rayon utile du disque (100 au bord), moyeu (le trophée) et air laissé entre une image et les bords de sa case. */
+const DISK = { edge: 97.5, hub: 27, gap: 1.8 }
+/**
+ * Cadre d'une image dans sa case, parmi `n` : aussi grand que possible sans jamais toucher la case voisine, le bord ni le moyeu.
+ * `ratio` : largeur sur hauteur d'un cadre entier ; null : en rond. `top` : distance du centre au haut du cadre.
+ */
+export function diskFrame(ratio: number | null, n: number): { w: number; h: number; top: number } {
+  const half = Math.PI / Math.max(n, 2)
+  const sin = Math.sin(half)
+  if (ratio === null) {
+    const r = Math.min(33, (DISK.edge * sin - DISK.gap) / (1 + sin))
+    return { w: 2 * r, h: 2 * r, top: DISK.edge }
+  }
+  const topOf = (w: number) => Math.sqrt(DISK.edge ** 2 - (w / 2) ** 2)
+  // Coins du bas : écartés des deux bords de la case (elle se resserre vers le centre) et du moyeu.
+  const fits = (w: number) => topOf(w) - w / ratio >= Math.max(DISK.hub, ((w / 2) * Math.cos(half) + DISK.gap) / sin)
+  let low = 0
+  let high = 80
+  for (let i = 0; i < 30; i++) {
+    const mid = (low + high) / 2
+    if (fits(mid)) low = mid
+    else high = mid
+  }
+  // Arrondi : mêmes valeurs au serveur et au navigateur.
+  const w = Math.floor(low * 100) / 100
+  return { w, h: w / ratio, top: topOf(w) }
+}
+
+/** Couleurs du disque, celles du décor (or, velours rouge, ivoire, noir), en deux nuances proches pour distinguer deux voisines. */
+const WHEEL_COLORS: Record<WheelTone | 'power' | 'singe', [string, string]> = {
+  bonus: ['#C99A3B', '#BA8A2E'],
+  neutral: ['#F4E6CC', '#EADABB'],
+  malus: ['#14060A', '#1F0D12'],
+  power: ['#8E1A30', '#7C1428'],
+  singe: ['#FFE08A', '#FFE08A'],
+}
+
+/**
+ * Couleur d'une case sur le disque : celle choisie dans l'Atelier ; sinon or pour les points gagnés, rouge velours pour les pouvoirs
+ * (bonus sans points directs : double, vol, bouclier), or clair pour le Singe d'Or, ivoire pour le neutre, noir pour les malus.
+ */
+export function wheelColor(c: Pick<WheelCase, 'id' | 'tone' | 'effect' | 'color'>, shade = 0): string {
+  if (c.color) return c.color
+  const family = c.id === 'singe' ? 'singe' : c.tone === 'bonus' && c.effect.kind !== 'points' ? 'power' : c.tone
+  return WHEEL_COLORS[family][shade % 2]
 }
 
 /** Une part du disque : `id` unique (« plus1 », « plus1#2 »…), `case` = la case réglée dans l'Atelier. */
@@ -135,21 +201,21 @@ export function wheelScoreChanges(
 }
 
 /**
- * Un joueur peut-il faire venir la roue pour son équipe ? Seulement entre deux questions (annonce, titre, scores, ou
- * dernière étape d'une question terminée), avec des tours restants, et si l'animateur ne l'a pas bloquée.
+ * Un joueur peut-il faire venir la roue pour son équipe ? Seulement sur l'écran d'annonce d'un jeu (jamais par-dessus une réponse,
+ * les scores ou un tableau), une fois la première question passée, avec des tours restants, et si l'animateur ne l'a pas bloquée.
  */
 export function canCallWheel(i: {
   phase: string
   wheel: unknown
+  /** La première question est passée à l'écran : avant, l'animateur présente la roue. */
+  ready: boolean
   locked: boolean
   used: number
   /** Tours accordés à chaque équipe. */
   spins: number
-  current: { kind: string; step: number; steps: number; roundOpen: boolean } | null
+  current: { kind: string; intro?: { board?: unknown } | null } | null
 }): boolean {
-  if (i.phase !== 'playing' || i.wheel || i.locked || i.used >= i.spins || !i.current) return false
-  const c = i.current
-  return c.kind !== 'question' || (c.step >= c.steps - 1 && !c.roundOpen)
+  return i.phase === 'playing' && i.ready && !i.wheel && !i.locked && i.used < i.spins && i.current?.kind === 'intro' && !i.current.intro?.board
 }
 
 /**
@@ -166,13 +232,15 @@ export function wheelAfterLaunch(launched: readonly string[], id: string, member
 
 /**
  * Cases de la prochaine roue, toujours dans le même ordre. `drawn` : parts déjà tirées (leur `id`), absentes du disque
- * si la configuration le veut ; toutes tirées, on remet tout. `except` : part qui vient de faire relancer.
+ * si la configuration le veut ; toutes tirées, on remet tout. Une case qui fait relancer ne quitte jamais la roue.
  */
-export function wheelPool(config: Pick<WheelConfig, 'cases' | 'removeDrawn'>, drawn: readonly string[] = [], except?: string): { pool: number[]; drawn: string[] } {
+export function wheelPool(config: Pick<WheelConfig, 'cases' | 'removeDrawn'>, drawn: readonly string[] = []): { pool: number[]; drawn: string[] } {
   const segments = wheelSegments(config)
   const all = segments.map((_, i) => i)
-  const pool = all.filter((i) => segments[i].id !== except && !(config.removeDrawn && drawn.includes(segments[i].id)))
-  return pool.length > 0 ? { pool, drawn: [...drawn] } : { pool: all, drawn: [] }
+  const respins = (i: number) => segments[i].effect.kind === 'respin'
+  const pool = all.filter((i) => respins(i) || !(config.removeDrawn && drawn.includes(segments[i].id)))
+  // Que des relances : elle tournerait sans fin.
+  return pool.some((i) => !respins(i)) ? { pool, drawn: [...drawn] } : { pool: all, drawn: [] }
 }
 
 const TONE_ORDER: Record<WheelTone, number> = { bonus: 0, neutral: 1, malus: 2 }

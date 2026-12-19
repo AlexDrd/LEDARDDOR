@@ -3,6 +3,7 @@ import { connection } from 'next/server'
 import { Suspense } from 'react'
 import { requireHost } from '@/server/auth'
 import { getDeps } from '@/server/deps'
+import { quizTitles } from '@/server/game-service'
 import { Brand } from '@/components/theme/Brand'
 import { Stage } from '@/components/theme/Stage'
 import { CloseGameButton } from './close-game-button'
@@ -15,13 +16,16 @@ const labels = { lobby: 'Salon', playing: 'En cours', ended: 'Terminée' } as co
 async function ActiveGames() {
   await connection() // données par requête, jamais prérendues
   await requireHost()
-  const [latest, ...others] = await getDeps().store.listActiveGames()
+  const games = await getDeps().store.listActiveGames()
+  const titles = await quizTitles(getDeps(), games.map((g) => g.quizId))
+  const [latest, ...others] = games
   if (!latest) return <p className="text-center text-lg text-cream/80">Aucune soirée en cours.</p>
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
       <section className="flex flex-col items-center gap-3 rounded-3xl border border-gold/50 bg-black/25 p-5 text-center" aria-label="Soirée en cours">
         <p className="text-sm tracking-[0.3em] text-gold-light">SOIRÉE EN COURS · {labels[latest.state.phase].toUpperCase()}</p>
         <p className="font-display text-5xl font-black tracking-[0.2em] gold-text">{latest.code}</p>
+        {titles[latest.quizId] ? <p className="max-w-full break-words text-lg">Quiz : <b>{titles[latest.quizId]}</b></p> : null}
         <Link
           href={`/animer/${latest.code}`}
           className="gold-button w-full rounded-full px-5 py-4 text-xl font-bold uppercase tracking-[0.15em] active:brightness-90"
@@ -49,9 +53,10 @@ async function ActiveGames() {
           <ul className="flex flex-col gap-2">
             {others.map((g) => (
               <li key={g.code} className="flex items-center gap-2">
-                <Link href={`/animer/${g.code}`} className="flex min-h-14 flex-1 items-center justify-between rounded-2xl border border-gold/40 bg-black/20 px-5 py-2 active:bg-black/30">
+                <Link href={`/animer/${g.code}`} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-black/20 px-5 py-2 active:bg-black/30">
                   <span className="font-display text-2xl font-black tracking-[0.2em] text-gold-light">{g.code}</span>
-                  <span className="text-base">{labels[g.state.phase]}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-cream/70">{titles[g.quizId]}</span>
+                  <span className="shrink-0 text-base">{labels[g.state.phase]}</span>
                 </Link>
                 <CloseGameButton codes={[g.code]} />
               </li>

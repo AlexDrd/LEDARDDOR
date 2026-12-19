@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { preloadAmbiance } from '@/client/ambiance'
+import { playCaseSound, preloadAmbiance } from '@/client/ambiance'
 import { serverTime } from '@/client/clock'
 import { WHEEL_PREVIEW_KEY, parseWheelPreview, readLocal } from '@/client/wheel-draft'
 import { JokerWheel, type WheelView } from '@/components/JokerWheel'
 import { WheelCall } from '@/app/jouer/[code]/wheel-call'
 import { WheelLauncher } from '@/app/jouer/[code]/wheel-launcher'
 import type { TeamView } from '@/engine/snapshot'
-import { pickSegment, wheelSegments } from '@/lib/wheel'
+import { wheelDefaultSound, wheelSoundSlot } from '@/lib/ambiance'
+import { pickSegment, wheelSegments, wheelSpinMs } from '@/lib/wheel'
 
 const TEAMS: TeamView[] = [
   { id: 'a', name: 'Les Bleus', color: '#2456C2', score: 3, players: 2, nicknames: ['Léo', 'Tonton Gégé'] },
@@ -52,19 +53,30 @@ export function WheelPreview() {
     })
   }, [])
 
+  // « Rejouer le son » : seulement une fois la roue arrêtée, et sur la télé (les téléphones restent muets).
+  const replay = state?.replay ?? 0
+  const heard = useRef(replay)
+  useEffect(() => {
+    if (heard.current === replay) return
+    heard.current = replay
+    if (!run || !state || state.view !== 'tv' || run.config !== configKey || run.wheel.segment === null || serverTime() < run.wheel.startedAt! + wheelSpinMs(state.config)) return
+    const seg = wheelSegments(state.config)[run.wheel.segment]
+    playCaseSound(wheelSoundSlot(seg.case), wheelDefaultSound(seg.effect))
+  }, [replay, run, state, configKey])
+
   if (!state) return <main className="velvet-stage fixed inset-0" />
   const { config, view } = state
   // Une modification remet la roue à l'arrêt.
   const wheel: WheelView = run?.config === configKey ? run.wheel : { spin: 0, teamId: 'a', pool: wheelSegments(config).map((_, i) => i), segment: null, startedAt: null, calledBy: 'Léo' }
   if (view === 'tv') {
-    return <main className="velvet-stage fixed inset-0"><JokerWheel key={wheel.spin} wheel={wheel} config={config} teams={TEAMS} /></main>
+    return <main className="velvet-stage fixed inset-0"><JokerWheel key={wheel.spin} wheel={wheel} config={config} teams={TEAMS} replay={{ n: replay }} /></main>
   }
   return (
     <main className="velvet-stage flex min-h-dvh flex-col items-center justify-center gap-6 px-6 py-5 text-cream">
       <WheelLauncher key={wheel.spin} code="" token="" wheel={wheel} config={config} locked={false} myTeamId="a" teams={TEAMS} demo />
       {wheel.startedAt === null ? (
         <div className="flex w-full flex-col items-center gap-2" inert>
-          <p className="text-sm text-cream/60">Entre deux questions :</p>
+          <p className="text-sm text-cream/60">Avant chaque jeu :</p>
           <WheelCall code="" token="" config={config} used={0} locked={false} />
         </div>
       ) : null}

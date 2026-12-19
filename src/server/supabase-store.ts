@@ -192,6 +192,12 @@ export class SupabaseGameStore implements GameStore {
     }))
   }
 
+  async getQuizTitles(quizIds: string[]): Promise<Record<string, string>> {
+    if (quizIds.length === 0) return {}
+    const rows = check(await this.db.from('quizzes').select('id, title').in('id', [...new Set(quizIds)]), 'getQuizTitles')
+    return Object.fromEntries((rows as Row[]).map((r) => [r.id, r.title]))
+  }
+
   async updateQuestionContent(questionId: string, content: unknown): Promise<void> {
     check(await this.db.from('questions').update({ content }).eq('id', questionId), 'updateQuestionContent')
   }

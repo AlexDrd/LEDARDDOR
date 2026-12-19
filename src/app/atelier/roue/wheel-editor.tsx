@@ -6,8 +6,8 @@ import { unlockAudio } from '@/client/audio'
 import { WHEEL_DRAFT_KEY, WHEEL_PREVIEW_KEY, readLocal, writeLocal, type WheelPreviewState } from '@/client/wheel-draft'
 import { btn, field } from '@/components/AtelierShell'
 import { SweatyMonkey } from '@/components/theme/SweatyMonkey'
-import { wheelSlot, wheelSoundSlot, type AmbianceSlot, type AmbianceVersions } from '@/lib/ambiance'
-import { DEFAULT_WHEEL, WHEEL_TEXT_FIELDS, wheelSegments, type WheelCase, type WheelConfig, type WheelEffect, type WheelTone } from '@/lib/wheel'
+import { wheelDiskSlot, wheelSlot, wheelSoundSlot, type AmbianceSlot, type AmbianceVersions } from '@/lib/ambiance'
+import { DEFAULT_WHEEL, KEEP_TEXT, WHEEL_TEXT_FIELDS, keepOf, wheelColor, wheelSegments, type WheelCase, type WheelConfig, type WheelEffect, type WheelTone } from '@/lib/wheel'
 import { WHEEL_LIMITS as L, checkWheelConfig } from '@/lib/wheel-config'
 import { PictureCard, SoundCard, card, checkResponse, message, soft } from '../ambiance/cards'
 
@@ -20,18 +20,24 @@ const EFFECTS = [
   { id: 'loss', label: 'Fait perdre des points' },
   { id: 'steal', label: 'Vole des points à l’équipe en tête' },
   { id: 'respin', label: 'On relance la roue' },
+  { id: 'double', label: 'Double les points de l’équipe au prochain jeu' },
+  { id: 'vie', label: 'Une vie de plus au prochain duel' },
+  { id: 'vie-perdue', label: 'Une vie de moins au prochain duel' },
   { id: 'note', label: 'Rien d’automatique (l’animateur s’en occupe)' },
 ] as const
 type EffectId = (typeof EFFECTS)[number]['id']
-const effectId = (e: WheelEffect): EffectId => (e.kind === 'points' ? (e.points < 0 ? 'loss' : 'gain') : e.kind)
+const effectId = ({ id, effect: e }: WheelCase): EffectId => (e.kind === 'points' ? (e.points < 0 ? 'loss' : 'gain') : (keepOf(id, e) ?? e.kind))
 const effectPoints = (e: WheelEffect): number => ('points' in e ? Math.abs(e.points) : 1)
 function makeEffect(id: EffectId, points: number): WheelEffect {
   if (id === 'gain') return { kind: 'points', points }
   if (id === 'loss') return { kind: 'points', points: -points }
   if (id === 'steal') return { kind: 'steal', points }
-  return { kind: id }
+  if (id === 'respin') return { kind: 'respin' }
+  return { kind: 'note', keep: id === 'note' ? null : id }
 }
-function effectSummary(e: WheelEffect): string {
+function effectSummary({ id, effect: e }: WheelCase): string {
+  const keep = keepOf(id, e)
+  if (keep) return `${KEEP_TEXT[keep].what.toLowerCase()} ${KEEP_TEXT[keep].when}`
   if (e.kind === 'points') return `${e.points > 0 ? '+' : '−'}${plural(Math.abs(e.points), 'point')}`
   if (e.kind === 'steal') return `vole ${plural(e.points, 'point')}`
   return e.kind === 'respin' ? 'relance' : 'rien d’automatique'
@@ -42,7 +48,6 @@ const TONES: { id: WheelTone; label: string; on: string }[] = [
   { id: 'neutral', label: 'Neutre', on: 'bg-cream text-velvet' },
   { id: 'malus', label: 'Malus', on: 'bg-red-400 text-velvet' },
 ]
-const AUTO_COLOR: Record<WheelTone, string> = { bonus: '#B3203A', neutral: '#F4E6CC', malus: '#16070b' }
 
 const noop = () => () => {}
 
@@ -55,7 +60,7 @@ export function WheelEditor({ initial, versions: initialVersions }: { initial: W
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
   const [versions, setVersions] = useState(initialVersions)
   const [open, setOpen] = useState<string | null>(null)
-  const [preview, setPreview] = useState<Pick<WheelPreviewState, 'view' | 'media' | 'run'>>({ view: 'tv', media: 0 })
+  const [preview, setPreview] = useState<Pick<WheelPreviewState, 'view' | 'media' | 'run' | 'replay'>>({ view: 'tv', media: 0 })
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
   const dirty = JSON.stringify(config) !== saved
@@ -99,7 +104,7 @@ export function WheelEditor({ initial, versions: initialVersions }: { initial: W
     setOpen(id)
   }
   function remove(c: WheelCase) {
-    if (!window.confirm(`Supprimer la case « ${c.label} » ? Sa photo et son son seront effacés quand tu enregistreras.`)) return
+    if (!window.confirm(`Supprimer la case « ${c.label} » ? Ses photos et son son seront effacés quand tu enregistreras.`)) return
     change({ ...config, cases: config.cases.filter((x) => x.id !== c.id) })
   }
   /** Fait tourner la roue d'essai, sur une case précise ou au hasard. */
@@ -146,6 +151,9 @@ export function WheelEditor({ initial, versions: initialVersions }: { initial: W
         <PreviewFrame view={preview.view} />
         <div className="flex flex-wrap gap-2">
           <button type="button" className={btn} onClick={() => tryOut()}>▶ Essayer la roue</button>
+          {preview.run && preview.view === 'tv' ? (
+            <button type="button" className={soft} onClick={() => setPreview((p) => ({ ...p, replay: (p.replay ?? 0) + 1 }))}>🔊 Rejouer le son</button>
+          ) : null}
           {(['tv', 'phone'] as const).map((view) => (
             <button key={view} type="button" aria-pressed={preview.view === view} onClick={() => setPreview((p) => ({ ...p, view, run: undefined }))} className={`${soft} ${preview.view === view ? 'bg-gold/25' : ''}`}>
               {view === 'tv' ? '📺 Télé' : '📱 Téléphone'}
@@ -161,13 +169,15 @@ export function WheelEditor({ initial, versions: initialVersions }: { initial: W
         <Stepper label="Durée de la rotation (secondes)" value={config.seconds} min={L.minSeconds} max={L.maxSeconds} onChange={(seconds) => change({ ...config, seconds })} />
         <Toggle label="Une case sortie quitte la roue" hint="Elle est rayée dans la liste, pour toute la partie." on={config.removeDrawn} onChange={(removeDrawn) => change({ ...config, removeDrawn })} />
         <Toggle label="Chacun son tour" hint="Qui a lancé la roue attend que tous ses coéquipiers l’aient lancée. L’animateur peut toujours la lancer à leur place." on={config.oneEach} onChange={(oneEach) => change({ ...config, oneEach })} />
+        <Toggle label="🤫 Roue secrète" hint="La liste montre seulement le nom des cases. Ce qui se passe ne s’affiche que quand la case sort." on={config.secret !== false} onChange={(secret) => change({ ...config, secret })} />
       </div>
 
       <h2 className="mt-4 text-2xl font-bold text-gold">🎡 Les cases ({total} sur la roue)</h2>
-      <p className="text-cream/80">Touche une case pour tout changer dedans. L’ordre est celui du disque, en partant du haut.</p>
+      <p className="text-cream/80">Touche une case pour changer son nom, ses photos, son son, ses points… L’ordre est celui du disque, en partant du haut.</p>
       <ul className="flex flex-col gap-2">
         {config.cases.map((c, i) => {
-          const version = versions[wheelSlot(c.id)]
+          const thumb = versions[wheelDiskSlot(c.id)] === undefined ? wheelSlot(c.id) : wheelDiskSlot(c.id)
+          const version = versions[thumb]
           const isOpen = open === c.id
           return (
             <li key={c.id} className={`flex flex-col gap-3 rounded-2xl border p-2 ${isOpen ? 'border-gold bg-white/10' : 'border-gold/30 bg-white/5'}`}>
@@ -176,12 +186,12 @@ export function WheelEditor({ initial, versions: initialVersions }: { initial: W
                   <span className="flex size-12 shrink-0 items-center justify-center text-3xl leading-none">
                     {version === undefined ? c.emoji : (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={ambianceUrl(wheelSlot(c.id), version)} alt="" className="size-12 rounded-full object-cover ring-2 ring-gold/70" />
+                      <img src={ambianceUrl(thumb, version)} alt="" className="size-12 rounded-full object-cover ring-2 ring-gold/70" />
                     )}
                   </span>
                   <span className="min-w-0">
                     <span className={`block break-words text-lg font-bold leading-tight ${c.tone === 'bonus' ? 'text-emerald-300' : c.tone === 'malus' ? 'text-red-300' : 'text-cream'}`}>{c.label || 'Sans nom'}{c.count > 1 ? ` ×${c.count}` : ''}</span>
-                    <span className="block text-sm leading-snug text-cream/70">{effectSummary(c.effect)} · {c.count} chance{c.count > 1 ? 's' : ''} sur {total}</span>
+                    <span className="block text-sm leading-snug text-cream/70">{effectSummary(c)} · {c.count} chance{c.count > 1 ? 's' : ''} sur {total} · {versions[wheelSoundSlot(c.id)] !== undefined ? '🔊 son' : <span className="text-cream/45">🔇 {c.effect.kind === 'points' && c.effect.points < 0 ? 'son « Points perdus »' : 'sans son'}</span>}</span>
                   </span>
                 </button>
                 <button type="button" className={small} disabled={i === 0} aria-label={`Monter ${c.label}`} onClick={() => move(i, -1)}>↑</button>
@@ -250,19 +260,26 @@ function CaseFields({ value: c, versions, onMedia, onChange, onTry, onRemove }: 
   onTry: () => void
   onRemove: () => void
 }) {
-  const picture = wheelSlot(c.id)
+  const big = wheelSlot(c.id)
+  const disk = wheelDiskSlot(c.id)
   const sound = wheelSoundSlot(c.id)
-  const kind = effectId(c.effect)
+  const kind = effectId(c)
   return (
     <div className="flex flex-col gap-4 p-2">
       <TextField label="Nom (dans la liste, et en grand quand elle sort)" value={c.label} max={L.label} onChange={(label) => onChange({ label })} />
-      <TextField label="Ce qui se passe, en une phrase" value={c.detail} max={L.detail} placeholder="rien" onChange={(detail) => onChange({ detail })} />
+      <TextField label="Ce qui se passe, en une phrase (secret jusqu’à ce que la case sorte, si la roue est secrète)" value={c.detail} max={L.detail} placeholder="rien" onChange={(detail) => onChange({ detail })} />
+      <PictureCard key={disk} slot={disk} title="🎡 Photo sur la roue" when="Petite, en rond, sur la roue et dans la liste : un visage bien au centre. Une image nettement plus large que haute est montrée entière, dans un cadre."
+        version={versions[disk]} origin={<Borrowed slot={big} version={versions[big]} emoji={c.emoji} />} onChange={onMedia(disk)} />
+      <PictureCard key={big} slot={big} title="🖼️ Photo en grand, quand la case sort" when="À côté de la roue sur la télé, et sur les téléphones. Elle est montrée entière."
+        version={versions[big]} origin={<Borrowed slot={disk} version={versions[disk]} emoji={c.emoji} />} onChange={onMedia(big)} />
+      <SoundCard key={sound} slot={sound} title="🔊 Son ou musique" when={kind === 'loss' ? 'Joué sur la télé quand la roue s’arrête dessus, 30 secondes au plus. Sans lui : le son « Points perdus ».' : 'Joué sur la télé quand la roue s’arrête dessus, 30 secondes au plus. Un MP3, ou une vidéo dont on garde le son : tu choisis le passage.'}
+        custom={versions[sound] !== undefined} onChange={onMedia(sound)} />
       <Field label="Ce que l’appli fait toute seule">
         <select
           value={kind}
           onChange={(e) => {
             const id = e.target.value as EffectId
-            onChange({ effect: makeEffect(id, effectPoints(c.effect)), ...(id === 'gain' || id === 'steal' ? { tone: 'bonus' as const } : id === 'loss' ? { tone: 'malus' as const } : {}) })
+            onChange({ effect: makeEffect(id, effectPoints(c.effect)), ...(['gain', 'steal', 'double', 'vie'].includes(id) ? { tone: 'bonus' as const } : id === 'loss' || id === 'vie-perdue' ? { tone: 'malus' as const } : {}) })
           }}
           className={`${field} w-full`}
         >
@@ -281,20 +298,28 @@ function CaseFields({ value: c, versions, onMedia, onChange, onTry, onRemove }: 
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Couleur sur la roue">
-          <input type="color" value={c.color ?? AUTO_COLOR[c.tone]} onChange={(e) => onChange({ color: e.target.value })} className="h-12 w-20 rounded-xl bg-bordeaux p-1" />
+          <input type="color" value={wheelColor(c)} onChange={(e) => onChange({ color: e.target.value })} className="h-12 w-20 rounded-xl bg-bordeaux p-1" />
         </Field>
         {c.color ? <button type="button" className={soft} onClick={() => onChange({ color: undefined })}>↺ Automatique</button> : <p className="pb-3 text-sm text-cream/60">automatique, selon le genre</p>}
       </div>
       <TextField label="Emoji (montré tant qu’il n’y a pas de photo)" value={c.emoji} max={L.emoji} onChange={(emoji) => onChange({ emoji })} />
-      <PictureCard key={picture} slot={picture} title="📷 Photo" when="En rond sur la roue : mets le visage au centre. Une image nettement plus large que haute est montrée entière, dans un cadre."
-        version={versions[picture]} origin={<span className="text-6xl leading-none">{c.emoji}</span>} onChange={onMedia(picture)} />
-      <SoundCard key={sound} slot={sound} title="🔊 Son" when={kind === 'loss' ? 'Joué quand la roue s’arrête dessus. Sans lui : le son « Points perdus ».' : 'Joué quand la roue s’arrête dessus.'}
-        custom={versions[sound] !== undefined} onChange={onMedia(sound)} />
       <div className="flex flex-wrap gap-2">
         <button type="button" className={soft} onClick={onTry}>▶ La voir sortir</button>
         <button type="button" className="min-h-12 rounded-2xl border border-red-300/60 px-4 py-2 font-bold text-red-300 active:bg-white/10" onClick={onRemove}>🗑 Supprimer</button>
       </div>
     </div>
+  )
+}
+
+/** Emplacement vide : ce qui est montré à la place, l'autre photo de la case ou son emoji. */
+function Borrowed({ slot, version, emoji }: { slot: AmbianceSlot; version?: number; emoji: string }) {
+  if (version === undefined) return <span className="text-6xl leading-none">{emoji}</span>
+  return (
+    <span className="flex h-full w-full flex-col items-center justify-center gap-1">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={ambianceUrl(slot, version)} alt="" className="min-h-0 w-full flex-1 rounded-xl object-contain opacity-50" />
+      <span className="text-center text-xs leading-tight text-cream/70">la même que l’autre</span>
+    </span>
   )
 }
 

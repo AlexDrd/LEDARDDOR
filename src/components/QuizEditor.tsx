@@ -1,5 +1,6 @@
 'use client'
 
+import { PROGRAMME_LABEL, isProgramme } from '@/formats/intros'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { setQuizItems } from '@/app/atelier/actions'
@@ -21,8 +22,8 @@ const DRAW_BUTTONS: { format: FormatId; count: number; label: string }[] = [
   { format: 'drapeaux', count: 6, label: '+ 6 drapeaux' },
   { format: 'raciste', count: 3, label: '+ 3 têtes (Le jeu du raciste)' },
   { format: 'juste-prix', count: 1, label: '+ 1 Juste Prix' },
-  { format: 'classement', count: 1, label: '+ 1 Classement' },
-  { format: 'comparaison', count: 1, label: '+ 1 Comparaison' },
+  { format: 'classement', count: 1, label: '+ 1 RANK MOI ÇA' },
+  { format: 'comparaison', count: 1, label: '+ 1 LA TAILLE, ÇA COMPTE ?' },
   { format: 'duel', count: 1, label: '+ 1 Duel' },
   { format: 'swap-face', count: 1, label: '+ 1 Swap Face' },
 ]
@@ -157,7 +158,7 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
 
   const describe = (it: Item) =>
     it.kind === 'question' ? (byId.get(it.questionId ?? '')?.label ?? 'Question supprimée')
-      : it.kind === 'scores' ? 'Pause Scores' : `Titre : ${it.label ?? ''}`
+      : it.kind === 'scores' ? 'Pause Scores' : isProgramme(it.label) ? '📜 Au programme : présentation des jeux du quiz, un par un' : `Titre : ${it.label ?? ''}`
   const usedNote = (c: QuestionChoice) => (c.usedIn.length ? ` (déjà dans : ${c.usedIn.join(', ')})` : '')
   /** Dans un tableau : le libellé sans le nom du jeu (« Irlande » plutôt que « Drapeaux : Irlande »). */
   const shortLabel = (it: Item) => describe(it).replace(/^[^:]+ : /, '')
@@ -339,7 +340,16 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Texte du titre" aria-label="Texte du titre" className={`${field} flex-1`} />
           <button type="button" disabled={!title.trim()} onClick={() => { edit([...items, { kind: 'title', label: title.trim() }]); setTitle('') }} className={btn}>Ajouter un titre</button>
         </div>
-        <button type="button" onClick={() => edit([...items, { kind: 'scores', label: 'Scores' }])} className={`${btn} self-start`}>Ajouter une pause Scores</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => edit([...items, { kind: 'scores', label: 'Scores' }])} className={btn}>Ajouter une pause Scores</button>
+          {items.some((it) => it.kind === 'title' && isProgramme(it.label)) ? null : (
+            // Après le titre d'ouverture s'il y en a un, sinon tout au début.
+            <button type="button" title="Présente les jeux du quiz un par un, puis la roue" className={btn}
+              onClick={() => { const at = items[0]?.kind === 'title' ? 1 : 0; edit([...items.slice(0, at), { kind: 'title', label: PROGRAMME_LABEL }, ...items.slice(at)]) }}>
+              Ajouter « Au programme »
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-4">

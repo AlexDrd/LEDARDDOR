@@ -57,10 +57,52 @@ async function setup(quiz: QuizItemRow[] = items): Promise<Ctx> {
 }
 const act = (t: Parameters<typeof hostAction>[2]) => hostAction(c.d, c.code, t)
 const toQ1 = async () => { await act({ type: 'start' }); await act({ type: 'next' }) } // title -> q1 step 0
+/** Annonce du deuxième jeu : les joueurs peuvent invoquer la roue. */
+const toSecondGame = async () => {
+  const loadWheel = c.d.loadWheel
+  c = await setup([...items.slice(0, 3), {
+    id: ids.q2, position: 3, kind: 'question', label: null,
+    question: { id: qids.q2, format: 'drapeaux', points: 1, content: { countryCode: 'ie', country: 'Irlande', aliases: [], flagImage: 'ie.png' } },
+  }])
+  c.d.introScreens = true
+  c.d.loadWheel = loadWheel
+  await act({ type: 'start' })
+  for (let i = 0; i < 30; i++) {
+    const cur = (await getPublicSnapshot(c.d, c.code)).current
+    if (cur?.intro?.format === 'drapeaux') return
+    if (cur?.round?.status === 'open') await submitAnswer(c.d, c.code, c.a1, ANSWER)
+    await act({ type: 'next' })
+  }
+  throw new Error('deuxième jeu introuvable')
+}
 
 beforeEach(async () => { c = await setup() })
 
 describe('game-service', () => {
+  it('« Au programme » : un jeu de plus à chaque « Suivant », puis la première question', async () => {
+    c = await setup([{ ...items[0], label: 'Au programme' }, ...items.slice(1)])
+    c.d.introScreens = true
+    const shown = async () => (await getPublicSnapshot(c.d, c.code)).current?.programme
+    await act({ type: 'start' })
+    expect(await shown()).toEqual({ total: 2, shown: [] })
+    await act({ type: 'next' })
+    expect((await shown())?.shown.map((g) => g.title)).toEqual(['Swap Face'])
+    await act({ type: 'next' })
+    expect((await shown())?.shown.map((g) => g.title)).toEqual(['Swap Face', 'La Roue de la Fortune'])
+    await act({ type: 'next' })
+    expect((await getPublicSnapshot(c.d, c.code)).current).toMatchObject({ kind: 'intro', label: 'Swap Face' })
+    await act({ type: 'prev' })
+    expect((await shown())?.shown).toHaveLength(2)
+  })
+  it('dit à l’animateur, et à lui seul, quel quiz est joué', async () => {
+    expect((await getHostSnapshot(c.d, c.code)).quizTitle).toBeNull()
+    c.store.seedQuiz(quizId, items, 'Quiz de Noël')
+    expect((await getHostSnapshot(c.d, c.code)).quizTitle).toBe('Quiz de Noël')
+    expect(JSON.stringify([await getPublicSnapshot(c.d, c.code), await getPlayerSnapshot(c.d, c.code, c.a1)])).not.toContain('Quiz de Noël')
+    vi.spyOn(c.store, 'getQuizTitles').mockRejectedValueOnce(new Error('panne'))
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+    expect((await getHostSnapshot(c.d, c.code)).quizTitle).toBeNull() // la télécommande marche quand même
+  })
   it('crée une partie avec un code de 4 lettres', () => {
     expect(c.code).toMatch(/^[A-Z]{4}$/)
   })
@@ -459,7 +501,7 @@ describe('roue des jokers', () => {
     // La case tirée n'est plus sur la roue, pour personne ; les autres gardent leur ordre.
     expect((await pub()).wheel!.pool).toEqual(WHEEL_SEGMENTS.map((_, i) => i).filter((i) => i !== idOf('plus2')))
   })
-  it('relance : la roue revient sans cette case, le tirage suivant ne compte pas', async () => {
+  it('relance : la roue revient avec cette case, le tirage suivant ne compte pas', async () => {
     await toQ1()
     await act({ type: 'wheelOpen', teamId: c.teamA })
     await act({ type: 'wheelSpin', spin: 1 })
@@ -467,7 +509,7 @@ describe('roue des jokers', () => {
     await act({ type: 'wheelRespin', spin: 1 })
     let s = await pub()
     expect(s.wheel).toMatchObject({ spin: 2, segment: null, respin: true })
-    expect(s.wheel!.pool).not.toContain(idOf('relance'))
+    expect(s.wheel!.pool).toContain(idOf('relance'))
     await act({ type: 'wheelSpin', spin: 2 })
     s = await pub()
     expect(s.wheelSpins).toEqual({ [c.teamA]: 1 })
@@ -750,6 +792,36 @@ describe('effets d’ambiance', () => {
     await act({ type: 'horn' })
     expect((await pub()).fx?.horn?.n).toBe(1)
   })
+  it('son de la case rejoué : jamais pendant la rotation, mais encore après avoir rangé la roue', async () => {
+    await toQ1()
+    await act({ type: 'wheelSound' })
+    expect((await pub()).fx?.replay).toBeUndefined()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await act({ type: 'wheelSpin', spin: 1 })
+    await act({ type: 'wheelSound' })
+    expect((await pub()).fx?.replay).toBeUndefined()
+    const { wheelLast } = await pub()
+    expect(wheelLast).toBeTruthy()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000)
+    await act({ type: 'wheelSound' })
+    await act({ type: 'wheelClose' })
+    await act({ type: 'wheelSound' })
+    expect((await pub()).fx?.replay).toMatchObject({ n: 2, case: wheelLast })
+    vi.restoreAllMocks()
+  })
+  it('table à sons : la case choisie se joue même pendant la rotation ; une case inconnue, jamais', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    await act({ type: 'wheelSound', case: 'plus1' })
+    expect((await pub()).fx?.replay).toMatchObject({ n: 1, case: 'plus1' })
+    await act({ type: 'wheelSpin', spin: 1 })
+    await act({ type: 'wheelSound', case: 'vol' })
+    expect((await pub()).fx?.replay).toMatchObject({ n: 2, case: 'vol' })
+    await act({ type: 'wheelSound', case: 'inconnue' })
+    expect((await pub()).fx?.replay?.n).toBe(2)
+    await act({ type: 'wheelSound', case: null })
+    expect((await pub()).fx?.replay).toMatchObject({ n: 3, case: '' })
+  })
   it('mauvaise réponse montrée avec le singe, puis pause', async () => {
     c.d.wrongFx = () => 0
     await toQ1()
@@ -784,6 +856,97 @@ describe('effets d’ambiance', () => {
     expect((await pub()).fx?.wrong).toMatchObject({ n: 3, text: '', everywhere: true })
     expect(await submitAnswer(c.d, c.code, c.a1, 'Allemagne')).toBe('won')
     expect((await pub()).fx?.wrong?.n).toBe(3)
+  })
+})
+
+describe('bonus de la roue gardés pour plus tard', () => {
+  const pub = () => getPublicSnapshot(c.d, c.code)
+  const scoreOf = async (id: string) => (await pub()).teams.find((t) => t.id === id)!.score
+  const duel = (id: string, position: number, content: unknown): QuizItemRow => ({ id, position, kind: 'question', label: null, question: { id: crypto.randomUUID(), format: 'duel', points: 3, content } })
+  const faces = Array.from({ length: 4 }, (_, i) => ({ name: `N${i}`, image: `${i}.png` }))
+  const quiz: QuizItemRow[] = [
+    items[0], items[1],
+    duel('calcul', 2, { variant: 'calcul', lives: 3, calcs: [{ q: '1+1', a: '2' }] }),
+    duel('mots', 3, { variant: 'orthographe', lives: 2, words: ['un', 'deux', 'trois', 'quatre', 'cinq'] }),
+    { ...items[3], position: 4 },
+    duel('visages', 5, { variant: 'visages', lives: 1, faces, seconds: 10 }),
+  ]
+  beforeEach(async () => {
+    c = await setup(quiz)
+    c.d.introScreens = true
+    await act({ type: 'start' })
+  })
+  /** L'équipe tombe sur cette case, la roue est rangée. */
+  async function draw(teamId: string, id: string) {
+    await act({ type: 'wheelOpen', teamId })
+    const { spin } = (await pub()).wheel!
+    await act({ type: 'wheelSpin', spin })
+    const g = (await c.store.getGameByCode(c.code))!
+    const segment = WHEEL_SEGMENTS.findIndex((x) => x.id === id)
+    await c.store.updateGameState(g.id, g.version, { ...g.state, wheel: { ...g.state.wheel!, segment } })
+    await act({ type: 'wheelClose' })
+  }
+  const indexOf = async (id: string) => {
+    const s = await getHostSnapshot(c.d, c.code)
+    for (let i = 0; i < s.total; i++) {
+      await act({ type: 'goTo', index: i })
+      if ((await pub()).current?.itemId === id) return i
+    }
+    throw new Error(id)
+  }
+  const to = async (id: string) => act({ type: 'goTo', index: await indexOf(id) })
+
+  it('une vie de plus : montrée jusqu’au prochain duel à vies, comptée dans ce duel, puis disparue', async () => {
+    await draw(c.teamA, 'bouclier')
+    expect((await pub()).held).toEqual([expect.objectContaining({ teamId: c.teamA, keep: 'vie', case: 'bouclier', now: false, game: 'Duel d’orthographe' })])
+    await to('calcul') // course sans vies : le bonus attend
+    expect((await pub()).held).toMatchObject([{ now: false }])
+    await to('mots')
+    expect((await pub()).held).toMatchObject([{ now: true }])
+    expect((await pub()).current!.view!.data.teamLives).toEqual({ [c.teamA]: 3, [c.teamB]: 2 })
+    await act({ type: 'next' })
+    const lives = async () => Object.fromEntries((await pub()).current!.round!.duel!.teams.map((t) => [t.teamId, t.lives]))
+    expect(await lives()).toEqual({ [c.teamA]: 3, [c.teamB]: 2 })
+    for (let n = 0; n < 4; n++) await act({ type: 'duelJudge', ok: false, expected: n })
+    expect(await lives()).toEqual({ [c.teamA]: 1, [c.teamB]: 0 })
+    expect((await pub()).current!.round!.duel!.winnerTeamId).toBe(c.teamA)
+    expect(await scoreOf(c.teamA)).toBe(3)
+    await to('visages')
+    expect((await pub()).held).toEqual([])
+    expect((await pub()).current!.view!.data.teamLives).toBeUndefined()
+  })
+  it('une vie de moins dans un duel à une seule vie : les autres en ont une de plus', async () => {
+    await to(ids.q2)
+    await draw(c.teamB, 'coeur')
+    await to('visages')
+    expect((await pub()).held).toMatchObject([{ teamId: c.teamB, keep: 'vie-perdue', now: true }])
+    expect((await pub()).current!.view!.data.teamLives).toEqual({ [c.teamA]: 2, [c.teamB]: 1 })
+  })
+  it('points doublés : pour cette équipe, dans le jeu annoncé seulement', async () => {
+    await act({ type: 'goTo', index: (await indexOf('mots')) - 1 }) // annonce du duel
+    await draw(c.teamA, 'double')
+    expect((await pub()).held).toMatchObject([{ keep: 'double', now: false, game: 'Duel d’orthographe' }])
+    await act({ type: 'next' })
+    await act({ type: 'next' })
+    for (const [n, ok] of [true, false, true, false].entries()) await act({ type: 'duelJudge', ok, expected: n })
+    expect((await pub()).held).toMatchObject([{ now: true }])
+    expect(await scoreOf(c.teamA)).toBe(6)
+    expect(await scoreOf(c.teamB)).toBe(0)
+    await to(ids.q2)
+    expect((await pub()).held).toEqual([])
+    while ((await pub()).current!.round?.status !== 'open') await act({ type: 'next' })
+    await submitAnswer(c.d, c.code, c.a1, 'Elon MACRON')
+    expect(await scoreOf(c.teamA)).toBe(7)
+  })
+  it('l’autre équipe ne profite pas du double ; l’animateur peut retirer un bonus', async () => {
+    await act({ type: 'next' }) // annonce du premier jeu
+    await draw(c.teamB, 'double')
+    while ((await pub()).current!.round?.status !== 'open') await act({ type: 'next' })
+    await submitAnswer(c.d, c.code, c.a1, ANSWER)
+    expect(await scoreOf(c.teamA)).toBe(1)
+    const [{ id }] = (await pub()).held!
+    await act({ type: 'heldRemove', id })
+    expect((await pub()).held).toEqual([])
   })
 })
 
@@ -822,7 +985,7 @@ describe('roue réglée dans l’Atelier', () => {
   })
   it('nombre de tours réglé : l’équipe ne peut plus invoquer la roue', async () => {
     c.d.loadWheel = async () => custom(1)
-    await act({ type: 'start' })
+    await toSecondGame()
     expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true)
     expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
     await act({ type: 'wheelClose' })
@@ -893,20 +1056,45 @@ describe('roue lancée par un joueur', () => {
     expect(await playerWheel(c.d, c.code, c.a1, 2, 'close')).toBe(false)
     expect((await pub()).wheel).not.toBeNull()
   })
-  it('invoquée par un joueur entre deux questions seulement', async () => {
-    await act({ type: 'start' }) // écran titre
-    expect(await playerWheel(c.d, c.code, c.b1, 0, 'open')).toBe(true)
+  it('invoquée par un joueur à l’annonce d’un jeu seulement : jamais par-dessus une réponse, les scores ou un tableau', async () => {
+    const calls = () => playerWheel(c.d, c.code, c.b1, 0, 'open')
+    const tried: string[] = []
+    await toSecondGame()
+    while ((await pub()).current!.kind !== 'title') await act({ type: 'prev' })
+    for (let i = 0; i < 30; i++) {
+      const cur = (await pub()).current!
+      if (cur.intro?.format === 'drapeaux') break
+      tried.push(cur.kind)
+      expect(await calls()).toBe(false)
+      await act({ type: 'next' })
+    }
+    expect(new Set(tried)).toEqual(new Set(['title', 'intro', 'question', 'scores'])) // l'annonce du premier jeu : pas encore
+    expect((await pub()).wheelReady).toBe(true)
+    expect(await calls()).toBe(true)
     expect((await pub()).wheel).toMatchObject({ teamId: c.teamB, calledBy: 'b1', segment: null })
     expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false) // déjà une roue à l'écran
-    await act({ type: 'next' }) // question en cours
-    expect((await pub()).current!.kind).toBe('question')
-    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
-    expect(await submitAnswer(c.d, c.code, c.a1, ANSWER)).toBe('won')
-    while ((await pub()).current!.step < (await pub()).current!.steps - 1) await act({ type: 'next' })
-    expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true) // réponse dévoilée
+    await act({ type: 'wheelClose' })
+    await act({ type: 'next' })
+    expect((await pub()).current).toMatchObject({ kind: 'intro', intro: { board: { number: 1 } } }) // tableau vide : le jeu a commencé
+    expect(await calls()).toBe(false)
+  })
+  it('présentée par l’animateur dès le salon : personne ne la lance, rien n’est compté, elle s’en va quand la partie commence', async () => {
+    await act({ type: 'wheelShow' })
+    const w = (await pub()).wheel!
+    expect(w).toMatchObject({ show: true, teamId: '', segment: null })
+    expect(w.pool).toHaveLength(WHEEL_SEGMENTS.length)
+    await act({ type: 'wheelSpin', spin: w.spin })
+    expect(await playerWheel(c.d, c.code, c.a1, w.spin, 'spin')).toBe(false)
+    expect(await playerWheel(c.d, c.code, c.a1, w.spin, 'close')).toBe(false)
+    expect((await pub()).wheel).toEqual(w)
+    await act({ type: 'start' })
+    expect((await pub()).wheel).toBeNull()
+    await act({ type: 'wheelShow' }) // aussi sur l'écran titre
+    await act({ type: 'wheelClose' })
+    expect(await pub()).toMatchObject({ wheel: null, wheelSpins: {} })
   })
   it('bloquée par l’animateur : les téléphones ne peuvent plus rien, lui oui', async () => {
-    await act({ type: 'start' })
+    await toSecondGame()
     await act({ type: 'wheelLock', locked: true })
     expect((await pub()).wheelLocked).toBe(true)
     expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(false)
@@ -917,7 +1105,7 @@ describe('roue lancée par un joueur', () => {
     expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
   })
   it('plus de tour restant : plus d’invocation', async () => {
-    await act({ type: 'start' })
+    await toSecondGame()
     for (let i = 1; i <= 3; i++) {
       expect(await playerWheel(c.d, c.code, c.a1, 0, 'open')).toBe(true)
       expect(await playerWheel(c.d, c.code, i % 2 ? c.a1 : c.a2, i, 'spin')).toBe(true)
@@ -945,12 +1133,12 @@ describe('réactions, cris d’équipe et ambiance', () => {
   it('une réaction ne part qu’une fois la réponse tombée', async () => {
     await toQ1()
     expect((await getPublicSnapshot(c.d, c.code)).reactionsOpen).toBe(false)
-    expect(await sendReaction(c.d, c.code, c.a1, 'reaction-rire')).toBe(false)
+    expect(await sendReaction(c.d, c.code, c.a1, [{ reaction: 'reaction-rire', n: 1 }])).toBe(false)
     await submitAnswer(c.d, c.code, c.a1, ANSWER)
     expect((await getPublicSnapshot(c.d, c.code)).reactionsOpen).toBe(true)
-    expect(await sendReaction(c.d, c.code, c.b1, 'reaction-tomate')).toBe(true)
-    expect(sent()).toEqual([{ topic: fxTopic(c.code), event: 'reaction', payload: { reaction: 'reaction-tomate', nickname: 'b1', teamId: c.teamB } }])
-    await expect(sendReaction(c.d, c.code, 'inconnu', 'reaction-rire')).rejects.toThrow('introuvable')
+    expect(await sendReaction(c.d, c.code, c.b1, [{ reaction: 'reaction-tomate', n: 1 }])).toBe(true)
+    expect(sent()).toEqual([{ topic: fxTopic(c.code), event: 'reaction', payload: { who: expect.stringMatching(/^[\w-]{10}$/), taps: [{ reaction: 'reaction-tomate', n: 1 }] } }]) // anonyme : ni pseudo ni équipe
+    await expect(sendReaction(c.d, c.code, 'inconnu', [{ reaction: 'reaction-rire', n: 1 }])).rejects.toThrow('introuvable')
   })
 
   it('l’animateur coupe les réactions', async () => {
@@ -958,9 +1146,9 @@ describe('réactions, cris d’équipe et ambiance', () => {
     await submitAnswer(c.d, c.code, c.a1, ANSWER)
     await act({ type: 'ambiance', key: 'reactions', on: false })
     expect((await getPublicSnapshot(c.d, c.code)).reactionsOpen).toBe(false)
-    expect(await sendReaction(c.d, c.code, c.b1, 'reaction-rire')).toBe(false)
+    expect(await sendReaction(c.d, c.code, c.b1, [{ reaction: 'reaction-rire', n: 1 }])).toBe(false)
     await act({ type: 'ambiance', key: 'reactions', on: true })
-    expect(await sendReaction(c.d, c.code, c.b1, 'reaction-rire')).toBe(true)
+    expect(await sendReaction(c.d, c.code, c.b1, [{ reaction: 'reaction-rire', n: 1 }])).toBe(true)
   })
 
   it('une mauvaise réponse prévient la télé sans dire laquelle', async () => {
@@ -990,12 +1178,13 @@ describe('réactions, cris d’équipe et ambiance', () => {
     await setTeamJingle(c.d, c.code, c.b1, cry)
     await act({ type: 'ambiance', key: 'ascenseur', on: false })
     await act({ type: 'elevatorVolume', volume: 40 })
+    await act({ type: 'soundVolume', volume: 60 })
     await act({ type: 'calcPhones', on: true })
     await act({ type: 'start' })
     await act({ type: 'end' })
     const { code } = await startNextGame(c.d, c.code, quizId)
     const next = await getPublicSnapshot(c.d, code)
-    expect(next.ambiance).toEqual({ ascenseur: false, ascenseurVolume: 40 })
+    expect(next.ambiance).toEqual({ ascenseur: false, ascenseurVolume: 40, volume: 60 })
     expect(next.calcPhones).toBe(true)
     expect(next.jingles).toEqual({ [next.teams[1].id]: expect.objectContaining({ file: c.teamB, by: 'b1' }) })
   })

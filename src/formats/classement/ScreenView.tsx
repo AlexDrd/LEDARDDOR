@@ -3,7 +3,7 @@ import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
 import { formatDisplayNumber } from '../comparaison/parse-number'
-import { isRightAt, parseOrder, valueUnit, wrongAt } from './definition'
+import { picksAt, valueUnit } from './definition'
 import { TeamDot } from '@/components/TeamDot'
 
 interface Item { id: string; name: string; image: string }
@@ -36,62 +36,40 @@ function Thumb({ item, className = thumbClass }: { item: Item; className?: strin
 type Results = NonNullable<NonNullable<ScreenViewProps['round']>['team']>['results']
 
 /**
- * Pastilles des équipes qui avaient mis cet élément à ce rang (une égalité de valeur compte aussi,
- * comme dans le calcul des points).
+ * Ce que chaque équipe avait mis à ce rang, en miniature à droite de la bonne réponse, sa pastille en haut de l'image.
+ * Toujours dans l'ordre des équipes : on suit la même d'une rangée à l'autre. Contour vert : bien placé (égalités comprises).
  */
-function RightHere({ teams, results, rank, revealed }: {
-  teams: TeamView[]; results: Results; rank: number; revealed: Revealed[]
-}) {
-  if (!results) return null
-  const right = results.flatMap((res) => {
-    const ok = res.answer !== null && isRightAt(parseOrder(res.answer), rank, revealed)
-    const t = ok ? teams.find((x) => x.id === res.teamId) : undefined
-    return t ? [t] : []
-  })
-  if (right.length === 0) return null
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-1" aria-label={`Bien placé par ${right.map((t) => t.name).join(', ')}`}>
-      {right.map((t) => (
-        <span
-          key={t.id}
-          title={t.name}
-          className="flex h-[3vh] w-[3vh] items-center justify-center rounded-full text-[1.7vh] font-black leading-none text-cream ring-1 ring-cream/60"
-          style={{ backgroundColor: t.color }}
-        >
-          ✓
-        </span>
-      ))}
-    </span>
-  )
-}
-
-/**
- * Ce que les autres équipes avaient mis à ce rang, en miniature à droite de la bonne réponse,
- * avec leur pastille en haut de l'image (deux équipes, même erreur : une seule miniature, deux pastilles).
- */
-function WrongHere({ teams, results, rank, revealed, items, wide }: {
+function TeamPicks({ teams, results, rank, revealed, items, wide }: {
   teams: TeamView[]; results: Results; rank: number; revealed: Revealed[]; items: Item[]
   /** Une seule colonne de cases : toute la place en largeur, les miniatures se suivent sur une ligne. */
   wide: boolean
 }) {
-  const wrong = wrongAt(results ?? [], rank, revealed).flatMap((w) => { const item = items.find((i) => i.id === w.id); return item ? [{ item, teamIds: w.teamIds }] : [] })
-  if (wrong.length === 0) return null
-  // Cases sur deux colonnes : miniatures empilées par deux, pour laisser la largeur au nom.
-  const rows = wide || wrong.length === 1 ? 1 : 2
+  const picks = picksAt(teams.map((t) => t.id), results ?? [], rank, revealed)
+  if (picks.length === 0) return null
+  // Cases sur deux colonnes : miniatures empilées, pour laisser la largeur au nom.
+  const rows = wide || picks.length === 1 ? 1 : picks.length === 2 || picks.length === 4 ? 2 : 3
   return (
     <ul
-      aria-label="Réponses fausses des équipes"
-      className="grid h-full shrink-0 grid-flow-col place-content-center gap-x-[0.8vw] gap-y-[1.2vh] py-[1.2vh]"
-      style={{ gridTemplateRows: `repeat(${rows}, ${rows === 1 ? '58%' : '43%'})` }}
+      aria-label="Réponses des équipes"
+      className="grid h-full shrink-0 grid-flow-col place-content-center gap-x-[0.8vw] gap-y-[1.4vh] pb-[0.6vh] pt-[1.4vh]"
+      style={{ gridTemplateRows: `repeat(${rows}, ${['58%', '40%', '25%'][rows - 1]})` }}
     >
-      {wrong.map(({ item, teamIds }) => (
-        <li key={item.id} className="relative aspect-[4/3] h-full">
-          <Thumb item={item} className="absolute inset-0 overflow-hidden rounded-lg ring-1 ring-cream/30" />
-          <span className="absolute inset-x-0 top-0 flex -translate-y-1/2 justify-center gap-1">
-            {teamIds.map((id) => { const t = teams.find((x) => x.id === id); return t ? <TeamDot key={id} team={t} mark={null} size="2.4vh" label={`${t.name} avait mis ${item.name}`} /> : null })}
-          </span>
-        </li>
-      ))}
+      {picks.map(({ teamId, id, right }) => {
+        const team = teams.find((t) => t.id === teamId)!
+        const item = items.find((i) => i.id === id)
+        return (
+          <li key={teamId} className="relative aspect-[4/3] h-full">
+            {item ? (
+              <Thumb item={item} className={`absolute inset-0 overflow-hidden rounded-lg ${right ? 'ring-[0.35vh] ring-emerald-400' : 'ring-1 ring-cream/30'}`} />
+            ) : (
+              <span className="absolute inset-0 flex items-center justify-center rounded-lg border border-dashed border-cream/40 text-2xl font-bold text-cream/50">–</span>
+            )}
+            <span className="absolute inset-x-0 top-0 flex -translate-y-1/2 justify-center">
+              <TeamDot team={team} mark={null} size="2.2vh" label={`${team.name} : ${item ? `${item.name}${right ? ', bien placé' : ''}` : 'pas de réponse'}`} />
+            </span>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -152,8 +130,7 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                   {it ? (
                     <>
                       <Thumb item={it} />
-                      {/* Le nom en entier (il passe à la ligne au besoin), puis la valeur et son unité,
-                          et en petit les équipes qui avaient mis cet élément à ce rang. */}
+                      {/* Le nom en entier (il passe à la ligne au besoin), puis la valeur et son unité. */}
                       <div className="flex min-w-0 flex-1 flex-col justify-center gap-[0.8vh]">
                         <span className="min-w-0 text-3xl font-bold leading-tight text-cream [overflow-wrap:anywhere] [text-wrap:balance]">{it.name}</span>
                         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
@@ -161,10 +138,9 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
                             {formatDisplayNumber(it.value)}
                             {unit && valueUnit(unit) ? <span className="ml-2 text-2xl">{valueUnit(unit)}</span> : null}
                           </span>
-                          <RightHere teams={teams} results={results} rank={r} revealed={revealed} />
                         </div>
                       </div>
-                      <WrongHere teams={teams} results={results} rank={r} revealed={revealed} items={items} wide={cols === 1} />
+                      <TeamPicks teams={teams} results={results} rank={r} revealed={revealed} items={items} wide={cols === 1} />
                     </>
                   ) : (
                     <span className="text-5xl font-bold leading-none text-cream/40">?</span>

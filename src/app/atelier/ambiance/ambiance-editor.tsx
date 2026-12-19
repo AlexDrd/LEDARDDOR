@@ -1,11 +1,16 @@
 'use client'
 
 import Link from 'next/link'
+import { useRef, useState } from 'react'
 import { ambianceUrl } from '@/client/ambiance'
 import { AWKWARD_VARIANTS, AwkwardFace } from '@/components/AwkwardFace'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
-import { REACTIONS, type AmbianceVersions, type SoundSlot } from '@/lib/ambiance'
-import { PictureCard, SoundCard, card } from './cards'
+import { avatarFile, useOffered } from '@/client/avatars'
+import { REACTIONS, emptyReactions, type AmbianceVersions, type ReactionSlot, type SoundSlot } from '@/lib/ambiance'
+import { reactionIdeas } from '@/lib/avatar-groups'
+import { reactionMove } from '@/lib/reaction-moves'
+import { avatarLabel } from '@/lib/avatars'
+import { EmojiButtons, EmojiGrid, PictureCard, SoundCard, card, message, sendPicture, soft } from './cards'
 
 const SOUNDS: { slot: SoundSlot; title: string; when: string }[] = [
   { slot: 'rappel', title: '🚢 Rappel à l’ordre', when: 'Bouton « 🚢 Chut ! » en haut de la télécommande.' },
@@ -33,19 +38,126 @@ export function AmbianceEditor({ versions }: { versions: AmbianceVersions }) {
         )}
         extra={(image) => <Variants image={image ?? (versions.singe === undefined ? undefined : ambianceUrl('singe', versions.singe))} />}
       />
+      <ReactionCards initial={versions} />
+    </div>
+  )
+}
+
+function ReactionCards({ initial }: { initial: AmbianceVersions }) {
+  const [versions, setVersions] = useState(initial)
+  /** Emoji ajouté ici dans chaque place : coché dans les listes tant qu'il y reste. */
+  const [placed, setPlaced] = useState<Partial<Record<ReactionSlot, string>>>({})
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  const files = useRef<HTMLInputElement>(null)
+  const ideas = reactionIdeas(useOffered())
+  const empty = emptyReactions(versions)
+  const shown = REACTIONS.filter((r) => r.emoji || versions[r.slot] !== undefined)
+  const used = Object.values(placed).filter((id) => id !== undefined)
+
+  function changed(slot: ReactionSlot, at: number | undefined, emoji?: string) {
+    setVersions((v) => ({ ...v, [slot]: at }))
+    setPlaced((p) => {
+      const next = { ...p }
+      if (emoji) next[slot] = emoji
+      else delete next[slot]
+      return next
+    })
+  }
+
+  async function addEmoji(id: string) {
+    const slot = empty[0]
+    if (!slot) return
+    setBusy(true)
+    setNote('Envoi…')
+    try {
+      await sendPicture(slot, await avatarFile(id))
+      changed(slot, Date.now(), id)
+      setNote(`${avatarLabel(id)} : ajouté !`)
+    } catch (e) {
+      setNote(message(e))
+    }
+    setBusy(false)
+  }
+
+  async function importAll(list: File[]) {
+    setBusy(true)
+    const problems: string[] = []
+    const slots = [...empty]
+    let done = 0
+    for (const [i, f] of list.entries()) {
+      const slot = slots[0]
+      if (!slot) {
+        problems.push(`Plus de place pour : ${list.slice(i).map((x) => x.name).join(', ')}.`)
+        break
+      }
+      setNote(`Envoi ${i + 1} sur ${list.length}…`)
+      try {
+        await sendPicture(slot, f)
+        slots.shift()
+        done++
+        changed(slot, Date.now())
+      } catch (e) {
+        problems.push(`${f.name} : ${message(e)}`)
+      }
+    }
+    setNote([`${done} image${done > 1 ? 's' : ''} en place.`, ...problems].join(' '))
+    setBusy(false)
+  }
+
+  return (
+    <>
       <h2 className="mt-4 text-2xl font-bold text-gold">🍅 Réactions des joueurs</h2>
       <p className="text-cream/80">
-        Une fois la réponse tombée, les joueurs les envoient voler sur la télé. Un mème ou un visage découpé (PNG à fond
-        transparent) rend mieux, un GIF reste animé. Les réactions 4 à 6 apparaissent sur les téléphones dès qu’elles ont une image.
+        Une fois la réponse tombée, les joueurs les envoient voler sur la télé. Chaque choix est enregistré tout de suite.
       </p>
+      <section className={card} aria-label="Ajouter des réactions">
+        <div>
+          <h3 className="text-xl font-bold text-gold-light">➕ Ajouter des réactions</h3>
+          <p className="text-sm text-cream/70">
+            {shown.length} en place, {empty.length === 0 ? 'plus aucune place libre : retires-en une pour en ajouter' : `encore ${empty.length} place${empty.length > 1 ? 's' : ''}`}.
+          </p>
+        </div>
+        {empty.length > 0 ? (
+          <>
+            {ideas.length > 0 ? (
+              <>
+                <p className="font-bold text-cream">💡 Des idées : touche, c’est ajouté</p>
+                <EmojiButtons avatars={ideas} used={used} disabled={busy} onPick={(id) => void addEmoji(id)} />
+              </>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-expanded={all} className={soft} onClick={() => setAll((v) => !v)}>😀 {all ? 'Fermer la liste' : 'Voir tous les emojis'}</button>
+              <button type="button" disabled={busy} className={soft} onClick={() => files.current?.click()}>📁 Mes images (plusieurs à la fois)</button>
+            </div>
+            {all ? <EmojiGrid used={used} disabled={busy} onPick={(id) => void addEmoji(id)} /> : null}
+            <p className="text-sm text-cream/70">Un mème ou un visage découpé (PNG à fond transparent) rend mieux ; un GIF reste animé.</p>
+          </>
+        ) : null}
+        <input
+          ref={files}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            const list = [...(e.target.files ?? [])]
+            e.target.value = ''
+            if (list.length) void importAll(list)
+          }}
+        />
+        {note ? <p role="status" className="text-sm text-gold-light">{note}</p> : null}
+      </section>
       <div className="grid gap-3 sm:grid-cols-2">
-        {REACTIONS.map((r) => (
-          <PictureCard key={r.slot} slot={r.slot} title={r.label} version={versions[r.slot]}
-            when={r.slot === 'reaction-tomate' ? 'Lancée, elle s’écrase sur l’écran.' : 'Monte en flottant sur l’écran.'}
-            origin={r.emoji ? <span className="text-6xl leading-none">{r.emoji}</span> : <span className="text-4xl text-cream/40">＋</span>} />
+        {shown.map((r) => (
+          <PictureCard key={r.slot} slot={r.slot} title={r.label} emojis removable={!r.emoji} version={versions[r.slot]}
+            onChange={(at) => changed(r.slot, at)}
+            when={reactionMove(r.slot, versions[r.slot] !== undefined).text}
+            origin={<span className="text-6xl leading-none">{r.emoji}</span>} />
         ))}
       </div>
-    </div>
+    </>
   )
 }
 

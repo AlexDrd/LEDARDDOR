@@ -91,6 +91,10 @@ async function Lists() {
           <span>🔊 Sons, images et réactions de la soirée</span>
           <span aria-hidden>›</span>
         </Link>
+        <Link href="/atelier/arrivee" className={`${row} justify-between gap-3`}>
+          <span>🐵 Essayer l’arrivée d’un joueur (pseudo et emoji)</span>
+          <span aria-hidden>›</span>
+        </Link>
       </section>
     </>
   )

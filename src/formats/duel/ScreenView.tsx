@@ -13,7 +13,7 @@ import { MonkeyHead } from '@/components/theme/MonkeyHead'
 const GOLD = 'text-gold'
 const TITLES = { orthographe: 'Duel : orthographe', calcul: 'Duel : calcul mental', visages: 'Duel : grille de visages' } as const
 
-interface Data { variant?: keyof typeof TITLES; lives?: number; count?: number; seconds?: number; faces?: { image: string; name?: string }[] }
+interface Data { variant?: keyof typeof TITLES; lives?: number; count?: number; seconds?: number; /** Bonus de la roue : vies de départ par équipe (absent : `lives` pour toutes). */ teamLives?: Record<string, number>; faces?: { image: string; name?: string }[] }
 interface TeamState { teamId: string; lives: number; alive: boolean; found?: number }
 
 /**
@@ -117,7 +117,7 @@ function TeamRow({ team, state, max, turn, compact, race, many, start }: { team:
   )
 }
 
-function Teams({ states, teams, max, turnId, compact, race }: { states: TeamState[]; teams: TeamView[]; max: number; turnId: string | null; compact?: boolean; race?: boolean }) {
+function Teams({ states, teams, max, turnId, compact, race }: { states: TeamState[]; teams: TeamView[]; max: number | Record<string, number>; turnId: string | null; compact?: boolean; race?: boolean }) {
   // Cadres tous de la même taille, calés sur le nom le plus long ; au-delà d'une ligne, des rangées équilibrées.
   const perRow = compact ? 3 : 4
   const cols = Math.ceil(states.length / Math.ceil(states.length / perRow)) || 1
@@ -125,7 +125,7 @@ function Teams({ states, teams, max, turnId, compact, race }: { states: TeamStat
   const rest = states.length % cols
   return (
     <ul className="grid w-fit max-w-full shrink-0 auto-rows-fr gap-4" style={{ gridTemplateColumns: `repeat(${cols * 2}, minmax(0, 1fr))` }}>
-      {states.map((s, i) => <TeamRow key={s.teamId} team={teams.find((t) => t.id === s.teamId)} state={s} max={max} turn={s.teamId === turnId && s.alive} compact={compact} race={race} many={states.length > 3} start={rest > 0 && i === states.length - rest ? cols - rest + 1 : undefined} />)}
+      {states.map((s, i) => <TeamRow key={s.teamId} team={teams.find((t) => t.id === s.teamId)} state={s} max={typeof max === 'number' ? max : (max[s.teamId] ?? 1)} turn={s.teamId === turnId && s.alive} compact={compact} race={race} many={states.length > 3} start={rest > 0 && i === states.length - rest ? cols - rest + 1 : undefined} />)}
     </ul>
   )
 }
@@ -250,7 +250,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
   const faces = variant === 'visages'
   const max = data.lives ?? 1
   const duel = round?.duel
-  const states: TeamState[] = duel?.teams ?? teams.map((t) => ({ teamId: t.id, lives: max, alive: true }))
+  const states: TeamState[] = duel?.teams ?? teams.map((t) => ({ teamId: t.id, lives: data.teamLives?.[t.id] ?? max, alive: true }))
   const wrap = 'flex h-full min-h-0 w-full flex-col items-center gap-4 overflow-hidden px-12 py-6'
   // Étapes : 0 présentation, (visages : 1 mémorisation), puis duel, puis résultat.
   const playStep = faces ? 2 : 1
@@ -275,7 +275,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
                 BO{2 * max - 1} : la première équipe à {max} bonne{max > 1 ? 's' : ''} réponse{max > 1 ? 's' : ''} gagne
               </p>
             ) : null}
-            <Teams states={states} teams={teams} max={max} turnId={null} race={variant === 'calcul'} />
+            <Teams states={states} teams={teams} max={data.teamLives ?? max} turnId={null} race={variant === 'calcul'} />
           </>
         )}
       </div>
@@ -329,7 +329,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
           ) : (
             <p className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream/80">Pas de gagnant</p>
           )}
-          <Teams states={states} teams={teams} max={max} turnId={null} race />
+          <Teams states={states} teams={teams} max={data.teamLives ?? max} turnId={null} race />
           <div className="min-h-0 flex-1" />
           <RaceLog log={log} teams={teams} />
         </div>
@@ -344,7 +344,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
         ) : (
           <p className="tv-fade-in shrink-0 text-center text-7xl font-bold leading-tight text-cream/80">Pas de gagnant</p>
         )}
-        <Teams states={states} teams={teams} max={max} turnId={null} compact={faces} />
+        <Teams states={states} teams={teams} max={data.teamLives ?? max} turnId={null} compact={faces} />
         {!atResult && last ? lastBlock : null}
         {fullTiles ? <FacesGrid tiles={fullTiles} /> : null}
         {!faces ? <SpellLog log={log} teams={teams} /> : null}
@@ -357,7 +357,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
     const current = duel?.current
     return (
       <div className={wrap}>
-        <Teams states={states} teams={teams} max={max} turnId={null} race />
+        <Teams states={states} teams={teams} max={data.teamLives ?? max} turnId={null} race />
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           {last ? (
             <p key={`last-${duel?.n}`} className="tv-fade-in flex items-center gap-4 text-4xl text-cream/80">
@@ -382,7 +382,7 @@ export function ScreenView({ view, round, teams, stepStartedAt }: ScreenViewProp
   // Duel en cours.
   return (
     <div className={wrap}>
-      <Teams states={states} teams={teams} max={max} turnId={duel?.turnTeamId ?? null} compact={faces} />
+      <Teams states={states} teams={teams} max={data.teamLives ?? max} turnId={duel?.turnTeamId ?? null} compact={faces} />
       <div className={`flex shrink-0 flex-col items-center justify-center gap-1 text-center ${faces ? 'h-20' : 'h-[20vh]'}`}>
         {duel?.timer ? (
           <div key={`timer-${duel.timer}`} className="tv-fade-in flex items-center gap-6">

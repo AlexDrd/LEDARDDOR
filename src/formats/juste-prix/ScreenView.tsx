@@ -180,8 +180,8 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
   // Revenu ici (Préc., sommaire), on montre la proposition gagnante, jamais un doublon de l'étape 2.
   const won = closed && !!winner && last?.verdict === 'exact'
   const current = byId(turn.teamId)
-  // Les 6 dernières propositions, en colonne, la plus récente en haut (en grand, avec le verdict).
-  const recent = lastGuesses(history, 6)
+  // Les propositions en colonne, la plus récente en haut (en grand, avec le verdict) ; bien plus qu'il n'en tient sur une télé.
+  const recent = lastGuesses(history, 40)
   return (
     <div className={wrap}>
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-8">
@@ -210,27 +210,28 @@ export function ScreenView({ view, round, teams }: ScreenViewProps) {
           {recent.length === 0 ? (
             <p className="flex flex-1 items-center justify-center text-center text-2xl font-bold leading-tight text-cream/60">Faites vos propositions !</p>
           ) : (
-            <ol className="flex min-h-0 flex-1 flex-col gap-2">
+            // Colonne pleine : les plus anciennes passent dans une deuxième colonne, cachée. Aucune n'est donc coupée en deux.
+            <ol className="flex min-h-0 flex-1 flex-col flex-wrap content-start gap-y-3 overflow-hidden p-0.5">
               {recent.map((g, i) => {
                 const t = byId(g.teamId)
                 const n = history.length - i
                 if (i === 0) {
                   return (
-                    <li key={n} className="tv-fade-in flex shrink-0 flex-col items-center gap-1 rounded-xl bg-gold/15 px-2 py-2 ring-2 ring-gold/60">
+                    <li key={n} className="tv-fade-in flex w-full shrink-0 flex-col items-center gap-1 rounded-xl bg-gold/15 px-2 py-2 ring-2 ring-gold/60">
                       <span className="flex items-center gap-3 font-bold leading-none tabular-nums text-cream">
                         {t ? <TeamDot team={t} mark={null} size="3vh" /> : null}
-                        <span className="text-3xl">{euro(g.value)}</span>
+                        <span className={`whitespace-nowrap ${g.value >= 10_000_000 ? 'text-[min(1.4rem,1.15vw)]' : 'text-[min(1.875rem,1.55vw)]'}`}>{euro(g.value)}</span>
                       </span>
-                      <span className={`text-2xl font-bold leading-tight ${g.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
+                      <span className={`whitespace-nowrap text-[min(1.5rem,1.25vw)] font-bold leading-tight ${g.verdict === 'exact' ? GOLD : 'text-gold-light'}`}>
                         {verdictLabel(g.verdict)} {verdictArrow(g.verdict)}
                       </span>
                     </li>
                   )
                 }
                 return (
-                  <li key={n} className={`flex shrink-0 items-center gap-3 px-2 text-xl leading-tight tabular-nums ${i < 3 ? 'text-cream/85' : 'text-cream/50'}`}>
-                    {t ? <TeamDot team={t} mark={null} size="2.2vh" dim={i >= 3} /> : null}
-                    <span className="flex-1">{euro(g.value)}</span>
+                  <li key={n} className={`flex w-full shrink-0 items-center gap-3 px-2 text-[min(1.5rem,1.25vw)] leading-tight tabular-nums ${i < 4 ? 'text-cream' : 'text-cream/70'}`}>
+                    {t ? <TeamDot team={t} mark={null} size="2.6vh" /> : null}
+                    <span className="flex-1 whitespace-nowrap">{euro(g.value)}</span>
                     <span aria-label={verdictLabel(g.verdict)} className="text-gold-light">{verdictArrow(g.verdict)}</span>
                   </li>
                 )

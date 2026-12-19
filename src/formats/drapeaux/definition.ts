@@ -24,7 +24,7 @@ const schema: z.ZodType<DrapeauxContent> = z.object({
 
 export const drapeaux: FormatDef<DrapeauxContent> = {
   id: 'drapeaux',
-  label: 'Drapeaux',
+  label: 'DRAPEAUX DU MONDE',
   schema,
   // Le drapeau, puis le pays avec son anecdote (en même temps).
   steps: 2,

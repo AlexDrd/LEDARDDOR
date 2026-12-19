@@ -63,16 +63,15 @@ export function isRightAt(order: string[], rank: number, revealed: RankedId[]): 
   return !!right && placed !== undefined && (placed === right.id || !!right.same?.includes(placed))
 }
 
-/** Erreurs à un rang dévoilé : chaque élément mis là à tort, avec les équipes qui l'y ont mis. */
-export function wrongAt(answers: { teamId: string; answer: string | null }[], rank: number, revealed: RankedId[]): { id: string; teamIds: string[] }[] {
-  const wrong = new Map<string, string[]>()
-  for (const { teamId, answer } of answers) {
-    const order = answer ? parseOrder(answer) : []
-    const placed = order[rank]
-    if (!revealed[rank] || !placed || isRightAt(order, rank, revealed)) continue
-    wrong.set(placed, [...(wrong.get(placed) ?? []), teamId])
-  }
-  return [...wrong].map(([id, teamIds]) => ({ id, teamIds }))
+/** Ce que chaque équipe avait mis à un rang dévoilé, dans l'ordre des équipes (`id: null` : pas de réponse). */
+export function picksAt(teamIds: string[], answers: { teamId: string; answer: string | null }[], rank: number, revealed: RankedId[]): { teamId: string; id: string | null; right: boolean }[] {
+  if (!revealed[rank]) return []
+  return teamIds.flatMap((teamId) => {
+    const res = answers.find((a) => a.teamId === teamId)
+    if (!res) return []
+    const order = res.answer ? parseOrder(res.answer) : []
+    return [{ teamId, id: order[rank] || null, right: isRightAt(order, rank, revealed) }]
+  })
 }
 
 /** Unité d'un classement de dates : écrite dans la consigne, jamais à côté de la valeur (« 1889 », pas « 1889 année »). */
@@ -88,7 +87,7 @@ const sameValue = (c: ClassementContent, i: ClassementItem): { same?: string[] }
 
 export const classement: FormatDef<ClassementContent> = {
   id: 'classement',
-  label: 'Classement',
+  label: 'RANK MOI ÇA',
   schema,
   steps: (c) => c.items.length + 3,
   team: {

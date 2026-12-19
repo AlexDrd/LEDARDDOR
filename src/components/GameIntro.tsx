@@ -1,12 +1,13 @@
 import { introText } from '@/formats/intros'
 import type { FormatId } from '@/formats/types'
+import { TitleLines } from './ProgrammeFx'
 
 /** Écran d'annonce d'un jeu : le nom et l'accroche, l'animateur explique la règle à l'oral. */
 export function GameIntro({ format, variant }: { format: FormatId; variant?: string }) {
   const t = introText(format, variant)
   return (
     <div className="flex max-w-[80vw] flex-col items-center gap-10 text-center">
-      <h1 className="gold-text font-display text-[10rem] font-black leading-none">{t.title}</h1>
+      <h1 className="gold-text text-balance font-display text-[10rem] font-black leading-none"><TitleLines title={t.title} /></h1>
       <div className="gold-rule w-[50vw]" />
       <p className="font-elegant text-7xl italic text-cream">« {t.tagline} »</p>
     </div>

@@ -9,6 +9,8 @@ export interface WheelPreviewState {
   media: number
   /** Essai demandé : `case` précise (ou au hasard) ; `n` change à chaque essai. */
   run?: { n: number; case?: string }
+  /** « Rejouer le son » de l'essai en cours : change à chaque demande. */
+  replay?: number
 }
 
 export const WHEEL_PREVIEW_KEY = 'ledarddor:roue:essai'
@@ -21,7 +23,7 @@ export function parseWheelPreview(raw: string | null): WheelPreviewState | null 
     const v = JSON.parse(raw) as WheelPreviewState
     const check = checkWheelConfig(v.config)
     if (!check.ok) return null
-    return { config: check.config, view: v.view === 'phone' ? 'phone' : 'tv', media: Number(v.media) || 0, ...(v.run ? { run: v.run } : {}) }
+    return { config: check.config, view: v.view === 'phone' ? 'phone' : 'tv', media: Number(v.media) || 0, ...(v.run ? { run: v.run } : {}), ...(v.replay ? { replay: Number(v.replay) || 0 } : {}) }
   } catch {
     return null
   }

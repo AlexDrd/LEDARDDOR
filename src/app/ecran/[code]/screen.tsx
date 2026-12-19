@@ -9,7 +9,8 @@ import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { soundBlocked, subscribeSound, unlockAudio } from '@/client/audio'
 import { AvatarIcon } from '@/components/AvatarIcon'
 import { avatarSrc } from '@/lib/avatars'
-import { preloadAmbiance } from '@/client/ambiance'
+import { preloadAmbiance, setMasterVolume } from '@/client/ambiance'
+import { soundVolume } from '@/lib/ambiance'
 import { fitTvViewport, keepAwake } from '@/client/presentation'
 import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
@@ -27,6 +28,7 @@ import { FxLayer } from './FxLayer'
 import { LiveFx } from './LiveFx'
 import { ScoresIntermission } from './ScoresIntermission'
 import { CurtainSweep, GameIntro } from '@/components/GameIntro'
+import { Programme } from '@/components/Programme'
 
 // Une télé ne défile pas : la page est figée à la taille de la fenêtre.
 const shell = 'flex h-dvh w-full flex-col items-center justify-center gap-6 overflow-hidden px-[4.5%] py-6 text-cream'
@@ -151,7 +153,9 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
   // Les emojis des joueurs aussi : un GIF s'anime dès la bonne réponse.
   const faces = [...(snapshot.unassignedAvatars ?? []), ...snapshot.teams.flatMap((t) => t.avatars ?? [])].flatMap((a) => (a ? (avatarSrc(a) ?? []) : [])).join(' ')
   useEffect(() => { for (const src of faces.split(' ')) if (src) new Image().src = src }, [faces])
-  const wheel = useLinger(snapshot.phase === 'playing' ? (snapshot.wheel ?? null) : null, 600)
+  const volume = soundVolume(snapshot.ambiance)
+  useEffect(() => setMasterVolume(volume), [volume])
+  const wheel = useLinger(snapshot.phase === 'playing' || snapshot.wheel?.show ? (snapshot.wheel ?? null) : null, 600)
   return (
     <Stage className={shell}>
       {snapshot.phase === 'lobby' ? <Lobby snapshot={snapshot} /> : null}
@@ -160,7 +164,7 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
       {wheel.shown ? (
         // Pas de <Stage> ici : sa classe `relative` l'emporterait sur `fixed`.
         <div className={`velvet-stage fixed inset-0 z-20 ${wheel.leaving ? 'pointer-events-none' : 'tv-fade-in'}`}>
-          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} config={snapshot.wheelConfig} leaving={wheel.leaving} locked={!!snapshot.wheelLocked} />
+          <JokerWheel key={wheel.shown.spin} wheel={wheel.shown} teams={snapshot.teams} config={snapshot.wheelConfig} leaving={wheel.leaving} locked={!!snapshot.wheelLocked} replay={snapshot.fx?.replay} />
         </div>
       ) : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
@@ -168,7 +172,7 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
           <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
         </Stage>
       ) : null}
-      <FxLayer fx={snapshot.fx} teams={snapshot.teams} />
+      <FxLayer fx={snapshot.fx} teams={snapshot.teams} wheelConfig={snapshot.wheelConfig} itemId={snapshot.current?.itemId} />
     </Stage>
   )
 }
@@ -294,6 +298,7 @@ function Lobby({ snapshot }: { snapshot: PublicSnapshot }) {
 function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
   const cur = snapshot.current
   if (!cur) return null
+  if (cur.programme) return <div key={cur.itemId} className="tv-fade-in flex min-h-0 w-full flex-1"><Programme programme={cur.programme} /></div>
   if (cur.kind === 'title') {
     return <div key={cur.itemId} className="tv-fade-in flex flex-col items-center gap-8">
         <h1 className="gold-text text-center font-display text-9xl font-black leading-tight">{cur.label}</h1>

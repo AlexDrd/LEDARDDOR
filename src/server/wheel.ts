@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ambiancePath, parseSlot, wheelSlot, wheelSoundSlot } from '@/lib/ambiance'
+import { ambiancePath, parseSlot, wheelDiskSlot, wheelSlot, wheelSoundSlot } from '@/lib/ambiance'
 import type { WheelConfig } from '@/lib/wheel'
 import { checkWheelConfig } from '@/lib/wheel-config'
 
@@ -25,8 +25,8 @@ export async function loadWheelConfig(db: SupabaseClient): Promise<WheelConfig |
 
 /** Fichiers de cases qui n'existent plus, parmi les noms rangés dans `ambiance/`. */
 export function orphanFiles(names: string[], config: WheelConfig): string[] {
-  const kept = new Set<string>(config.cases.flatMap((c) => [wheelSlot(c.id), wheelSoundSlot(c.id)]))
-  return names.filter((n) => /^(?:roue|son)-/.test(n) && parseSlot(n) !== null && !kept.has(n))
+  const kept = new Set<string>(config.cases.flatMap((c) => [wheelSlot(c.id), wheelDiskSlot(c.id), wheelSoundSlot(c.id)]))
+  return names.filter((n) => /^(?:roue|disque|son)-/.test(n) && parseSlot(n) !== null && !kept.has(n))
 }
 
 /** Enregistre les réglages, puis retire les images et sons des cases supprimées. */

@@ -1,8 +1,9 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ambiancePath, isSoundSlot, type AmbianceSlot, type AmbianceVersions, type ImageSlot, type SoundSlot } from '@/lib/ambiance'
 import { unlockAudio } from './audio'
 import { renderElevator } from './elevator'
 import { mediaUrl } from './media'
+import { levelSound } from '@/lib/loudness'
 import { jinglePath, type TeamJingle } from '@/lib/jingle'
 
 const buffers = new Map<SoundSlot, AudioBuffer>()
@@ -16,6 +17,12 @@ const listeners = new Set<() => void>()
 function setPictures(next: Pictures) {
   pictures = next
   listeners.forEach((l) => l())
+}
+
+/** Règle un son décodé à la force commune : aucun ne hurle, aucun ne se perd. */
+export function levelBuffer(b: AudioBuffer): AudioBuffer {
+  levelSound(Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), b.sampleRate)
+  return b
 }
 
 export const ambianceUrl = (slot: AmbianceSlot, version: number) => `${mediaUrl(ambiancePath(slot))}?v=${version}`
@@ -100,7 +107,7 @@ export async function preloadAmbiance(only?: ImageSlot[]): Promise<void> {
           if (!res.ok) throw new Error(`son ${res.status}`)
           return res.arrayBuffer()
         })
-        buffers.set(slot, await ctx.decodeAudioData(data))
+        buffers.set(slot, levelBuffer(await ctx.decodeAudioData(data)))
       }
     } catch (e) {
       console.warn(`${slot} indisponible`, e)
@@ -122,6 +129,43 @@ export function usePicture(slot: ImageSlot | null): string | null | undefined {
   return useSyncExternalStore(subscribePictures, () => (slot ? pictureState(slot) : null), () => undefined)
 }
 
+const blobs = new Map<string, Promise<Blob>>()
+function pictureBlob(url: string): Promise<Blob> {
+  const known = blobs.get(url)
+  if (known) return known
+  const loading = withRetry(async () => {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`image ${res.status}`)
+    return res.blob()
+  })
+  loading.catch(() => blobs.delete(url))
+  blobs.set(url, loading)
+  return loading
+}
+
+/**
+ * Adresse neuve pour une image : un GIF repart de sa première image quand on l'affiche, donc en même temps que son son
+ * (le navigateur continue sinon l'animation là où elle en était). `round` : en changer la fait repartir.
+ */
+export function useFreshPicture(url: string | undefined, round: number): string | undefined {
+  const [fresh, setFresh] = useState<{ of: string; src: string } | null>(null)
+  useEffect(() => {
+    if (!url) return
+    let gone = false
+    let made: string | null = null
+    pictureBlob(url).then((blob) => {
+      if (gone) return
+      made = URL.createObjectURL(blob)
+      setFresh({ of: url, src: made })
+    }, () => {}) // l'adresse ordinaire suffit
+    return () => {
+      gone = true
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [url, round])
+  return fresh && fresh.of === url ? fresh.src : url
+}
+
 /** Images de l'organisateur (singe gêné, cases de la roue) déjà chargées ; absente : la version d'origine. */
 export function useAmbiancePictures(): Pictures {
   return useSyncExternalStore(
@@ -129,6 +173,31 @@ export function useAmbiancePictures(): Pictures {
     () => pictures,
     () => NONE,
   )
+}
+
+/** L'oreille entend peu les petites baisses : la courbe rend chaque cran audible. */
+const curve = (percent: number) => (percent / 100) ** 1.7
+
+/** Volume général, réglé depuis la télécommande : tous les sons passent par lui. */
+let masterVolume = 100
+let master: { ctx: AudioContext; gain: GainNode } | null = null
+function output(ctx: AudioContext): GainNode {
+  if (master?.ctx === ctx) return master.gain
+  const gain = ctx.createGain()
+  gain.gain.value = curve(masterVolume)
+  gain.connect(ctx.destination)
+  master = { ctx, gain }
+  return gain
+}
+
+/** Change le volume de tous les sons, y compris celui qui joue, sans à-coup. */
+export function setMasterVolume(percent: number): void {
+  masterVolume = percent
+  if (!master) return
+  const { ctx, gain } = master
+  gain.gain.cancelScheduledValues(ctx.currentTime)
+  gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime)
+  gain.gain.linearRampToValueAtTime(curve(percent), ctx.currentTime + 0.2)
 }
 
 /** Attend que le son soit autorisé ; autorisé trop tard, on ne joue rien (pas de sons empilés au premier clic). */
@@ -149,14 +218,42 @@ export function playAmbiance(slot: SoundSlot): void {
   void withAudio((ctx) => {
     const buffer = buffers.get(slot)
     if (buffer) playBuffer(ctx, buffer)
-    else playDefault(ctx, slot)
+    else return playDefault(ctx, slot)
   })
 }
 
-/** Son d'une case de la roue ; sans le sien, celui de remplacement (null : aucun). */
-export function playCaseSound(slot: SoundSlot, fallback: SoundSlot | null): void {
-  if (buffers.has(slot)) playAmbiance(slot)
-  else if (fallback) playAmbiance(fallback)
+let stopCase: () => void = () => {}
+/** Éteint en douceur le son de case en cours : une musique ne déborde pas sur la question suivante. */
+export const stopCaseSound = (): void => stopCase()
+
+/** Son d'une case de la roue ; sans le sien, celui de remplacement (null : aucun). Un seul à la fois. */
+export function playCaseSound(own: SoundSlot, fallback: SoundSlot | null): void {
+  stopCase()
+  stopCase = () => {}
+  const slot = buffers.has(own) ? own : fallback
+  if (!slot) return
+  if (!buffers.has(slot)) return playAmbiance(slot)
+  let stopped = false
+  let fade = () => {}
+  void withAudio((ctx) => {
+    const buffer = buffers.get(slot)
+    if (stopped || !buffer) return
+    const src = ctx.createBufferSource()
+    const gain = ctx.createGain()
+    src.buffer = buffer
+    src.connect(gain).connect(output(ctx))
+    src.start()
+    fade = () => {
+      gain.gain.setValueAtTime(1, ctx.currentTime)
+      gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1)
+      src.stop(ctx.currentTime + 1)
+    }
+  })
+  stopCase = () => {
+    if (stopped) return
+    stopped = true
+    fade()
+  }
 }
 
 export function playDefaultSound(slot: SoundSlot): void {
@@ -166,7 +263,7 @@ export function playDefaultSound(slot: SoundSlot): void {
 export function playBuffer(ctx: AudioContext, buffer: AudioBuffer): AudioBufferSourceNode {
   const src = ctx.createBufferSource()
   src.buffer = buffer
-  src.connect(ctx.destination)
+  src.connect(output(ctx))
   src.start()
   return src
 }
@@ -174,9 +271,21 @@ export function playBuffer(ctx: AudioContext, buffer: AudioBuffer): AudioBufferS
 /** Les cases de la roue n'ont pas de son d'origine : elles attendent celui de l'organisateur. */
 export const hasDefaultSound = (slot: SoundSlot) => slot !== 'relance' && !slot.startsWith('son-')
 
-function playDefault(ctx: AudioContext, slot: SoundSlot) {
-  if (slot === 'perdu') faaah(ctx)
-  else if (slot === 'rappel') foghorn(ctx)
+/** Sons d'origine, calculés une seule fois et réglés à la même force que les autres. */
+const synths = new Map<SoundSlot, Promise<AudioBuffer>>()
+function synth(slot: 'perdu' | 'rappel', rate: number): Promise<AudioBuffer> {
+  const ready = synths.get(slot)
+  if (ready) return ready
+  const off = new OfflineAudioContext(1, Math.round(3.4 * rate), rate)
+  if (slot === 'perdu') faaah(off)
+  else foghorn(off)
+  const made = off.startRendering().then(levelBuffer)
+  synths.set(slot, made)
+  return made
+}
+
+async function playDefault(ctx: AudioContext, slot: SoundSlot): Promise<void> {
+  if (slot === 'perdu' || slot === 'rappel') playBuffer(ctx, await synth(slot, ctx.sampleRate))
   else if (slot === 'ascenseur') void elevatorLoop(ctx.sampleRate).then((b) => { loopPreview?.stop(); loopPreview = playBuffer(ctx, b) })
 }
 
@@ -187,8 +296,6 @@ const elevatorLoop = (rate: number): Promise<AudioBuffer> => (loop ??= renderEle
 
 /** Musique d'ascenseur en fond, en boucle, à `level` % ; renvoie de quoi changer le volume et l'arrêter, en douceur. */
 export function startElevator(level: number): { setLevel: (level: number) => void; stop: () => void } {
-  // L'oreille entend peu les petites baisses : la courbe rend chaque cran audible.
-  const curve = (v: number) => (v / 100) ** 1.7
   let wanted = level
   let apply: (() => void) | null = null
   let stopped = false
@@ -211,7 +318,7 @@ export function startElevator(level: number): { setLevel: (level: number) => voi
       gain.gain.setValueAtTime(gain.gain.value, t)
       gain.gain.linearRampToValueAtTime(volume * curve(wanted), t + 0.3)
     }
-    src.connect(gain).connect(ctx.destination)
+    src.connect(gain).connect(output(ctx))
     src.start()
     fadeOut = () => fadeAndStop(ctx, src, gain, 0.5)
   })
@@ -234,7 +341,7 @@ export function preloadJingle(url: string): Promise<AudioBuffer | null> {
     try {
       const res = await fetch(url)
       if (!res.ok) throw new Error(String(res.status))
-      return await ctx.decodeAudioData(await res.arrayBuffer())
+      return levelBuffer(await ctx.decodeAudioData(await res.arrayBuffer()))
     } catch (e) {
       console.warn('Cri d’équipe indisponible', e)
       jingles.delete(url) // nouvel essai la prochaine fois
@@ -258,7 +365,7 @@ export function playJingle(url: string, fade = 0.1): () => void {
     const end = ctx.currentTime + buffer.duration
     gain.gain.setValueAtTime(1, end - Math.min(0.8, buffer.duration * 0.25))
     gain.gain.linearRampToValueAtTime(0, end)
-    src.connect(gain).connect(ctx.destination)
+    src.connect(gain).connect(output(ctx))
     src.start()
     fadeOut = () => fadeAndStop(ctx, src, gain, fade)
   })
@@ -278,7 +385,7 @@ function fadeAndStop(ctx: AudioContext, src: AudioBufferSourceNode, gain: GainNo
 }
 
 /** « Faaaah ! » désabusé : un souffle (f), puis une voix de synthèse sur « a » qui retombe, avec un peu d'écho. */
-function faaah(ctx: AudioContext) {
+function faaah(ctx: BaseAudioContext) {
   const t = ctx.currentTime + 0.02
   const out = ctx.createGain()
   out.gain.value = 0.9
@@ -329,7 +436,6 @@ function faaah(ctx: AudioContext) {
   env.connect(out)
   voice.start(t + 0.1)
   voice.stop(t + 1.5)
-  voice.onended = () => setTimeout(() => { out.disconnect(); feedback.disconnect(); echo.disconnect() }, 1500)
 }
 
 /** Gros bouton mécanique : « clac » à l'enfoncement, « clic » plus léger quand il remonte. */
@@ -362,7 +468,7 @@ export function playButton(down: boolean): void {
 }
 
 /** Corne de bateau : deux coups graves, un court puis un long. */
-function foghorn(ctx: AudioContext) {
+function foghorn(ctx: BaseAudioContext) {
   const t = ctx.currentTime + 0.02
   for (const [start, length] of [[0, 0.8], [1.05, 2.1]] as const) {
     const a = t + start

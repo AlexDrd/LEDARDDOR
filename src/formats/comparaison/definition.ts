@@ -44,7 +44,7 @@ const pairAt = (c: ComparaisonContent, step = 0) =>
 
 export const comparaison: FormatDef<ComparaisonContent> = {
   id: 'comparaison',
-  label: 'Comparaison',
+  label: 'LA TAILLE, ÇA COMPTE ?',
   schema,
   steps: (c) => 1 + 2 * c.pairs.length,
   team: {

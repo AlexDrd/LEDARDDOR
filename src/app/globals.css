@@ -289,23 +289,224 @@ h1 {
 .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
 
 /* Réactions des joueurs : elles montent en se balançant, la tomate est lancée et s'écrase (durées : LiveFx). */
-@keyframes react-float {
-  0% { transform: translate(0, 104vh) rotate(0deg) scale(0.6); opacity: 0; }
+/* Réactions des joueurs sur la télé : une mise en scène par image (voir lib/reaction-moves.ts), 4,2 s au plus.
+   Le cadre suit le trajet, son contenu fait les mouvements rapides. Que des `transform` et `opacity` : la Chromecast suit. */
+/* `--h` : hauteur des images. Petites : on doit toujours voir le jeu derrière. */
+.rx { --h: 5vh; position: absolute; top: 0; left: 0; will-change: transform; }
+.rx > * { display: block; }
+@keyframes rx-ballon {
+  0% { transform: translate(var(--x), 104vh) rotate(0deg) scale(0.6); opacity: 0; }
   8% { opacity: 1; }
-  35% { transform: translate(var(--drift), 62vh) rotate(var(--tilt)) scale(1); }
-  70% { transform: translate(calc(var(--drift) * -0.5), 24vh) rotate(calc(var(--tilt) * -0.6)) scale(1); opacity: 1; }
-  100% { transform: translate(var(--drift), -12vh) rotate(var(--tilt)) scale(0.9); opacity: 0; }
+  35% { transform: translate(calc(var(--x) + var(--drift)), 62vh) rotate(var(--tilt)) scale(1); }
+  70% { transform: translate(calc(var(--x) - var(--drift) * 0.5), 24vh) rotate(calc(var(--tilt) * -0.6)) scale(1); opacity: 1; }
+  100% { transform: translate(calc(var(--x) + var(--drift)), -14vh) rotate(var(--tilt)) scale(0.9); opacity: 0; }
 }
-.react-float { animation: react-float 4.1s ease-out both; }
-@keyframes react-throw {
-  0% { transform: translate(var(--drift), 106vh) rotate(-260deg) scale(2); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1); }
-  17% { transform: translate(0, var(--y)) rotate(0deg) scale(1); }
-  20% { transform: translate(0, var(--y)) scale(1.7, 0.6); }
-  26% { transform: translate(0, var(--y)) scale(1.25, 1.05); }
-  50% { transform: translate(0, calc(var(--y) + 2vh)) scale(1.2, 1.1); opacity: 1; }
-  100% { transform: translate(0, calc(var(--y) + 22vh)) scale(1.05, 1.4); opacity: 0; }
+.rx-ballon { animation: rx-ballon 4.1s ease-out both; }
+@keyframes rx-tomate {
+  0% { transform: translate(calc(var(--x) + var(--drift)), 106vh) rotate(-260deg) scale(2); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1); }
+  17% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(1); }
+  20% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(1.7, 0.6); }
+  26% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(1.25, 1.05); }
+  50% { transform: translate(var(--x), calc(var(--y) + 2vh)) rotate(0deg) scale(1.2, 1.1); opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) + 22vh)) rotate(0deg) scale(1.05, 1.4); opacity: 0; }
 }
-.react-throw { animation: react-throw 4.1s ease-in both; }
+.rx-tomate { animation: rx-tomate 4.1s ease-in both; }
+@keyframes rx-piece {
+  0% { transform: translate(var(--x), 104vh); animation-timing-function: cubic-bezier(0.15, 0.7, 0.4, 1); }
+  55% { transform: translate(calc(var(--x) + var(--drift) * 0.5), var(--y)); animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.3); }
+  100% { transform: translate(calc(var(--x) + var(--drift)), 106vh); }
+}
+@keyframes rx-piece-in { to { transform: rotateY(360deg); } }
+.rx-piece { animation: rx-piece 3.6s linear both; }
+.rx-piece > * { animation: rx-piece-in 0.6s linear infinite; }
+/* De 3 à 6 % de la hauteur de l'écran, jamais plus. */
+@keyframes rx-zoom {
+  0% { transform: translate(var(--x), var(--y)) scale(0.4); opacity: 0; }
+  4% { transform: translate(var(--x), var(--y)) scale(0.6); opacity: 1; }
+  24% { transform: translate(var(--x), var(--y)) scale(0.62); }
+  25% { transform: translate(var(--x), var(--y)) scale(0.88); }
+  49% { transform: translate(var(--x), var(--y)) scale(0.92); }
+  50% { transform: translate(var(--x), var(--y)) scale(1.15); }
+  88% { transform: translate(var(--x), var(--y)) scale(1.2); opacity: 1; }
+  100% { transform: translate(var(--x), var(--y)) scale(1.2); opacity: 0; }
+}
+.rx-zoom { animation: rx-zoom 3.4s linear both; }
+/* À gauche ou à droite, n'importe où sur la hauteur : `--peek-out` le cache derrière le bord, `--peek-in` le montre. */
+@keyframes rx-dedain {
+  0%, 100% { transform: translate(var(--peek-out), var(--high)) rotate(0deg); }
+  10% { transform: translate(var(--peek-in), var(--high)) rotate(0deg) scale(1.15); }
+  15%, 32% { transform: translate(var(--peek-in), var(--high)) rotate(0deg); }
+  42%, 62% { transform: translate(var(--peek-in), var(--high)) rotate(var(--nod)); }
+  72%, 84% { transform: translate(var(--peek-in), var(--high)) rotate(calc(var(--nod) * -0.4)); }
+}
+.rx-dedain { animation: rx-dedain 3.6s ease-in-out both; }
+@keyframes rx-cri {
+  0% { transform: translate(var(--x), var(--y)) scale(0); }
+  10% { transform: translate(var(--x), var(--y)) scale(1.3); }
+  18% { transform: translate(var(--x), var(--y)) scale(1.1); }
+  80% { transform: translate(var(--x), var(--y)) scale(1.6); opacity: 1; }
+  100% { transform: translate(var(--x), var(--y)) scale(1.8); opacity: 0; }
+}
+@keyframes rx-cri-in {
+  from { transform: translate(-4%, 2%) rotate(-5deg); }
+  33% { transform: translate(3%, -4%) rotate(4deg); }
+  66% { transform: translate(-2%, 4%) rotate(5deg); }
+  to { transform: translate(4%, -2%) rotate(-4deg); }
+}
+.rx-cri { animation: rx-cri 3s ease-out both; }
+.rx-cri > * { animation: rx-cri-in 0.16s linear infinite alternate; }
+/* Les deux qui pendent : le pivot est au-dessus de l'écran, la corde remonte jusqu'à lui. */
+.rx-pancarte::before, .rx-grappin::before { content: ''; position: absolute; left: calc(50% - 0.25vh); bottom: 96%; width: 0.5vh; height: 130vh; background: #c9a24b; }
+.rx-grappin::before { background: #1b1b22; }
+@keyframes rx-pancarte {
+  0%, 100% { transform: translate(var(--x), -30vh) rotate(0deg) translateY(0vh); }
+  14% { transform: translate(var(--x), -30vh) rotate(9deg) translateY(calc(var(--y) + 34vh)); }
+  20% { transform: translate(var(--x), -30vh) rotate(5deg) translateY(calc(var(--y) + 28vh)); }
+  34% { transform: translate(var(--x), -30vh) rotate(-9deg) translateY(calc(var(--y) + 30vh)); }
+  52% { transform: translate(var(--x), -30vh) rotate(7deg) translateY(calc(var(--y) + 30vh)); }
+  70% { transform: translate(var(--x), -30vh) rotate(-5deg) translateY(calc(var(--y) + 30vh)); }
+  84% { transform: translate(var(--x), -30vh) rotate(0deg) translateY(calc(var(--y) + 33vh)); }
+}
+.rx-pancarte { transform-origin: 50% 0; animation: rx-pancarte 4.1s ease-in-out both; }
+@keyframes rx-chute {
+  0% { transform: translate(var(--x), -16vh) rotate(calc(var(--tilt) * 4)) scale(1); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  22% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(1); }
+  26% { transform: translate(var(--x), calc(var(--y) + 3vh)) rotate(0deg) scale(1.7, 0.5); }
+  33% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(0.95, 1.15); }
+  39%, 50% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(1.15, 1); opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) + 26vh)) rotate(0deg) scale(0.9, 1.6); opacity: 0; }
+}
+.rx-chute { animation: rx-chute 3.9s ease-in both; }
+@keyframes rx-fou-rire {
+  0% { transform: translate(var(--from), 93vh) rotate(calc(var(--turn) * -1)); }
+  32%, 68% { transform: translate(var(--x), 93vh) rotate(0deg); }
+  100% { transform: translate(var(--to), 93vh) rotate(var(--turn)); }
+}
+@keyframes rx-fou-rire-in { from { transform: scale(1.12, 0.86); } to { transform: translateY(-14%) scale(0.95, 1.1); } }
+.rx-fou-rire { animation: rx-fou-rire 4.1s ease-in-out both; }
+.rx-fou-rire > * { transform-origin: 50% 100%; animation: rx-fou-rire-in 0.13s ease-in-out infinite alternate; }
+@keyframes rx-doute {
+  0% { transform: translate(var(--x), 106vh) rotate(0deg) scale(0.5); }
+  18% { transform: translate(var(--x), var(--y)) rotate(0deg) scale(0.6); }
+  36% { transform: translate(var(--x), var(--y)) rotate(-14deg) scale(0.9); }
+  50% { transform: translate(var(--x), var(--y)) rotate(-14deg) scale(1); }
+  62%, 76% { transform: translate(var(--x), var(--y)) rotate(14deg) scale(1.2); }
+  100% { transform: translate(var(--x), 108vh) rotate(0deg) scale(0.5); }
+}
+.rx-doute { animation: rx-doute 4.1s ease-in-out both; }
+@keyframes rx-muscle {
+  0% { transform: translate(var(--x), -20vh) scale(1); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  14% { transform: translate(var(--x), 93vh) scale(1); }
+  18% { transform: translate(var(--x), 93vh) scale(1.6, 0.55); }
+  25%, 33% { transform: translate(var(--x), 93vh) scale(1); }
+  38%, 46% { transform: translate(var(--x), 93vh) scale(1.3, 1.2); }
+  50%, 54% { transform: translate(var(--x), 93vh) scale(1.05); }
+  59%, 67% { transform: translate(var(--x), 93vh) scale(1.5, 1.35); }
+  71%, 74% { transform: translate(var(--x), 93vh) scale(1.1); }
+  79%, 88% { transform: translate(var(--x), 93vh) scale(1.75, 1.5); }
+  92% { transform: translate(var(--x), 93vh) scale(1.5, 0.6); animation-timing-function: ease-in; }
+  100% { transform: translate(var(--x), -30vh) scale(0.8, 1.3); }
+}
+.rx-muscle { transform-origin: 50% 100%; animation: rx-muscle 4.1s ease-out both; }
+/* D'un des quatre bords, tiré au sort : `--out-…` le cache derrière, `--in-…` le montre, `--r` met ses pieds contre ce bord. */
+@keyframes rx-regard {
+  0%, 100% { transform: translate(var(--out-x), var(--out-y)) rotate(var(--r)); }
+  16%, 84% { transform: translate(var(--in-x), var(--in-y)) rotate(var(--r)); }
+}
+@keyframes rx-regard-in {
+  0%, 34% { transform: scaleX(1) rotate(0deg); }
+  38%, 54% { transform: scaleX(-1) rotate(0deg); }
+  58%, 100% { transform: scaleX(1) rotate(0deg); }
+}
+.rx-regard { animation: rx-regard 4.1s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.rx-regard > * { animation: rx-regard-in 4.1s linear both; }
+@keyframes rx-rebonds { from { transform: translate(var(--from), 0); } to { transform: translate(var(--to), 0); } }
+@keyframes rx-rebonds-in {
+  0% { transform: translateY(93vh) scale(1.35, 0.7); }
+  12% { transform: translateY(86vh) scale(0.92, 1.12); }
+  100% { transform: translateY(var(--y)) scale(1); }
+}
+.rx-rebonds { animation: rx-rebonds 4s linear both; }
+.rx-rebonds > * { transform-origin: 50% 100%; animation: rx-rebonds-in 0.5s cubic-bezier(0.2, 0.6, 0.5, 1) infinite alternate; }
+@keyframes rx-grappin {
+  0% { transform: translate(calc(45vw + var(--reach) * -1.0), -26.0vh) rotate(calc(var(--lean) * 1.0)); }
+  10% { transform: translate(calc(45vw + var(--reach) * -0.8), 4.2vh) rotate(calc(var(--lean) * 0.8)); }
+  20% { transform: translate(calc(45vw + var(--reach) * -0.6), 27.8vh) rotate(calc(var(--lean) * 0.6)); }
+  30% { transform: translate(calc(45vw + var(--reach) * -0.4), 44.6vh) rotate(calc(var(--lean) * 0.4)); }
+  40% { transform: translate(calc(45vw + var(--reach) * -0.2), 54.6vh) rotate(calc(var(--lean) * 0.2)); }
+  50% { transform: translate(calc(45vw + var(--reach) * 0.0), 58.0vh) rotate(calc(var(--lean) * 0)); }
+  60% { transform: translate(calc(45vw + var(--reach) * 0.2), 54.6vh) rotate(calc(var(--lean) * -0.2)); }
+  70% { transform: translate(calc(45vw + var(--reach) * 0.4), 44.6vh) rotate(calc(var(--lean) * -0.4)); }
+  80% { transform: translate(calc(45vw + var(--reach) * 0.6), 27.8vh) rotate(calc(var(--lean) * -0.6)); }
+  90% { transform: translate(calc(45vw + var(--reach) * 0.8), 4.2vh) rotate(calc(var(--lean) * -0.8)); }
+  100% { transform: translate(calc(45vw + var(--reach) * 1.0), -26.0vh) rotate(calc(var(--lean) * -1.0)); }
+}
+.rx-grappin { transform-origin: 50% 0; animation: rx-grappin 3.2s linear both; }
+/* Même réaction choisie par plusieurs personnes : gros emoji, 2,5 s. */
+@keyframes react-crowd {
+  0% { transform: scale(0) rotate(-25deg); opacity: 0; }
+  12% { transform: scale(1.18) rotate(6deg); opacity: 1; }
+  20%, 50%, 80% { transform: scale(1) rotate(-3deg); opacity: 1; }
+  35%, 65% { transform: scale(1.06) rotate(3deg); }
+  100% { transform: scale(0.4) translateY(20vh); opacity: 0; }
+}
+.react-crowd { transform-origin: bottom center; animation: react-crowd 2.5s ease-out both; }
+@keyframes programme-in { from { opacity: 0; transform: translateY(5vh) scale(0.8); } }
+.programme-in { animation: programme-in 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+/* Mises en scène du programme (une par jeu, voir ProgrammeFx). */
+@keyframes pg-roue { from { opacity: 0; transform: rotate(-1440deg) scale(0); } 30% { opacity: 1; } }
+.pg-roue { animation: pg-roue 2.2s cubic-bezier(0.12, 0.75, 0.25, 1) backwards; }
+@keyframes pg-appear { from { opacity: 0; } }
+.pg-appear { animation: pg-appear 0.3s ease-out backwards; }
+@keyframes pg-pop { from { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.18); } }
+.pg-pop { animation: pg-pop 0.5s ease-out backwards; }
+@keyframes pg-vanish { to { opacity: 0; transform: scale(0.8); } }
+.pg-vanish { animation: pg-vanish 0.3s ease-in forwards; }
+.pg-swap-case { animation: pg-appear 0.3s ease-out 2.4s backwards; }
+@keyframes pg-swap-left {
+  0% { opacity: 0; transform: translateX(117.4%); }
+  8%, 30% { opacity: 1; transform: translateX(117.4%); }
+  48% { transform: translate(58%, -45%) scale(1.08); }
+  66%, 72% { transform: none; }
+  84% { opacity: 1; transform: translateX(8.7%); }
+  100% { opacity: 0; transform: translateX(8.7%); }
+}
+@keyframes pg-swap-right {
+  0% { opacity: 0; transform: translateX(-117.4%); }
+  8%, 30% { opacity: 1; transform: translateX(-117.4%); }
+  48% { transform: translate(-58%, 45%) scale(0.92); }
+  66%, 72% { transform: none; }
+  84% { opacity: 1; transform: translateX(-8.7%); }
+  100% { opacity: 0; transform: translateX(-8.7%); }
+}
+.pg-swap-left { z-index: 1; animation: pg-swap-left 2.9s ease-in-out both; }
+.pg-swap-right { animation: pg-swap-right 2.9s ease-in-out both; }
+@keyframes pg-euro {
+  from { opacity: 1; transform: translateY(-5vh) rotate(0); }
+  85% { opacity: 1; }
+  to { opacity: 0; transform: translateY(22vh) rotate(var(--turn)); }
+}
+.pg-euro { animation: pg-euro 1.3s cubic-bezier(0.5, 0, 0.9, 0.7) both; }
+@keyframes pg-flag { from { opacity: 0; transform: translateY(6vh) skewY(12deg); } 60% { opacity: 1; transform: translateY(-0.8vh) skewY(-7deg); } 80% { transform: skewY(4deg); } }
+.pg-flag { animation: pg-flag 0.6s ease-out backwards; }
+@keyframes pg-head-left { from { transform: translateX(-16vw) rotate(-12deg); } 70% { opacity: 1; transform: none; } 78% { opacity: 1; transform: translateX(-1.5vw) rotate(-14deg) scale(1.1); } to { opacity: 0; transform: translateX(-9vw) rotate(-40deg) scale(0.7); } }
+@keyframes pg-head-right { from { transform: translateX(16vw) rotate(12deg); } 70% { opacity: 1; transform: none; } 78% { opacity: 1; transform: translateX(1.5vw) rotate(14deg) scale(1.1); } to { opacity: 0; transform: translateX(9vw) rotate(40deg) scale(0.7); } }
+.pg-head-left { display: block; animation: pg-head-left 1.7s cubic-bezier(0.6, 0, 0.9, 0.6) 0.4s both; }
+.pg-head-right { display: block; animation: pg-head-right 1.7s cubic-bezier(0.6, 0, 0.9, 0.6) 0.4s both; }
+@keyframes pg-flash { 0%, 100% { opacity: 0; } 30% { opacity: 0.6; } }
+.pg-flash { opacity: 0; animation: pg-flash 0.4s ease-out 1.57s; }
+@keyframes pg-rank { from { opacity: 0; transform: translateX(-2vw); } }
+.pg-rank { animation: pg-rank 0.3s ease-out backwards; }
+@keyframes pg-letter-up { from { transform: translateX(var(--from, 0)); } 50% { transform: translate(calc(var(--from, 0px) / 2), -0.55em); } }
+@keyframes pg-letter-down { from { transform: translateX(var(--from, 0)); } 50% { transform: translate(calc(var(--from, 0px) / 2), 0.55em); } }
+.pg-letter-up { animation: pg-letter-up 0.45s ease-in-out backwards; }
+.pg-letter-down { animation: pg-letter-down 0.45s ease-in-out backwards; }
+@keyframes pg-mistake { to { opacity: 0; } }
+.pg-mistake { animation: pg-mistake 0.4s linear 3.7s forwards; }
+@keyframes pg-size-first { 0%, 32% { transform: scale(1.6); } 48%, 76% { transform: scale(0.5); } }
+@keyframes pg-size-second { 0%, 32% { transform: scale(0.5); } 48%, 76% { transform: scale(1.45); } }
+.pg-size-first { transform-origin: bottom; animation: pg-size-first 3.4s ease-in-out 0.3s backwards; }
+.pg-size-second { transform-origin: top; animation: pg-size-second 3.4s ease-in-out 0.3s backwards; }
 @keyframes react-pop { 0% { transform: scale(1); } 35% { transform: translateY(-14px) scale(1.35); } 100% { transform: none; } }
 .react-pop { display: inline-block; animation: react-pop 0.5s ease-out; }
 /* Cri d'équipe : le bandeau salue puis s'efface ; jauge de l'enregistrement sur le téléphone. */
@@ -329,8 +530,10 @@ h1 {
   .curtain-rise, .curtain-rise-late { animation: none; }
   .twinkle { animation: none; opacity: 0.8; }
   .intermission-gauge { animation: none; }
-  .react-float, .react-throw { animation: none; transform: translateY(var(--y)); }
-  .react-pop { animation: none; }
+  .rx { animation: none; transform: translate(var(--x), var(--y)); }
+  .rx > * { animation: none; }
+  .rx::before { display: none; }
+  .react-pop, .react-crowd, .programme-in, .pg-roue, .pg-swap-case { animation: none; }
   .cry-banner { animation: none; transform: translateX(-50%); }
 }
 

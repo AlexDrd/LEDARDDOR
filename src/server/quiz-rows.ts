@@ -1,5 +1,5 @@
 import { getFormat } from '@/formats/registry'
-import { introText } from '@/formats/intros'
+import { PROGRAMME_LABEL, WHEEL_TITLE, introText, isProgramme } from '@/formats/intros'
 import { smallFlagOf } from '@/lib/pongistes'
 import { readFocus } from '@/lib/photo-focus'
 import type { FormatId } from '@/formats/types'
@@ -30,6 +30,15 @@ export function withIntros(rows: QuizItemRow[]): QuizItemRow[] {
     out.push(row)
   }
   return out
+}
+
+/** Titre « Au programme » : tous les jeux du quiz, chacun une fois et dans l'ordre où ils arrivent, puis la roue. */
+export function withProgramme(rows: QuizItemRow[]): QuizItemRow[] {
+  if (!rows.some((r) => r.kind === 'title' && isProgramme(r.label))) return rows
+  const games = rows.map(introOf).filter((g) => g !== null)
+  const byTitle = new Map(games.map((g) => [introText(g.format, g.variant).title, g.variant ?? g.format] as const))
+  const programme = [...[...byTitle].map(([title, id]) => ({ id, title })), { id: 'roue', title: WHEEL_TITLE }]
+  return rows.map((r) => (r.kind === 'title' && isProgramme(r.label) ? { ...r, label: PROGRAMME_LABEL, programme } : r))
 }
 
 const isBoard = (r: QuizItemRow | undefined) => r?.kind === 'intro' && !!r.intro?.board

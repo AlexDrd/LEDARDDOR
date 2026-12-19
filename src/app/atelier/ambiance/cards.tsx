@@ -1,12 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ambianceUrl, hasDefaultSound, playBuffer, playDefaultSound } from '@/client/ambiance'
+import { ambianceUrl, hasDefaultSound, levelBuffer, playBuffer, playDefaultSound } from '@/client/ambiance'
 import { unlockAudio } from '@/client/audio'
+import { avatarFile, useOffered } from '@/client/avatars'
 import { resizeImage } from '@/client/media'
 import { channelsOf, decodeSound, useRecorder } from '@/client/use-recorder'
+import { AvatarIcon } from '@/components/AvatarIcon'
+import { AvatarTabs } from '@/components/AvatarTabs'
 import { btn } from '@/components/AtelierShell'
 import { maxSoundSeconds, type AmbianceSlot, type ImageSlot, type SoundSlot } from '@/lib/ambiance'
+import { avatarLabel } from '@/lib/avatars'
 import { cutMono, encodeWav, soundBounds } from '@/lib/wav'
 
 export const card = 'flex flex-col gap-3 rounded-2xl border border-gold/30 bg-white/5 p-4'
@@ -22,6 +26,11 @@ async function send(slot: AmbianceSlot, file: Blob): Promise<void> {
   form.set('slot', slot)
   form.set('file', new File([file], slot, { type: file.type }))
   await checkResponse(await fetch('/api/host/ambiance', { method: 'POST', body: form }))
+}
+/** Image réduite selon son emplacement, puis enregistrée (un GIF reste animé). */
+export async function sendPicture(slot: ImageSlot, file: File): Promise<void> {
+  const small = slot === 'choc' || slot === 'coupable' || slot.startsWith('reaction-') || slot.startsWith('disque-')
+  await send(slot, small ? await resizeImage(file, 500, true) : await resizeImage(file, 800))
 }
 const reset = async (slot: AmbianceSlot) => checkResponse(await fetch(`/api/host/ambiance?slot=${slot}`, { method: 'DELETE' }))
 export const message = (e: unknown) => (e instanceof Error ? e.message : 'Action impossible, réessaie.')
@@ -76,11 +85,11 @@ export function SoundCard({ slot, title, when, custom: initial, onChange }: {
     if (!ctx) return
     try {
       if (draft) {
-        playing.current = playBuffer(ctx, await ctx.decodeAudioData(wav(draft)))
+        playing.current = playBuffer(ctx, levelBuffer(await ctx.decodeAudioData(wav(draft))))
       } else if (custom) {
         const res = await fetch(ambianceUrl(slot, Date.now()))
         if (!res.ok) throw new Error('Son introuvable.')
-        playing.current = playBuffer(ctx, await ctx.decodeAudioData(await res.arrayBuffer()))
+        playing.current = playBuffer(ctx, levelBuffer(await ctx.decodeAudioData(await res.arrayBuffer())))
       } else {
         playDefaultSound(slot)
       }
@@ -127,6 +136,7 @@ export function SoundCard({ slot, title, when, custom: initial, onChange }: {
       {draft ? (
         <div className="flex flex-col gap-3 rounded-xl bg-black/30 p-3">
           <p className="font-bold">Passage gardé : {(range.end - range.start).toFixed(1)} s sur {total.toFixed(1)} s ({limit} s au plus)</p>
+          <p className="text-sm text-cream/70">Le volume se règle tout seul, au même niveau que les autres sons.</p>
           <label className="flex flex-col gap-1 text-sm">
             Début : {range.start.toFixed(1)} s
             <input type="range" min={0} max={total} step={0.05} value={range.start} onChange={(e) => moveStart(Number(e.target.value))} className="h-8 accent-[#C9A24B]" />
@@ -187,7 +197,7 @@ export function SoundCard({ slot, title, when, custom: initial, onChange }: {
 }
 
 /** Une image de la soirée : la remplacer ou revenir à l'origine. */
-export function PictureCard({ slot, title, when, version: initial, origin, extra, onChange }: {
+export function PictureCard({ slot, title, when, version: initial, origin, extra, emojis = false, removable = false, onChange }: {
   slot: ImageSlot
   title: string
   when: string
@@ -196,9 +206,14 @@ export function PictureCard({ slot, title, when, version: initial, origin, extra
   origin: ReactNode
   /** Complément sous l'image (reçoit l'adresse de l'image en place). */
   extra?: (image?: string) => ReactNode
+  /** Propose aussi les emojis des joueurs. */
+  emojis?: boolean
+  /** Rien derrière l'image : la retirer supprime l'emplacement, au lieu de remettre une image d'origine. */
+  removable?: boolean
   /** Image remplacée (sa date) ou retirée. */
   onChange?: (version?: number) => void
 }) {
+  const [picking, setPicking] = useState(false)
   const [version, setVersion] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -234,11 +249,15 @@ export function PictureCard({ slot, title, when, version: initial, origin, extra
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={busy} className={soft} onClick={() => file.current?.click()}>📁 {version === undefined ? 'Mettre une image' : 'Changer'}</button>
+          {emojis ? <button type="button" disabled={busy} aria-expanded={picking} className={soft} onClick={() => setPicking((p) => !p)}>😀 {picking ? 'Fermer' : 'Choisir un emoji'}</button> : null}
           {version !== undefined ? (
-            <button type="button" disabled={busy} className={soft} onClick={() => void act(() => reset(slot), undefined, 'Image d’origine remise.')}>↺ Origine</button>
+            <button type="button" disabled={busy} className={soft} onClick={() => void act(() => reset(slot), undefined, 'Image d’origine remise.')}>{removable ? '🗑 Retirer' : '↺ Origine'}</button>
           ) : null}
         </div>
       </div>
+      {picking ? (
+        <EmojiGrid disabled={busy} onPick={(id) => { setPicking(false); void act(async () => sendPicture(slot, await avatarFile(id)), Date.now(), `${avatarLabel(id)} : enregistré !`) }} />
+      ) : null}
       {extra?.(version === undefined ? undefined : ambianceUrl(slot, version))}
       <input
         ref={file}
@@ -248,10 +267,36 @@ export function PictureCard({ slot, title, when, version: initial, origin, extra
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) void act(async () => send(slot, slot === 'choc' || slot === 'coupable' || slot.startsWith('reaction-') ? await resizeImage(f, 500, true) : await resizeImage(f, 800)), Date.now(), 'Image enregistrée !')
+          if (f) void act(() => sendPicture(slot, f), Date.now(), 'Image enregistrée !')
         }}
       />
       {note ? <p role="status" className="text-sm text-gold-light">{note}</p> : null}
     </section>
+  )
+}
+
+interface EmojiPick { disabled: boolean; onPick: (id: string) => void; used?: readonly string[] }
+
+/** Les emojis des joueurs, par catégorie : un appui choisit. */
+export function EmojiGrid(pick: EmojiPick) {
+  const offered = useOffered()
+  return <AvatarTabs offered={offered}>{(avatars) => <EmojiButtons {...pick} avatars={avatars} />}</AvatarTabs>
+}
+
+/** `used` : déjà pris, cochés et éteints. */
+export function EmojiButtons({ avatars, disabled, onPick, used = [] }: EmojiPick & { avatars: string[] }) {
+  return (
+    <div className="grid max-h-80 grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2 overflow-y-auto rounded-xl bg-black/30 p-2">
+      {avatars.map((id) => {
+        const taken = used.includes(id)
+        return (
+          <button key={id} type="button" disabled={disabled || taken} title={avatarLabel(id)} aria-label={`${avatarLabel(id)}${taken ? ' (ajouté)' : ''}`} onClick={() => onPick(id)}
+            className={`relative flex aspect-square items-center justify-center rounded-xl active:scale-95 ${taken ? 'bg-gold/30' : 'bg-black/25 hover:bg-gold/30'}`}>
+            <AvatarIcon id={id} size="2.75rem" />
+            {taken ? <span aria-hidden className="absolute right-0.5 top-0.5 text-sm">✅</span> : null}
+          </button>
+        )
+      })}
+    </div>
   )
 }

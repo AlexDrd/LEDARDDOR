@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classement, correctOrder, countWellPlaced, isRightAt, parseOrder, wrongAt, type ClassementContent } from '@/formats/classement/definition'
+import { classement, correctOrder, countWellPlaced, isRightAt, parseOrder, picksAt, type ClassementContent } from '@/formats/classement/definition'
 import { getFormat } from '@/formats/registry'
 
 const mk = (id: string, value: number, extra: object = {}) => ({ id, name: `N-${id}`, image: `${id}.jpg`, value, source: 'https://example.org/s', ...extra })
@@ -52,10 +52,14 @@ describe('format Classement', () => {
     // L'ex æquo n'est pas encore dévoilé : déjà bon.
     expect(isRightAt(['a', 'c'], 1, revealed.slice(0, 2))).toBe(true)
   })
-  it('wrongAt : les erreurs d’un rang dévoilé, équipes regroupées par élément', () => {
+  it('picksAt : la réponse de chaque équipe à un rang dévoilé, dans l’ordre des équipes', () => {
     const answers = [{ teamId: 't1', answer: 'a,b,c' }, { teamId: 't2', answer: 'b,a,c' }, { teamId: 't3', answer: 'b,c,a' }, { teamId: 't4', answer: null }]
-    expect(wrongAt(answers, 0, [{ id: 'a' }])).toEqual([{ id: 'b', teamIds: ['t2', 't3'] }])
-    expect(wrongAt(answers, 1, [{ id: 'a' }])).toEqual([])
+    expect(picksAt(['t2', 't1', 't4', 't9'], answers, 0, [{ id: 'a' }])).toEqual([
+      { teamId: 't2', id: 'b', right: false },
+      { teamId: 't1', id: 'a', right: true },
+      { teamId: 't4', id: null, right: false },
+    ])
+    expect(picksAt(['t1'], answers, 1, [{ id: 'a' }])).toEqual([])
   })
   it('éléments de même valeur : signalés dans la révélation', () => {
     const ties = { ...c, items: [mk('zzz999', 5), mk('yyy888', 5), mk('xxx777', 1), mk('www666', 9)] }

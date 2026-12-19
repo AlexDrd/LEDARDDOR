@@ -1,3 +1,4 @@
+import type { ProgrammeGame } from '@/engine/snapshot'
 import type { GameState, ItemKind } from '@/engine/types'
 import type { FormatId } from '@/formats/types'
 
@@ -16,6 +17,8 @@ export interface QuizItemRow {
   question: { id: string; format: FormatId; content: unknown; points: number } | null
   /** Écran d'annonce (élément virtuel 'intro') : le jeu qui suit. */
   intro?: GameIntro
+  /** Titre « Au programme » : les jeux du quiz, présentés un par un. */
+  programme?: ProgrammeGame[]
 }
 
 /** Écran virtuel : annonce d'un jeu, ou (`board`) tableau encore vide (drapeaux, têtes) avant sa première question. */
@@ -45,6 +48,7 @@ export interface GameStore {
   addScoreEvent(input: Omit<ScoreEventRow, 'id' | 'createdAt'>): Promise<void>
   listScoreEvents(gameId: string): Promise<ScoreEventRow[]>
   getQuizItems(quizId: string): Promise<QuizItemRow[]> // triés par position
+  getQuizTitles(quizIds: string[]): Promise<Record<string, string>> // quiz inconnus absents
   /** Remplace le contenu d'une question de la banque (mots ajoutés en direct au duel orthographe). */
   updateQuestionContent(questionId: string, content: unknown): Promise<void>
   recordPlayed(gameId: string, questionIds: string[]): Promise<void>

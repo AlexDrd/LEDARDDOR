@@ -67,6 +67,7 @@ export function nextHint(s: HostSnapshot): { text: string; endsGame: boolean; ti
   const cur = s.current
   if (s.phase !== 'playing' || !cur) return null
   if (s.nextTimer) return { text: `⏱ Lance le chrono · ${s.nextTimer} s`, endsGame: false, timer: true }
+  if (cur.programme && cur.programme.shown.length < cur.programme.total) return { text: `Présenter le jeu ${cur.programme.shown.length + 1}/${cur.programme.total}`, endsGame: false }
   if (cur.step < cur.steps - 1) return { text: `Étape ${cur.step + 2}/${cur.steps}`, endsGame: false }
   if (s.position >= s.total) return { text: 'Fin de la partie', endsGame: true }
   return { text: s.nextLabel ?? 'Élément suivant', endsGame: false }

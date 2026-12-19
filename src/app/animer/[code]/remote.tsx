@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
@@ -10,10 +10,11 @@ import { Countdown, useRemaining } from '@/components/Countdown'
 import { CalcPhonesSwitch, RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
 import type { HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
+import { DEFAULT_WHEEL, wheelSpinMs } from '@/lib/wheel'
 import { Attempts } from './attempts'
 import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
 import { AmbiancePanel, type AmbianceCommand } from './ambiance-panel'
-import { WheelPanel, type WheelCommand } from './wheel-panel'
+import { WheelPanel, WheelReplay, type WheelCommand } from './wheel-panel'
 import { MemoAuto, type MemoCommand } from './memo-auto'
 import { OutlinePanel, type GoToCommand } from './outline-panel'
 import { InviteButton } from '@/components/InviteButton'
@@ -21,6 +22,7 @@ import { CastButton } from '@/components/CastButton'
 import { OrganizerMenu } from '@/components/OrganizerMenu'
 import { NextGamePanel } from './next-game-panel'
 import { PlayersPanel } from './players-panel'
+import { QuizCard } from './quiz-card'
 import { TeamControls } from './team-controls'
 import { TeamsEditor } from './teams-editor'
 import { textOn } from '@/lib/team-colors'
@@ -96,6 +98,17 @@ export function Remote({ code }: { code: string }) {
   // Réponse affichée toute seule : « Suivant » attend un instant, un appui parti trop tard la sauterait.
   const shownAt = snapshot?.current?.stepStartedAt ?? null
   const settling = !!useRemaining(round?.team?.auto && round.team.results && shownAt !== null ? shownAt + AUTO_REVEAL_HOLD_MS : null)
+
+  // Roue à la télé : le gros bouton la range d'abord. Rangée à l'instant, « Suivant » attend un peu (un double appui passerait à la suite).
+  const wheel = snapshot?.phase === 'playing' ? snapshot.wheel : null
+  const wheelLeft = useRemaining(wheel?.startedAt != null ? wheel.startedAt + wheelSpinMs(snapshot?.wheelConfig ?? DEFAULT_WHEEL) : null)
+  const turning = wheel?.startedAt != null && (wheelLeft === null || wheelLeft > 0)
+  const [closedAt, setClosedAt] = useState(0)
+  useEffect(() => {
+    if (!closedAt) return
+    const id = setTimeout(() => setClosedAt(0), 800)
+    return () => clearTimeout(id)
+  }, [closedAt])
 
   /** Une requête à la fois par bouton (`key`) ; rechargement immédiat ensuite. */
   async function run(key: string, cmd: Command): Promise<boolean> {
@@ -179,6 +192,7 @@ export function Remote({ code }: { code: string }) {
             <div className="min-w-0 flex-1">
               <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">TÉLÉCOMMANDE · SOIRÉE {snapshot.code}</p>
               <h1 className="truncate font-display text-xl font-bold text-cream">{headerLabel(snapshot)}</h1>
+              {snapshot.quizTitle ? <p className="truncate text-xs text-cream/70">Quiz : {snapshot.quizTitle}</p> : null}
             </div>
             {/* Toujours sous la main (en-tête fixe) : corne de bateau et « Votre attention ! » sur la télé. */}
             <button
@@ -207,6 +221,7 @@ export function Remote({ code }: { code: string }) {
       </header>
 
       <div className={`${column} flex flex-1 flex-col gap-4 px-4 py-5`}>
+        {snapshot.phase === 'lobby' ? <QuizCard snapshot={snapshot} /> : null}
         {snapshot.phase === 'lobby' ? (
           <section className={`${card} flex flex-col items-center gap-2 text-center`}>
             <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">SUR LA TÉLÉ</p>
@@ -258,6 +273,17 @@ export function Remote({ code }: { code: string }) {
           onAuto={() => void run('autoAssign', { type: 'autoAssign' })}
         />
 
+        {snapshot.current?.programme ? (
+          <section className={`${card} flex flex-col gap-2`} aria-label="Présentation du programme">
+            <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">AU PROGRAMME</p>
+            {snapshot.current.programme.shown.length ? (
+              <>
+                <p className="text-xl font-bold">{snapshot.current.programme.shown.at(-1)!.title}</p>
+                {snapshot.current.programme.shown.at(-1)!.id === 'roue' ? <p className="text-sm text-cream/70">Pour la montrer en vrai : « Présenter la roue ».</p> : null}
+              </>
+            ) : <p className="text-lg leading-snug">Chaque « Suivant » fait apparaître un jeu sur la télé.</p>}
+          </section>
+        ) : null}
         {snapshot.current?.kind === 'intro' && snapshot.current.intro && !snapshot.current.intro.board ? (
           <section className={`${card} flex flex-col gap-2`} aria-label="Règle à annoncer">
             <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">À EXPLIQUER À L&apos;ORAL</p>
@@ -344,7 +370,7 @@ export function Remote({ code }: { code: string }) {
 
         <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} onPending={setDuelPending} />
 
-        {snapshot.phase === 'playing' ? <WheelPanel snapshot={snapshot} busy={busy} run={run} /> : null}
+        {snapshot.phase === 'playing' || snapshot.phase === 'lobby' ? <WheelPanel snapshot={snapshot} busy={busy} run={run} /> : null}
 
         {snapshot.phase !== 'ended' ? <AmbiancePanel snapshot={snapshot} busy={busy} run={run} /> : null}
 
@@ -404,6 +430,7 @@ export function Remote({ code }: { code: string }) {
       <footer className="sticky bottom-0 border-t border-gold/40 bg-velvet/95 shadow-[0_-4px_12px_rgba(0,0,0,0.4)] backdrop-blur-sm">
         <div className={`${column} flex flex-col gap-2 p-4`}>
         {error ? <p role="alert" className="text-center text-base text-red-300">{error}</p> : null}
+        {snapshot.phase === 'playing' ? <WheelReplay snapshot={snapshot} busy={busy} run={run} /> : null}
         <div className="flex gap-3">
           {c.canStart ? (
             <button type="button" disabled={busy === 'start'} onClick={start} className={`${bigBtn} gold-button`}>
@@ -415,10 +442,22 @@ export function Remote({ code }: { code: string }) {
               <button type="button" disabled={!c.canPrev || busy === 'prev' || duelPending} onClick={() => navigate('prev')} className={`${bigBtn} basis-2/5 border-2 border-gold/60 text-gold-light`}>
                 ◀ Préc.
               </button>
-              <button type="button" disabled={!c.canNext || busy === 'next' || duelPending || settling} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 gold-button`}>
-                <span>Suivant ▶</span>
-                {hint ? <span className="w-full truncate text-xs font-semibold normal-case tracking-normal opacity-80">{hint.text}</span> : null}
-              </button>
+              {wheel ? (
+                <button
+                  type="button"
+                  disabled={turning || busy === 'wheel'}
+                  onClick={() => { navigator.vibrate?.(15); void run('wheel', { type: 'wheelClose' }).then((ok) => { if (ok) setClosedAt(Date.now()) }) }}
+                  className={`${bigBtn} basis-3/5 gold-button`}
+                >
+                  <span>{turning ? 'Elle tourne…' : 'Ranger la roue'}</span>
+                  <span className="w-full truncate text-xs font-semibold normal-case tracking-normal opacity-80">La télé reprend où elle en était</span>
+                </button>
+              ) : (
+                <button type="button" disabled={!c.canNext || busy === 'next' || duelPending || settling || closedAt > 0} onClick={() => navigate('next')} className={`${bigBtn} basis-3/5 gold-button`}>
+                  <span>Suivant ▶</span>
+                  {hint ? <span className="w-full truncate text-xs font-semibold normal-case tracking-normal opacity-80">{hint.text}</span> : null}
+                </button>
+              )}
             </>
           )}
         </div>

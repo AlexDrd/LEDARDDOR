@@ -6,7 +6,7 @@ import { useRemaining } from '@/components/Countdown'
 import { SweatyMonkey } from '@/components/theme/SweatyMonkey'
 import { TeamName } from '@/components/TeamName'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
-import { wheelSlot } from '@/lib/ambiance'
+import { wheelDiskSlot, wheelSlot } from '@/lib/ambiance'
 import { DEFAULT_WHEEL, wheelSegments, wheelSpinMs, type WheelConfig } from '@/lib/wheel'
 
 /**
@@ -36,15 +36,18 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
   const mine = wheel.teamId === myTeamId
   const landed = wheel.startedAt !== null && left === 0
   const seg = wheel.segment === null ? undefined : wheelSegments(config)[wheel.segment]
-  const slot = seg ? wheelSlot(seg.case) : null
+  const caseId = seg?.case ?? null
   const { texts } = config
   // `undefined` : encore en chargement ; on laisse la place libre plutôt que de montrer une image de secours qui changerait.
   const dilemma = usePicture('dilemme')
   const culprit = usePicture('coupable')
-  const casePhoto = usePicture(slot)
+  // La photo en grand ; sans elle, celle de la roue.
+  const big = usePicture(caseId === null ? null : wheelSlot(caseId))
+  const small = usePicture(caseId === null ? null : wheelDiskSlot(caseId))
+  const casePhoto = big === null ? small : big
 
   // La photo de la case se charge pendant que la roue tourne, et elle seule.
-  useEffect(() => { if (slot) void preloadAmbiance([slot]) }, [slot])
+  useEffect(() => { if (caseId) void preloadAmbiance([wheelSlot(caseId), wheelDiskSlot(caseId)]) }, [caseId])
 
   async function choose(choice: 'spin' | 'close') {
     setSent(choice)
@@ -72,9 +75,10 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
   }
 
   const choosing = wheel.startedAt === null && mine && !locked
+  // Un seul cadre à l'écran : celui de la photo.
   return (
     <section
-      className={`flex w-full flex-col items-center gap-[clamp(0.5rem,1.6dvh,0.75rem)] rounded-3xl border-2 border-gold/70 bg-black/30 p-[clamp(0.75rem,4vw,1.25rem)] text-center ${choosing ? 'max-w-sm [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:p-3' : 'max-w-sm'}`}
+      className={`flex w-full flex-col items-center gap-[clamp(0.6rem,1.8dvh,1rem)] text-center ${choosing ? 'max-w-sm [@media(max-height:480px)]:max-w-xl [@media(max-height:480px)]:flex-row' : 'max-w-sm'}`}
       aria-label={config.title || 'Roue'}
     >
       {choosing ? (
@@ -83,10 +87,10 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
             {texts.dilemma ? <p className="text-sm tracking-[0.3em] text-gold-light [@media(max-height:480px)]:text-xs [@media(max-height:480px)]:tracking-widest">{texts.dilemma}</p> : null}
             {dilemma ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={dilemma} alt="" className="tv-fade-in max-h-[min(13rem,27dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/60 object-contain [@media(max-height:480px)]:max-h-[38dvh]" />
+              <img src={dilemma} alt="" className="tv-fade-in max-h-[min(16rem,32dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/70 object-contain [@media(max-height:480px)]:max-h-[38dvh]" />
             ) : dilemma === null ? (
               <SweatyMonkey className="h-[min(10rem,24dvh)]" />
-            ) : <span aria-hidden className="block h-[min(13rem,27dvh)] [@media(max-height:480px)]:h-[38dvh]" />}
+            ) : <span aria-hidden className="block h-[min(16rem,32dvh)] [@media(max-height:480px)]:h-[38dvh]" />}
           </div>
           <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
             <div className="grid w-full grid-cols-2 gap-3">
@@ -116,8 +120,8 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
             <>
               {casePhoto ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={casePhoto} alt="" className="wheel-pop max-h-[min(16rem,36dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/60 object-contain" />
-              ) : casePhoto === null ? <p className="wheel-pop text-6xl" aria-hidden>{seg.emoji}</p> : <span aria-hidden className="block h-[min(16rem,36dvh)]" />}
+                <img src={casePhoto} alt="" className="wheel-pop max-h-[min(22rem,46dvh)] w-auto max-w-full rounded-2xl border-2 border-gold/70 object-contain" />
+              ) : casePhoto === null ? <p className="wheel-pop text-6xl" aria-hidden>{seg.emoji}</p> : <span aria-hidden className="block h-[min(22rem,46dvh)]" />}
               <p className="text-balance text-2xl font-bold">{seg.label.replace(' !', '\u00a0!')}</p>
               {seg.detail ? <p className="text-base text-cream/80">{seg.detail}</p> : null}
             </>

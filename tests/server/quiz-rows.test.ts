@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildOutline, boardPage, withBoards, withIntros } from '@/server/quiz-rows'
+import { buildOutline, boardPage, withBoards, withIntros, withProgramme } from '@/server/quiz-rows'
 import type { QuizItemRow } from '@/server/store'
 import type { FormatId } from '@/formats/types'
 
@@ -22,6 +22,20 @@ describe('withIntros', () => {
   })
   it('quiz vide : rien à annoncer', () => {
     expect(withIntros([])).toEqual([])
+  })
+})
+
+describe('withProgramme', () => {
+  const programme = (label: string) => ({ ...title('p'), label })
+  const games = [q('a', 'swap-face'), q('b', 'juste-prix'), q('c', 'swap-face'), q('d', 'duel', { variant: 'calcul' }), q('e', 'duel', { variant: 'visages' })]
+  it('remplace le texte par les vrais jeux du quiz, chacun une fois, puis la roue', () => {
+    const rows = withProgramme([title('t'), programme('Au programme : Duel Caïba · On Kombren Pas'), ...games])
+    expect(rows[1].label).toBe('Au programme')
+    expect(rows[1].programme?.map((g) => `${g.id} : ${g.title}`)).toEqual(['swap-face : Swap Face', 'juste-prix : Le Juste Prix', 'calcul : Calcul mental', 'visages : Duel de visages', 'roue : La Roue de la Fortune'])
+    expect(rows[0].programme).toBeUndefined()
+  })
+  it('un autre titre reste un simple titre', () => {
+    for (const label of ['Bienvenue', 'Au programmeur', 'La suite du programme']) expect(withProgramme([programme(label), ...games])[0].programme).toBeUndefined()
   })
 })
 
@@ -70,7 +84,7 @@ describe('buildOutline', () => {
       scores('s'), q('c', 'duel', { variant: 'visages', lives: 1, seconds: 20, faces: [] }),
     ]))
     const out = buildOutline(rows)
-    expect(out.map((g) => g.title)).toEqual(['Bienvenue', 'Swap Face', 'Drapeaux', 'Scores', 'Duel de visages'])
+    expect(out.map((g) => g.title)).toEqual(['Bienvenue', 'Swap Face', 'DRAPEAUX DU MONDE', 'Scores', 'Duel de visages'])
     const at = (id: string) => rows.findIndex((r) => r.id === id)
     expect(out[1]).toMatchObject({ start: at('intro:a'), end: at('b') })
     expect(out[1].items.map((it) => it.index)).toEqual([at('a'), at('b')])

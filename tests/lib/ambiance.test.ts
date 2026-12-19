@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WRONG_GAP_MS, givesAway, isSoundSlot, parseSlot, wheelDefaultSound, wheelSlot, wheelSoundSlot, wrongFxText } from '@/lib/ambiance'
+import { WRONG_GAP_MS, emptyReactions, givesAway, isSoundSlot, parseSlot, wheelDefaultSound, wheelDiskSlot, wheelSlot, wheelSoundSlot, wrongFxText } from '@/lib/ambiance'
 import { cutMono, encodeWav, soundBounds } from '@/lib/wav'
 import { DEFAULT_WHEEL } from '@/lib/wheel'
 import { checkAmbianceUpload } from '@/server/ambiance'
@@ -60,14 +60,23 @@ describe('sons', () => {
     expect(parseSlot('perdu')).toBe('perdu')
     expect(parseSlot('choc')).toBe('choc')
     expect(checkAmbianceUpload('reaction-4', 'image/webp', 10).ok).toBe(true)
+    expect(parseSlot('reaction-30')).toBe('reaction-30')
+    expect(parseSlot('reaction-31')).toBeNull()
     expect(parseSlot('../autre')).toBeNull()
     expect(checkAmbianceUpload('perdu', 'audio/wav', 10).ok).toBe(true)
     expect(checkAmbianceUpload('perdu', 'text/html', 10).ok).toBe(false)
     expect(checkAmbianceUpload('singe', 'audio/wav', 10).ok).toBe(false)
     expect(checkAmbianceUpload('singe', 'image/jpeg', 10).ok).toBe(true)
   })
+  it('importe plusieurs réactions : seulement dans les places libres encore vides', () => {
+    expect(emptyReactions({})).toHaveLength(27)
+    expect(emptyReactions({ 'reaction-4': 1, 'reaction-6': 1 }).slice(0, 2)).toEqual(['reaction-5', 'reaction-7'])
+  })
   it('roue : une image et un son par case, y compris les cases ajoutées', () => {
     expect([wheelSlot('plus1'), wheelSlot('singe'), wheelSoundSlot('vol'), wheelSoundSlot('relance')]).toEqual(['roue-plus1', 'singe', 'son-vol', 'relance'])
+    expect([wheelDiskSlot('plus1'), wheelDiskSlot('singe')].map(parseSlot)).toEqual(['disque-plus1', 'disque-singe'])
+    expect(checkAmbianceUpload('disque-plus1', 'image/png', 10).ok).toBe(true)
+    expect(checkAmbianceUpload('disque-plus1', 'audio/wav', 10).ok).toBe(false)
     expect(isSoundSlot('son-vol')).toBe(true)
     expect(checkAmbianceUpload('son-vol', 'image/png', 10).ok).toBe(false)
     expect(parseSlot('son-c1a2b')).toBe('son-c1a2b')

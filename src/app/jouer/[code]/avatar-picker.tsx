@@ -1,13 +1,15 @@
 'use client'
 
 import { AvatarIcon } from '@/components/AvatarIcon'
+import { AvatarTabs } from '@/components/AvatarTabs'
 import { avatarLabel, isFree } from '@/lib/avatars'
 
-/** Choix de l'emoji en arrivant ; ceux des autres invités sont grisés. */
+/** Choix de l'emoji en arrivant, par catégorie ; ceux des autres invités sont grisés. */
 export function AvatarPicker({ value, offered, taken, onPick }: { value: string | null; offered: string[]; taken: string[]; onPick: (id: string) => void }) {
   return (
+    <AvatarTabs offered={offered} value={value}>{(avatars) => (
     <div role="radiogroup" aria-label="Ton emoji" className="grid grid-cols-5 gap-2">
-      {offered.map((id) => {
+      {avatars.map((id) => {
         const gone = !isFree(id, taken, offered)
         const on = value === id
         return (
@@ -26,5 +28,6 @@ export function AvatarPicker({ value, offered, taken, onPick }: { value: string 
         )
       })}
     </div>
+    )}</AvatarTabs>
   )
 }

@@ -1,4 +1,4 @@
-import type { GameState, ItemKind } from './types'
+import type { GameState, HeldBonus, ItemKind } from './types'
 import type { FormatId, HostItemView, PublicItemView } from '@/formats/types'
 import type { AttemptRow } from '@/server/store'
 
@@ -14,6 +14,14 @@ export interface TeamView {
   /** Emojis, dans l'ordre de `nicknames`. */
   avatars?: (string | null)[]
 }
+/** Jeu au programme ; `id` (jeu, variante de duel ou « roue ») choisit sa mise en scène sur la télé. */
+export interface ProgrammeGame { id: string; title: string }
+/** Noms seulement : chaque jeu s'explique à sa première apparition. `total` : nombre de jeux à présenter (roue comprise) ; `shown` : ceux déjà annoncés, le dernier est celui du moment. */
+export interface ProgrammeView { total: number; shown: ProgrammeGame[] }
+
+/** Bonus de la roue gardé par une équipe. `now` : son jeu est en cours ; `game` : nom du jeu visé (null : plus aucun à venir). */
+export type HeldView = Omit<HeldBonus, 'items'> & { now: boolean; game: string | null }
+
 export interface PublicSnapshot {
   code: string
   version: number
@@ -28,8 +36,14 @@ export interface PublicSnapshot {
   wheelSpins: Record<string, number>
   /** Cases, textes et réglages de la roue ; absente : la roue d'origine. */
   wheelConfig?: GameState['wheelConfig']
+  /** Bonus gardés par les équipes, en attente ou en cours. */
+  held?: HeldView[]
   /** L'animateur a bloqué la roue sur les téléphones. */
   wheelLocked?: boolean
+  /** La première question est passée à l'écran : avant, seul l'animateur montre la roue. */
+  wheelReady?: boolean
+  /** Dernière case sortie, pour rejouer son son. */
+  wheelLast?: string
   /** Effets d'ambiance (corne de bateau, singe gêné) : joués par la télé quand ils sont récents. */
   fx?: GameState['fx']
   jingles?: GameState['jingles']
@@ -51,6 +65,8 @@ export interface PublicSnapshot {
     label: string | null
     /** Écran d'annonce : le jeu qui suit (variante de duel comprise). */
     intro?: { format: FormatId; variant?: string; board?: { number: number; count: number; size: number } }
+    /** Titre « Au programme » : les jeux déjà présentés. */
+    programme?: ProgrammeView
     step: number
     stepStartedAt: number | null
     steps: number
@@ -109,6 +125,8 @@ export interface PlayerSnapshot extends PublicSnapshot {
 export interface HostAttempt extends AttemptRow { nickname: string }
 export interface HostSnapshot extends PublicSnapshot {
   hostChannel: string
+  /** Nom du quiz joué (null : introuvable). Réservé à l'animateur. */
+  quizTitle: string | null
   host: HostItemView | null
   /** position (1-based) de l'élément courant et nombre total d'éléments (0 hors jeu) */
   position: number

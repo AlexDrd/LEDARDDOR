@@ -8,6 +8,10 @@ export function revealAt(s: GameState): number | null {
   return s.phase === 'playing' && deadline && !s.overlay && !s.wheel ? deadline + REVEAL_GRACE_MS : null
 }
 
+/** La première question est passée à l'écran : les joueurs pourront invoquer la roue à la prochaine annonce de jeu. Avant, c'est l'animateur qui la présente. */
+export const wheelReady = (s: GameState, items: readonly { kind: string }[]): boolean =>
+  s.phase === 'playing' && items.slice(0, s.index + 1).some((i) => i.kind === 'question')
+
 /**
  * La réponse est tombée : question terminée (dévoilée, trouvée ou duel gagné), entracte des scores ou cérémonie.
  * C'est le moment où les joueurs peuvent réagir sans gêner personne.

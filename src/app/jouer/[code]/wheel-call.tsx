@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { WheelConfig } from '@/lib/wheel'
 
-/** Entre deux questions, un joueur peut faire venir la roue à la télé pour son équipe (sauf si l'animateur l'a bloquée). */
+/** Sur l'annonce d'un jeu, un joueur peut faire venir la roue à la télé pour son équipe (sauf si l'animateur l'a bloquée). */
 export function WheelCall({ code, token, config, used, locked }: { code: string; token: string; config: WheelConfig; used: number; locked: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

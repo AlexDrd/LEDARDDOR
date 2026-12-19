@@ -4,13 +4,21 @@ export function mediaUrl(path: string): string {
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/media/${key}`
 }
 
+/** Image animée (GIF, ou WebP marqué « animation » dans son en-tête) : le canvas n'en garderait que la première image. */
+export async function isAnimated(file: Blob): Promise<boolean> {
+  if (file.type === 'image/gif') return true
+  if (file.type !== 'image/webp') return false
+  const head = new Uint8Array(await file.slice(0, 21).arrayBuffer())
+  return String.fromCharCode(...head.slice(12, 16)) === 'VP8X' && (head[20] & 2) !== 0
+}
+
 /**
  * Redimensionne une image (côté le plus long ≤ maxSide, sans agrandir) en JPEG qualité 0.85 via canvas.
  * `keepAlpha` : garde la transparence (WebP, ou PNG si le navigateur ne sait pas écrire de WebP).
- * Navigateur uniquement. Les GIF sont renvoyés tels quels (le canvas perdrait l'animation).
+ * Navigateur uniquement. Les images animées sont renvoyées telles quelles.
  */
 export async function resizeImage(file: Blob, maxSide = 1600, keepAlpha = false): Promise<Blob> {
-  if (file.type === 'image/gif') return file
+  if (await isAnimated(file)) return file
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')

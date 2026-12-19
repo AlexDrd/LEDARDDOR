@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
-import { playAmbiance, useAmbiancePictures } from '@/client/ambiance'
+import { playAmbiance, playCaseSound, stopCaseSound, useAmbiancePictures } from '@/client/ambiance'
 import { serverTime } from '@/client/clock'
 import { AwkwardFace, awkwardCrowd, awkwardVariant } from '@/components/AwkwardFace'
-import { FX_FRESH_MS } from '@/lib/ambiance'
+import { FX_FRESH_MS, wheelDefaultSound, wheelSoundSlot } from '@/lib/ambiance'
+import { DEFAULT_WHEEL, type WheelConfig } from '@/lib/wheel'
 
 const HORN_MS = 4000
 const WRONG_MS = 2100
@@ -24,16 +25,38 @@ function useOnce(at: number, ms: number): boolean {
 }
 
 /** Effets d'ambiance par-dessus le jeu : rappel à l'ordre de l'animateur, singe gêné sur une mauvaise réponse. */
-export function FxLayer({ fx, teams }: { fx: PublicSnapshot['fx']; teams: TeamView[] }) {
+export function FxLayer({ fx, teams, wheelConfig = DEFAULT_WHEEL, itemId }: {
+  fx: PublicSnapshot['fx']
+  teams: TeamView[]
+  /** Réglages de la roue (absents : la roue d'origine). */
+  wheelConfig?: WheelConfig
+  /** Élément à l'écran : en changer coupe le son de case rejoué. */
+  itemId?: string
+}) {
   const wrong = fx?.wrong
   const Monkeys = wrong?.everywhere ? AwkwardCrowd : AwkwardMonkey
   const horn = fx?.horn
+  const replay = fx?.replay
+  const effect = wheelConfig.cases.find((c) => c.id === replay?.case)?.effect
   return (
     <>
       {wrong ? <Monkeys key={`w${wrong.n}`} n={wrong.n} at={wrong.at} text={wrong.text} color={teams.find((t) => t.id === wrong.teamId)?.color} /> : null}
+      {replay ? <ReplayedSound key={`r${replay.n}`} itemId={itemId} at={replay.at} caseId={replay.case} fallback={effect ? wheelDefaultSound(effect) : null} /> : null}
       {horn ? <Horn key={`h${horn.n}`} at={horn.at} /> : null}
     </>
   )
+}
+
+/** Le son d'une case de la roue, joué depuis la télécommande (sans case : coupe celui en cours) ; rien à l'écran. */
+function ReplayedSound({ itemId, at, caseId, fallback }: { itemId?: string; at: number; caseId: string; fallback: 'perdu' | null }) {
+  useEffect(() => {
+    if (serverTime() - at >= FX_FRESH_MS) return
+    const id = setTimeout(() => playCaseSound(wheelSoundSlot(caseId), fallback), 0)
+    return () => clearTimeout(id)
+  }, [at, caseId, fallback])
+  // Question suivante (ou télé quittée) : il s'éteint, sans repartir.
+  useEffect(() => stopCaseSound, [itemId])
+  return null
 }
 
 function Horn({ at }: { at: number }) {

@@ -14,6 +14,8 @@ export function getDeps(): Deps {
     store: new SupabaseGameStore(getSupabaseAdmin()),
     broadcaster: new SupabaseBroadcaster(requireEnv('NEXT_PUBLIC_SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY')),
   }
+  // Rechargé à chaud en dev : le stockage gardé en mémoire n'aurait pas les méthodes ajoutées depuis.
+  if (!(g.__dardDeps.store instanceof SupabaseGameStore)) g.__dardDeps.store = new SupabaseGameStore(getSupabaseAdmin())
   g.__dardDeps.introScreens = true
   g.__dardDeps.wrongFx = Math.random
   g.__dardDeps.saveJingle = async (file, wav) => {

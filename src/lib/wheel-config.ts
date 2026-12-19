@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DEFAULT_WHEEL, WHEEL_TEXT_FIELDS, wheelSegments, type WheelConfig, type WheelTextKey } from './wheel'
+import { DEFAULT_WHEEL, WHEEL_KEEPS, WHEEL_TEXT_FIELDS, wheelSegments, type WheelConfig, type WheelTextKey } from './wheel'
 
 /** Limites de l'éditeur, choisies pour que tout tienne sur la télé. */
 export const WHEEL_LIMITS = { title: 30, label: 32, detail: 48, emoji: 16, text: 60, button: 24, cases: 16, count: 4, segments: 24, points: 50, spins: 10, minSeconds: 3, maxSeconds: 15 } as const
@@ -13,7 +13,7 @@ const Effect = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('points'), points: points(-L.points).refine((v) => v !== 0, 'Mets un nombre de points différent de 0 (ou choisis « Rien d’automatique »).') }),
   z.object({ kind: z.literal('steal'), points: points(1) }),
   z.object({ kind: z.literal('respin') }),
-  z.object({ kind: z.literal('note') }),
+  z.object({ kind: z.literal('note'), keep: z.enum(WHEEL_KEEPS).nullable().optional() }),
 ])
 const Case = z.object({
   id: z.string().regex(CASE_ID),
@@ -38,6 +38,7 @@ const Config = z.object({
   seconds: z.number().min(L.minSeconds).max(L.maxSeconds),
   removeDrawn: z.boolean(),
   oneEach: z.boolean().default(true),
+  secret: z.boolean().default(true),
   texts: z.object(Object.fromEntries(WHEEL_TEXT_FIELDS.map((f) => [f.key, text(f)])) as Record<WheelTextKey, ReturnType<typeof text>>),
   cases: z.array(Case).max(L.cases, `${L.cases} cases différentes au plus.`),
 }).superRefine((c, ctx) => {

@@ -8,45 +8,56 @@ import type { WheelEffect } from './wheel'
 export const SOUND_SLOTS = ['perdu', 'relance', 'rappel', 'ascenseur'] as const
 /** `son-<case>` : son d'une case de la roue. */
 export type SoundSlot = (typeof SOUND_SLOTS)[number] | `son-${string}`
-/** `choc` : mauvaise réponse ; `singe` : case Singe d'Or de la roue (et mauvaise réponse tant que `choc` est vide) ; `dilemme` : visage qui hésite entre lancer et ranger la roue (téléphones) ; `coupable` : petite photo à côté du nom de celui qui l'a lancée ; `roue-<case>` : image d'une case. */
-export type ImageSlot = 'choc' | 'singe' | 'dilemme' | 'coupable' | `roue-${string}` | ReactionSlot
+/** `choc` : mauvaise réponse ; `singe` : case Singe d'Or de la roue (et mauvaise réponse tant que `choc` est vide) ; `dilemme` : visage qui hésite entre lancer et ranger la roue (téléphones) ; `coupable` : petite photo à côté du nom de celui qui l'a lancée ; `roue-<case>` : image d'une case en grand, quand elle sort ; `disque-<case>` : son image sur la roue. */
+export type ImageSlot = 'choc' | 'singe' | 'dilemme' | 'coupable' | `roue-${string}` | `disque-${string}` | ReactionSlot
 export type AmbianceSlot = SoundSlot | ImageSlot
 
-/** Réactions des joueurs : trois de base (emoji tant qu'aucune image n'est mise), trois libres qui n'existent qu'avec une image. */
-export const REACTION_SLOTS = ['reaction-rire', 'reaction-tomate', 'reaction-bravo', 'reaction-4', 'reaction-5', 'reaction-6'] as const
-export type ReactionSlot = (typeof REACTION_SLOTS)[number]
+export type ReactionSlot = `reaction-${string}`
+/** Au plus : au-delà, les téléphones chargeraient trop d'images et les boutons ne tiendraient plus. */
+const MAX_REACTIONS = 30
+/** Réactions des joueurs : trois de base (emoji tant qu'aucune image n'est mise), les autres n'existent qu'avec une image (Atelier → Ajouter). */
+export const REACTION_SLOTS: readonly ReactionSlot[] = [
+  'reaction-rire', 'reaction-tomate', 'reaction-bravo',
+  ...Array.from({ length: MAX_REACTIONS - 3 }, (_, i): ReactionSlot => `reaction-${i + 4}`),
+]
 export const REACTIONS: { slot: ReactionSlot; label: string; emoji?: string }[] = [
   { slot: 'reaction-rire', label: 'Rire', emoji: '😂' },
   { slot: 'reaction-tomate', label: 'Tomate', emoji: '🍅' },
   { slot: 'reaction-bravo', label: 'Bravo', emoji: '👏' },
-  { slot: 'reaction-4', label: 'Réaction 4' },
-  { slot: 'reaction-5', label: 'Réaction 5' },
-  { slot: 'reaction-6', label: 'Réaction 6' },
+  ...REACTION_SLOTS.slice(3).map((slot, i) => ({ slot, label: `Réaction ${i + 4}` })),
 ]
+/** Emplacements libres encore vides, dans l'ordre (les trois de base ont déjà leur emoji). */
+export const emptyReactions = (versions: AmbianceVersions): ReactionSlot[] =>
+  REACTIONS.filter((r) => !r.emoji && versions[r.slot] === undefined).map((r) => r.slot)
 /** Entre deux réactions d'un même téléphone. */
 export const REACTION_GAP_MS = 600
+/** Appuis groupés dans un envoi, au plus. */
+export const REACTION_BURST = 6
 
 /** Ce que l'animateur peut couper depuis la télécommande (absent : en marche). */
 export const AMBIANCE_SWITCHES = ['jingles', 'ascenseur', 'reactions'] as const
 export type AmbianceSwitch = (typeof AMBIANCE_SWITCHES)[number]
-/** `ascenseurVolume` : volume de la musique d'ascenseur en % (absent : 100). */
-export type AmbianceSwitches = Partial<Record<AmbianceSwitch, boolean>> & { ascenseurVolume?: number }
+/** `volume` : tous les sons de la télé ; `ascenseurVolume` : la musique d'ascenseur, en plus du premier. En % (absents : 100). */
+export type AmbianceSwitches = Partial<Record<AmbianceSwitch, boolean>> & { volume?: number; ascenseurVolume?: number }
 export const ambianceOn = (s: AmbianceSwitches | undefined, key: AmbianceSwitch): boolean => s?.[key] !== false
 
 /** Personne n'a répondu depuis ce temps : musique d'ascenseur. */
 export const ELEVATOR_WAIT_MS = 20000
-/** Crans de volume de la musique d'ascenseur, en %. */
-export const ELEVATOR_VOLUMES = [20, 40, 60, 80, 100] as const
+/** Crans de volume, en %. */
+export const VOLUMES = [20, 40, 60, 80, 100] as const
 export const elevatorVolume = (s: AmbianceSwitches | undefined): number => s?.ascenseurVolume ?? 100
+export const soundVolume = (s: AmbianceSwitches | undefined): number => s?.volume ?? 100
 
 /** Image et son d'une case de la roue (deux cases gardent leurs emplacements d'avant l'Atelier de la roue). */
 export const wheelSlot = (caseId: string): ImageSlot => (caseId === 'singe' ? 'singe' : `roue-${caseId}`)
+/** Image d'une case sur le disque et dans la liste. Une seule des deux images est mise : elle sert partout. */
+export const wheelDiskSlot = (caseId: string): ImageSlot => `disque-${caseId}`
 export const wheelSoundSlot = (caseId: string): SoundSlot => (caseId === 'relance' ? 'relance' : `son-${caseId}`)
 /** Son joué sur une case qui n'a pas le sien (null : aucun). */
 export const wheelDefaultSound = (effect: WheelEffect): 'perdu' | null => (effect.kind === 'points' && effect.points < 0 ? 'perdu' : null)
 
 const FIXED_SLOTS: readonly AmbianceSlot[] = [...SOUND_SLOTS, 'choc', 'singe', 'dilemme', 'coupable', ...REACTION_SLOTS]
-const CASE_SLOT = /^(?:roue|son)-[a-z0-9][a-z0-9-]{0,23}$/
+const CASE_SLOT = /^(?:roue|disque|son)-[a-z0-9][a-z0-9-]{0,23}$/
 /** Emplacements remplacés par l'organisateur, avec leur date (elle change l'adresse : jamais d'ancienne version en cache). */
 export type AmbianceVersions = Partial<Record<AmbianceSlot, number>>
 
@@ -57,7 +68,7 @@ export function parseSlot(v: unknown): AmbianceSlot | null {
 }
 
 /** Durée maximale d'un son gardé (la musique d'attente tourne en boucle : plus longue). */
-export const maxSoundSeconds = (slot: SoundSlot) => (slot === 'ascenseur' ? 40 : 15)
+export const maxSoundSeconds = (slot: SoundSlot) => (slot === 'ascenseur' ? 40 : slot.startsWith('son-') ? 30 : 15)
 
 /** Deux cornes de bateau ne se suivent pas à moins de 3 s (double appui). */
 export const HORN_GAP_MS = 3000

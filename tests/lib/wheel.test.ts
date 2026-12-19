@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_WHEEL, landingAngle, pickSegment, wheelAfterLaunch, wheelEase, wheelLegend, wheelPool, wheelScoreChanges, wheelSegments, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
+import { DEFAULT_WHEEL, diskFrame, keepOf, landingAngle, pickSegment, wheelAfterLaunch, wheelColor, wheelEase, wheelLegend, wheelPool, wheelScoreChanges, wheelSegments, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
 import { checkWheelConfig } from '@/lib/wheel-config'
 import { parseWheelPreview } from '@/client/wheel-draft'
 import { orphanFiles } from '@/server/wheel'
@@ -66,11 +66,57 @@ describe('légende de la roue', () => {
     expect(wheelPool(DEFAULT_WHEEL, [WHEEL_SEGMENTS[3].id, WHEEL_SEGMENTS[0].id]).pool).toEqual(all.filter((i) => i !== 0 && i !== 3))
     expect(wheelPool(DEFAULT_WHEEL, WHEEL_SEGMENTS.map((s) => s.id))).toEqual({ pool: all, drawn: [] })
   })
-  it('réglage « les cases restent » : seule la relance quitte la roue relancée', () => {
+  it('une relance ne quitte jamais la roue ; les autres cases toutes sorties, on remet tout (jamais que des relances)', () => {
     const config = { ...DEFAULT_WHEEL, removeDrawn: false }
-    const relance = WHEEL_SEGMENTS.findIndex((s) => s.id === 'relance')
-    expect(wheelPool(config, ['plus2']).pool).toHaveLength(WHEEL_SEGMENTS.length)
-    expect(wheelPool(config, ['plus2', 'relance'], 'relance').pool).toEqual(WHEEL_SEGMENTS.map((_, i) => i).filter((i) => i !== relance))
+    const all = WHEEL_SEGMENTS.map((_, i) => i)
+    expect(wheelPool(config, ['plus2', 'relance']).pool).toEqual(all)
+    expect(wheelPool(DEFAULT_WHEEL, ['relance']).pool).toEqual(all)
+    expect(wheelPool(DEFAULT_WHEEL, ['rien']).pool).not.toContain(WHEEL_SEGMENTS.findIndex((s) => s.id === 'rien'))
+    expect(wheelPool(DEFAULT_WHEEL, WHEEL_SEGMENTS.map((s) => s.id).filter((id) => id !== 'relance'))).toEqual({ pool: all, drawn: [] })
+  })
+})
+
+describe('images du disque', () => {
+  it('une image reste dans sa case : jamais chez la voisine, hors du disque ni sous le trophée', () => {
+    for (let n = 1; n <= 24; n++) {
+      const half = Math.PI / Math.max(n, 2)
+      /** Distance aux bords de la case d'un point (x écarté de l'axe, y vers l'extérieur). */
+      const room = (x: number, y: number) => y * Math.sin(half) - Math.abs(x) * Math.cos(half)
+      for (const ratio of [1.3, 1.6, 1.78, 2.4, 4]) {
+        const { w, h, top } = diskFrame(ratio, n)
+        expect(w / h).toBeCloseTo(ratio)
+        expect(w).toBeGreaterThan(8)
+        expect(Math.hypot(w / 2, top)).toBeLessThan(98.5)
+        expect(top - h).toBeGreaterThanOrEqual(26.9)
+        expect(room(w / 2, top - h)).toBeGreaterThan(1)
+      }
+      const { w, top } = diskFrame(null, n)
+      expect((top - w / 2) * Math.sin(half) - w / 2).toBeGreaterThan(1)
+    }
+  })
+})
+
+describe('bonus gardés', () => {
+  it('les trois cases d’origine en gardent un, sauf si l’organisateur l’a retiré', () => {
+    const note = { kind: 'note' as const }
+    expect(['double', 'bouclier', 'coeur', 'rien'].map((id) => keepOf(id, note))).toEqual(['double', 'vie', 'vie-perdue', null])
+    expect(keepOf('double', { ...note, keep: null })).toBeNull()
+    expect(keepOf('case-9', { ...note, keep: 'vie' })).toBe('vie')
+    expect(keepOf('double', { kind: 'points', points: 1 })).toBeNull()
+  })
+})
+
+describe('couleurs du disque', () => {
+  const color = (id: string) => wheelColor(DEFAULT_WHEEL.cases.find((c) => c.id === id)!)
+  it('double, vol et bouclier ensemble ; le Singe d’Or à part ; points, neutre et malus chacun la leur', () => {
+    expect(new Set(['double', 'vol', 'bouclier'].map(color)).size).toBe(1)
+    expect(color('plus1')).toBe(color('plus2'))
+    expect(color('rien')).toBe(color('relance'))
+    expect(new Set(['moins1', 'moins3', 'coeur'].map(color)).size).toBe(1)
+    expect(new Set(['plus1', 'double', 'singe', 'rien', 'moins1'].map(color)).size).toBe(5)
+  })
+  it('la couleur choisie dans l’Atelier l’emporte', () => {
+    expect(wheelColor({ ...DEFAULT_WHEEL.cases.find((c) => c.id === 'singe')!, color: '#123456' })).toBe('#123456')
   })
 })
 
@@ -88,6 +134,11 @@ describe('roue réglée dans l’Atelier', () => {
     const texts = Object.fromEntries(Object.entries(DEFAULT_WHEEL.texts).filter(([k]) => k !== 'wait'))
     expect(checkWheelConfig({ ...DEFAULT_WHEEL, texts })).toEqual({ ok: true, config: DEFAULT_WHEEL })
   })
+  it('roue enregistrée avant le réglage « secrète » : elle l’est ; le choix de l’organisateur est gardé', () => {
+    const old = Object.fromEntries(Object.entries(DEFAULT_WHEEL).filter(([k]) => k !== 'secret'))
+    expect(checkWheelConfig(old)).toEqual({ ok: true, config: DEFAULT_WHEEL })
+    expect(checkWheelConfig({ ...DEFAULT_WHEEL, secret: false })).toMatchObject({ ok: true, config: { secret: false } })
+  })
   it('erreurs dites en clair, avec la case concernée', () => {
     const error = (v: unknown) => { const r = checkWheelConfig(v); return r.ok ? null : r.error }
     expect(error(withCases([plus1, { ...plus1, id: 'x', label: ' ' }]))).toBe('Case 2 : Il manque le nom.')
@@ -100,7 +151,7 @@ describe('roue réglée dans l’Atelier', () => {
     expect(error({})).not.toBeNull()
   })
   it('ménage : seulement les fichiers des cases supprimées', () => {
-    expect(orphanFiles(['roue', 'singe', 'relance', 'coupable', 'roue-vol', 'son-vol', 'roue-cancienne', 'son-cancienne'], DEFAULT_WHEEL)).toEqual(['roue-cancienne', 'son-cancienne'])
+    expect(orphanFiles(['roue', 'singe', 'relance', 'coupable', 'roue-vol', 'disque-vol', 'disque-singe', 'son-vol', 'roue-cancienne', 'disque-cancienne', 'son-cancienne'], DEFAULT_WHEEL)).toEqual(['roue-cancienne', 'disque-cancienne', 'son-cancienne'])
   })
   it('essai : ignore un brouillon illisible', () => {
     expect(parseWheelPreview('{')).toBeNull()

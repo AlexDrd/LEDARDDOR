@@ -3,7 +3,7 @@ import { requireHost } from '@/server/auth'
 import { getDeps } from '@/server/deps'
 import { hostAction, type HostCommand } from '@/server/game-service'
 import { handleError, json, normalizeCode, readJson, type Ctx } from '@/server/http'
-import { AMBIANCE_SWITCHES, ELEVATOR_VOLUMES } from '@/lib/ambiance'
+import { AMBIANCE_SWITCHES, VOLUMES } from '@/lib/ambiance'
 import { HEX_COLOR } from '@/lib/team-colors'
 
 const Command = z.discriminatedUnion('type', [
@@ -43,16 +43,20 @@ const Command = z.discriminatedUnion('type', [
     color: z.string().regex(HEX_COLOR).optional(),
   }),
   z.object({ type: z.literal('wheelOpen'), teamId: z.uuid() }),
+  z.object({ type: z.literal('wheelShow') }),
   z.object({ type: z.literal('wheelSpin'), spin: z.number().int().min(1).max(100000) }),
   z.object({ type: z.literal('wheelRespin'), spin: z.number().int().min(1).max(100000) }),
   z.object({ type: z.literal('wheelApply'), spin: z.number().int().min(1).max(100000) }),
   z.object({ type: z.literal('wheelClose') }),
+  z.object({ type: z.literal('wheelSound'), case: z.string().min(1).max(40).nullable().optional() }),
   z.object({ type: z.literal('horn') }),
   z.object({ type: z.literal('ambiance'), key: z.enum(AMBIANCE_SWITCHES), on: z.boolean() }),
-  z.object({ type: z.literal('elevatorVolume'), volume: z.literal([...ELEVATOR_VOLUMES]) }),
+  z.object({ type: z.literal('elevatorVolume'), volume: z.literal([...VOLUMES]) }),
+  z.object({ type: z.literal('soundVolume'), volume: z.literal([...VOLUMES]) }),
   z.object({ type: z.literal('calcPhones'), on: z.boolean() }),
   z.object({ type: z.literal('jingleMute'), teamId: z.uuid(), muted: z.boolean() }),
   z.object({ type: z.literal('wheelLock'), locked: z.boolean() }),
+  z.object({ type: z.literal('heldRemove'), id: z.number().int().min(1).max(100000) }),
   z.object({
     type: z.literal('adjustScore'),
     teamId: z.uuid(),
