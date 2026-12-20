@@ -33,7 +33,19 @@ export function ProgrammeFx({ id, title }: { id: string; title: string }) {
 }
 
 const FX: Record<string, (p: { title: string }) => ReactNode> = {
-  'swap-face': Swap, 'juste-prix': Euros, drapeaux: Flags, calcul: Digits, visages: Heads, classement: Ranking, orthographe: Spelling, comparaison: Sizes,
+  'swap-face': Swap, 'juste-prix': Euros, drapeaux: Flags, calcul: Digits, visages: Heads, classement: Ranking, orthographe: Spelling, comparaison: Sizes, surprise: Mystery,
+}
+
+/** Trois points d'interrogation tombent un à un, puis le nom de la catégorie. */
+function Mystery({ title }: { title: string }) {
+  return (
+    <>
+      <div aria-hidden className={`pg-vanish gap-[2vw] text-[13vh] leading-none text-gold ${center}`} style={at(1.9)}>
+        {[0, 1, 2].map((i) => <span key={i} className="pg-flag" style={at(0.3 + i * 0.45)}>?</span>)}
+      </div>
+      <ProgrammeTitle title={title} className="pg-pop" style={at(2.2)} />
+    </>
+  )
 }
 
 /** Deux cases, « Face » et « Swap », échangent leurs places puis n'en font plus qu'une. */

@@ -1,4 +1,4 @@
-import { introText } from '@/formats/intros'
+import { gameTitle } from '@/formats/intros'
 import { getFormat } from '@/formats/registry'
 import type { GameState } from '@/engine/types'
 import type { HeldView } from '@/engine/snapshot'
@@ -56,6 +56,6 @@ export function heldViews(st: GameState, rows: QuizItemRow[]): HeldView[] {
     if (st.phase === 'ended' || st.index > at[at.length - 1]) return []
     const { format, content } = rows[at[0]].question!
     const variant = (content as { variant?: unknown } | null)?.variant
-    return [{ ...h, now: st.index >= at[0], game: introText(format, typeof variant === 'string' ? variant : undefined).title }]
+    return [{ ...h, now: st.index >= at[0], game: gameTitle(format, typeof variant === 'string' ? variant : undefined) }]
   })
 }

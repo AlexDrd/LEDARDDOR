@@ -6,7 +6,7 @@ import { requireHost } from '@/server/auth'
 import { getSupabaseAdmin } from '@/server/supabase-admin'
 import { getTheme, listQuestions, questionUsage } from '@/server/atelier'
 import { AtelierShell, btn } from '@/components/AtelierShell'
-import { FORMATS, questionSummary, themeFormat } from '@/formats/registry'
+import { FORMATS, questionSummary, themeFormats } from '@/formats/registry'
 import { ThemeQuestions } from '@/components/ThemeQuestions'
 import { ReservePanel } from '@/components/ReservePanel'
 
@@ -19,9 +19,9 @@ async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
   if (!theme) notFound()
   const [questions, usage] = await Promise.all([listQuestions(db, id), questionUsage(db)])
   const unused = questions.filter((q) => !usage[q.id]).length
-  // Thème au nom d'un jeu (« Juste prix ») : on n'y crée que ce jeu-là.
-  const only = themeFormat(theme.name)
-  const formats = only ? [only] : FORMATS
+  // Thème au nom d'un jeu (« Juste prix ») ou « SURPRISE DU CHEF » : on n'y crée que ces jeux-là.
+  const only = themeFormats(theme.name)
+  const formats = only ?? FORMATS
   const items = questions.map((q) => ({
     id: q.id, format: q.format, summary: questionSummary(q), points: q.points,
     usedIn: (usage[q.id] ?? []).map((z) => z.title),
@@ -40,7 +40,7 @@ async function ThemeBody({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         ))}
       </div>
-      {only ? <p className="text-sm text-cream/60">Thème réservé au jeu « {only.label} » (d&apos;après son nom).</p> : null}
+      {only ? <p className="text-sm text-cream/60">{only.length > 1 ? 'Thème réservé aux jeux' : 'Thème réservé au jeu'} {only.map((f) => `« ${f.label} »`).join(' et ')} (d&apos;après son nom).</p> : null}
       <ReservePanel themeId={id} formats={formats.map((f) => ({ id: f.id, label: f.label }))} />
       <ThemeQuestions themeId={id} items={items} formats={order} />
     </AtelierShell>

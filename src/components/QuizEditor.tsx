@@ -7,7 +7,7 @@ import { setQuizItems } from '@/app/atelier/actions'
 import { requestDraw } from '@/client/generate'
 import { clearQuizDraft, saveQuizDraft, takeQuizDraft } from '@/client/quiz-draft'
 import { useLeaveGuard } from '@/client/use-leave-guard'
-import { FORMATS, themeFormat } from '@/formats/registry'
+import { FORMATS, themeFormats } from '@/formats/registry'
 import type { ItemKind } from '@/engine/types'
 import type { FormatId } from '@/formats/types'
 import { btn, field } from './AtelierShell'
@@ -26,6 +26,7 @@ const DRAW_BUTTONS: { format: FormatId; count: number; label: string }[] = [
   { format: 'comparaison', count: 1, label: '+ 1 LA TAILLE, ÇA COMPTE ?' },
   { format: 'duel', count: 1, label: '+ 1 Duel' },
   { format: 'swap-face', count: 1, label: '+ 1 Swap Face' },
+  { format: 'crossfit', count: 1, label: '+ 1 CrossFit ou gang bang' },
 ]
 /** Nom des cases d'un tableau (singulier, pluriel). */
 const BOARD_NOUN: Partial<Record<FormatId, [string, string]>> = { drapeaux: ['drapeau', 'drapeaux'], raciste: ['tête', 'têtes'] }
@@ -47,9 +48,9 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
   useLeaveGuard(dirty)
   const [newTheme, setNewTheme] = useState(themes[0]?.id ?? '')
   const [newFormat, setNewFormat] = useState<FormatId>(FORMATS[0].id)
-  // Thème au nom d'un jeu (« Drapeaux ») : seul ce jeu-là s'y crée.
-  const lockedFormat = themeFormat(themes.find((t) => t.id === newTheme)?.name ?? '')
-  const createFormat = lockedFormat?.id ?? newFormat
+  // Thème au nom d'un jeu (« Drapeaux ») ou « SURPRISE DU CHEF » : seuls ces jeux-là s'y créent.
+  const creatable = themeFormats(themes.find((t) => t.id === newTheme)?.name ?? '') ?? FORMATS
+  const createFormat = creatable.some((f) => f.id === newFormat) ? newFormat : creatable[0].id
   const [pick, setPick] = useState('')
   const [showUsed, setShowUsed] = useState(false)
   const [title, setTitle] = useState('')
@@ -312,8 +313,8 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
             </select>
           </label>
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">Jeu
-            <select value={createFormat} disabled={!!lockedFormat} onChange={(e) => setNewFormat(e.target.value as FormatId)} className={field}>
-              {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            <select value={createFormat} disabled={creatable.length === 1} onChange={(e) => setNewFormat(e.target.value as FormatId)} className={field}>
+              {creatable.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
             </select>
           </label>
         </div>

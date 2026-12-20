@@ -854,7 +854,10 @@ describe('effets d’ambiance', () => {
     // Presque juste : les singes sortent, mais sans souffler la réponse.
     expect(await submitAnswer(c.d, c.code, c.a1, 'Alemagne')).toBe('wrong')
     expect((await pub()).fx?.wrong).toMatchObject({ n: 3, text: '', everywhere: true })
-    expect(await submitAnswer(c.d, c.code, c.a1, 'Allemagne')).toBe('won')
+    // La nationalité vaut le pays ; la réponse s'affiche toute seule à la télé, sans l'animateur.
+    expect((await pub()).current?.view?.data).not.toHaveProperty('country')
+    expect(await submitAnswer(c.d, c.code, c.a1, 'allemande')).toBe('won')
+    expect((await pub()).current).toMatchObject({ step: 1, view: { data: { country: 'Allemagne' } }, round: { status: 'closed', winner: { teamId: c.teamA } } })
     expect((await pub()).fx?.wrong?.n).toBe(3)
   })
 })

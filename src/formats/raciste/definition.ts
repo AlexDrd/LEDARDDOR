@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { FormatDef } from '../types'
+import { nationalitiesOf } from '@/lib/nationalities'
 import { smallFlagOf } from '@/lib/pongistes'
 import { photoFocusSchema, type PhotoFocus } from '@/lib/photo-focus'
 
@@ -39,7 +40,8 @@ export const raciste: FormatDef<RacisteContent> = {
   speed: {
     openStep: 0,
     revealStep: 1,
-    acceptedAnswers: (c) => [c.country, ...c.aliases],
+    // Le pays ou la nationalité (« Allemagne », « allemand », « allemande »).
+    acceptedAnswers: (c) => [c.country, ...c.aliases, ...nationalitiesOf(c.country)],
     wrongEverywhere: true,
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.

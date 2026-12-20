@@ -26,7 +26,7 @@ import { QuizCard } from './quiz-card'
 import { TeamControls } from './team-controls'
 import { TeamsEditor } from './teams-editor'
 import { textOn } from '@/lib/team-colors'
-import { introText } from '@/formats/intros'
+import { announcement } from '@/formats/intros'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
 
 const AUTO_REVEAL_HOLD_MS = 1500
@@ -287,7 +287,7 @@ export function Remote({ code }: { code: string }) {
         {snapshot.current?.kind === 'intro' && snapshot.current.intro && !snapshot.current.intro.board ? (
           <section className={`${card} flex flex-col gap-2`} aria-label="Règle à annoncer">
             <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">À EXPLIQUER À L&apos;ORAL</p>
-            <p className="text-lg leading-snug">{introText(snapshot.current.intro.format, snapshot.current.intro.variant).rule}</p>
+            <p className="text-lg leading-snug">{announcement(snapshot.current.intro, snapshot.current.step).rule}</p>
           </section>
         ) : null}
         {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (

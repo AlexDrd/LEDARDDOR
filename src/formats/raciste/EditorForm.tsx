@@ -141,7 +141,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
             {TEAM_COUNTRIES.map((c) => <option key={c.code} value={c.name} />)}
           </datalist>
         </label>
-        <p aria-live="polite" className="-mt-3 text-sm text-cream/70">{recognized ? `Reconnu : ${recognized.name}` : 'Tape le pays : ses variantes (Royaume-Uni pour l’Angleterre…) s’ajoutent toutes seules.'}</p>
+        <p aria-live="polite" className="-mt-3 text-sm text-cream/70">{recognized ? `Reconnu : ${recognized.name}. La nationalité est acceptée aussi.` : 'Tape le pays : ses variantes (Royaume-Uni pour l’Angleterre…) s’ajoutent toutes seules.'}</p>
         <label className="flex flex-col gap-1">Variantes acceptées
           <textarea value={aliasText} onChange={(e) => setAliasText(e.target.value)} className={field} rows={2} placeholder="Une par ligne" />
         </label>

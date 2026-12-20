@@ -20,6 +20,8 @@ import { EditorForm as SwapFaceEditor } from './swap-face/EditorForm'
 import { ScreenView as SwapFaceScreen } from './swap-face/ScreenView'
 import { EditorForm as RacisteEditor } from './raciste/EditorForm'
 import { ScreenView as RacisteScreen } from './raciste/ScreenView'
+import { EditorForm as CrossfitEditor } from './crossfit/EditorForm'
+import { ScreenView as CrossfitScreen } from './crossfit/ScreenView'
 
 /**
  * Composants d'interface par format (seul point d'import des composants de format).
@@ -35,6 +37,7 @@ export const FORMAT_UI: Record<FormatId, { ScreenView: ComponentType<ScreenViewP
   'juste-prix': { ScreenView: JustePrixScreen, EditorForm: JustePrixEditor as ComponentType<EditorProps> },
   duel: { ScreenView: DuelScreen, EditorForm: DuelEditor as ComponentType<EditorProps> },
   raciste: { ScreenView: RacisteScreen, EditorForm: RacisteEditor as ComponentType<EditorProps> },
+  crossfit: { ScreenView: CrossfitScreen, EditorForm: CrossfitEditor as ComponentType<EditorProps> },
 }
 
 /**

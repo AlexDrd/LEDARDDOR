@@ -2,7 +2,7 @@ import type { GenerateRequest } from '@/server/generate'
 import type { z } from 'zod'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 
-export type FormatId = 'swap-face' | 'drapeaux' | 'comparaison' | 'classement' | 'juste-prix' | 'duel' | 'raciste'
+export type FormatId = 'swap-face' | 'drapeaux' | 'comparaison' | 'classement' | 'juste-prix' | 'duel' | 'raciste' | 'crossfit'
 export interface PublicItemView { format: FormatId; step: number; data: Record<string, unknown> }
 export interface HostItemView { answer: string; notes?: string }
 export interface SpeedConfig<C> {

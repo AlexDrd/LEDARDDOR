@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildOutline, boardPage, withBoards, withIntros, withProgramme } from '@/server/quiz-rows'
+import { buildMetas } from '@/server/projection'
 import type { QuizItemRow } from '@/server/store'
 import type { FormatId } from '@/formats/types'
 
@@ -36,6 +37,18 @@ describe('withProgramme', () => {
   })
   it('un autre titre reste un simple titre', () => {
     for (const label of ['Bienvenue', 'Au programmeur', 'La suite du programme']) expect(withProgramme([programme(label), ...games])[0].programme).toBeUndefined()
+  })
+})
+
+describe('catégorie surprise', () => {
+  it('une seule ligne au programme, sans nommer les jeux', () => {
+    const rows = withProgramme([{ ...title('p'), label: 'Au programme' }, q('a', 'raciste'), q('b', 'swap-face'), q('c', 'crossfit')])
+    expect(rows[0].programme?.map((g) => `${g.id} : ${g.title}`)).toEqual(['surprise : SURPRISE DU CHEF', 'swap-face : Swap Face', 'roue : La Roue de la Fortune'])
+  })
+  it('annoncée en deux temps, une seule fois quand les deux jeux se suivent', () => {
+    const rows = withIntros([q('a', 'raciste'), q('b', 'crossfit', { photos: [], seconds: 10 }), q('c', 'swap-face'), q('d', 'crossfit', { photos: [], seconds: 10 })])
+    expect(rows.filter((r) => r.intro).map((r) => [r.intro!.format, !!r.intro!.surprise])).toEqual([['raciste', true], ['crossfit', false], ['swap-face', false], ['crossfit', true]])
+    expect(buildMetas(rows).slice(0, 3).map((m) => m.steps)).toEqual([2, 2, 1])
   })
 })
 

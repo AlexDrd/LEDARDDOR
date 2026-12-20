@@ -3,7 +3,8 @@ import { raciste, type RacisteContent } from '@/formats/raciste/definition'
 import { matchesAnswer } from '@/lib/matching'
 import { NotEnoughError, seeded } from '@/lib/generate/random'
 import { pickPongistes, pongisteAnecdote, racisteContent } from '@/lib/generate/raciste'
-import { teamCountry } from '@/lib/pongistes'
+import { nationalitiesOf } from '@/lib/nationalities'
+import { TEAM_COUNTRIES, teamCountry } from '@/lib/pongistes'
 import type { RefPongiste } from '@/data/reference/types'
 
 const c: RacisteContent = { name: 'Han Ying', photo: 'p.jpg', country: 'Allemagne', aliases: [], anecdote: 'Née à Anshan (Chine)', note: 'secret' }
@@ -34,6 +35,16 @@ describe('format Le jeu du raciste', () => {
   it('schéma : nom, photo et pays obligatoires', () => {
     expect(raciste.schema.safeParse(c).success).toBe(true)
     for (const k of ['name', 'photo', 'country'] as const) expect(raciste.schema.safeParse({ ...c, [k]: ' ' }).success).toBe(false)
+  })
+  it('la nationalité vaut le pays, au masculin comme au féminin', () => {
+    const ok = (country: string, text: string) => matchesAnswer(text, raciste.speed!.acceptedAnswers({ ...c, country }))
+    for (const t of ['Allemagne', 'allemand', 'ALLEMANDE']) expect(ok('Allemagne', t)).toBe(true)
+    for (const [country, text] of [['Brésil', 'bresilienne'], ['Corée du Sud', 'sud coréen'], ['Corée du Sud', 'coréenne'], ['Pays-Bas', 'hollandais'], ['Hong Kong', 'hongkongaise'], ['Grèce', 'grecque'], ['Macédoine du Nord', 'macédonien du nord'], ['Angleterre', 'britannique']]) expect(ok(country, text), text).toBe(true)
+    expect(ok('Allemagne', 'chinois')).toBe(false)
+    expect(ok('Chine', 'taiwanais')).toBe(false)
+  })
+  it('tous les pays de jeu ont une nationalité', () => {
+    expect(TEAM_COUNTRIES.filter((x) => nationalitiesOf(x.name).length === 0).map((x) => x.name)).toEqual([])
   })
   it('Angleterre : Royaume-Uni accepté aussi, sans accents ni casse', () => {
     const eng = teamCountry('gb-eng')!

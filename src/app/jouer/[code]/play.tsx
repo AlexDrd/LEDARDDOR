@@ -16,7 +16,7 @@ import { Brand } from '@/components/theme/Brand'
 import { MonkeyHead } from '@/components/theme/MonkeyHead'
 import { TrophyScene } from '@/components/TrophyScene'
 import { TeamName } from '@/components/TeamName'
-import { introText } from '@/formats/intros'
+import { announcement } from '@/formats/intros'
 import { preloadAmbiance } from '@/client/ambiance'
 import { useOffered } from '@/client/avatars'
 import { isFree } from '@/lib/avatars'
@@ -465,8 +465,8 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
         </div>
       ) : cur?.kind === 'intro' && cur.intro ? (
         <div className="flex flex-col items-center gap-3 text-center">
-          <p className="gold-text font-display text-4xl font-black">{introText(cur.intro.format, cur.intro.variant).title}</p>
-          <p className="text-balance font-elegant text-xl italic text-cream/80">«&nbsp;{introText(cur.intro.format, cur.intro.variant).tagline}&nbsp;»</p>
+          <p className="gold-text font-display text-4xl font-black">{announcement(cur.intro, cur.step).title}</p>
+          <p className="text-balance font-elegant text-xl italic text-cream/80">«&nbsp;{announcement(cur.intro, cur.step).tagline}&nbsp;»</p>
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 text-center">

@@ -1,5 +1,5 @@
 import { getFormat } from '@/formats/registry'
-import { PROGRAMME_LABEL, WHEEL_TITLE, introText, isProgramme } from '@/formats/intros'
+import { PROGRAMME_LABEL, WHEEL_TITLE, gameTitle, introText, isProgramme, isSurprise } from '@/formats/intros'
 import { smallFlagOf } from '@/lib/pongistes'
 import { readFocus } from '@/lib/photo-focus'
 import type { FormatId } from '@/formats/types'
@@ -17,6 +17,7 @@ const sameGame = (a: GameIntro | null, b: GameIntro | null) => !!a && !!b && a.f
 /**
  * Insère un écran d'annonce virtuel avant chaque nouveau jeu (format différent de la question précédente,
  * ou autre variante de duel) : à l'écran, tout le monde sait à quoi on va jouer avant la première question.
+ * Un jeu surprise s'annonce en deux temps ; s'il suit un autre jeu surprise, la catégorie n'est pas annoncée de nouveau.
  */
 export function withIntros(rows: QuizItemRow[]): QuizItemRow[] {
   const out: QuizItemRow[] = []
@@ -24,7 +25,8 @@ export function withIntros(rows: QuizItemRow[]): QuizItemRow[] {
   for (const row of rows) {
     const game = introOf(row)
     if (game && !sameGame(game, previous)) {
-      out.push({ id: `intro:${row.id}`, position: row.position, kind: 'intro', label: getFormat(game.format).label, question: null, intro: game })
+      const surprise = isSurprise(game.format) && !(previous && isSurprise(previous.format))
+      out.push({ id: `intro:${row.id}`, position: row.position, kind: 'intro', label: getFormat(game.format).label, question: null, intro: surprise ? { ...game, surprise } : game })
     }
     if (game) previous = game
     out.push(row)
@@ -32,11 +34,11 @@ export function withIntros(rows: QuizItemRow[]): QuizItemRow[] {
   return out
 }
 
-/** Titre « Au programme » : tous les jeux du quiz, chacun une fois et dans l'ordre où ils arrivent, puis la roue. */
+/** Titre « Au programme » : tous les jeux du quiz, chacun une fois et dans l'ordre où ils arrivent (les jeux surprise : une seule ligne), puis la roue. */
 export function withProgramme(rows: QuizItemRow[]): QuizItemRow[] {
   if (!rows.some((r) => r.kind === 'title' && isProgramme(r.label))) return rows
   const games = rows.map(introOf).filter((g) => g !== null)
-  const byTitle = new Map(games.map((g) => [introText(g.format, g.variant).title, g.variant ?? g.format] as const))
+  const byTitle = new Map(games.map((g) => [gameTitle(g.format, g.variant), isSurprise(g.format) ? 'surprise' : g.variant ?? g.format] as const))
   const programme = [...[...byTitle].map(([title, id]) => ({ id, title })), { id: 'roue', title: WHEEL_TITLE }]
   return rows.map((r) => (r.kind === 'title' && isProgramme(r.label) ? { ...r, label: PROGRAMME_LABEL, programme } : r))
 }

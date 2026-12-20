@@ -318,11 +318,11 @@ describe('pioche du quiz', () => {
     expect(none).toEqual({ questions: [], missing: 0, format: null })
     expect(saved.every((x) => x.themeId === 'autre')).toBe(true)
   })
-  it('têtes : thème « Le jeu du raciste » créé au besoin ; autres jeux : on signale ce qui manque', async () => {
+  it('têtes : thème « SURPRISE DU CHEF » créé au besoin ; autres jeux : on signale ce qui manque', async () => {
     const { db, themes } = memoryDb()
     const heads = await drawQuestions({ format: 'raciste', count: 3, quizId: 'q', exclude: [] }, { ...deps(), db, usage: {} })
     expect(heads.questions).toHaveLength(3)
-    expect(themes.map((t) => t.name)).toEqual(['Le jeu du raciste'])
+    expect(themes.map((t) => t.name)).toEqual(['SURPRISE DU CHEF'])
     const jp = await drawQuestions({ format: 'juste-prix', count: 1, quizId: 'q', exclude: ['j1'] }, { ...deps({ questions: bank }), db, usage: {} })
     expect(jp).toEqual({ questions: [], missing: 1 })
   })

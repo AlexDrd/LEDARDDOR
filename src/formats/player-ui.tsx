@@ -10,6 +10,8 @@ import { PlayerAnswer as JustePrixAnswer } from './juste-prix/PlayerAnswer'
 /** Saisie de réponse téléphone par format (client uniquement). Sans entrée : champ texte par défaut. */
 export const PLAYER_ANSWER: Partial<Record<FormatId, ComponentType<PlayerAnswerProps>>> = {
   comparaison: ComparaisonAnswer,
+  // Même vote à deux boutons (A ou B).
+  crossfit: ComparaisonAnswer,
   classement: ClassementAnswer,
   'juste-prix': JustePrixAnswer,
 }

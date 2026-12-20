@@ -168,9 +168,20 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
         </div>
       ) : null}
       {snapshot.overlay === 'scores' && snapshot.phase !== 'ended' ? (
-        <Stage as="div" className="tv-fade-in fixed inset-0 z-10 flex items-center justify-center px-[6%] py-10">
-          <Scoreboard teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
-        </Stage>
+        // Même allure que le classement final, la statuette en grand à gauche.
+        // Le cadre `fixed` est à part : la classe `relative` de <Stage> l'emporterait, et l'écran ne serait pas plein.
+        <div className="tv-fade-in fixed inset-0 z-10">
+          <Stage as="div" className="flex h-full w-full items-center justify-center gap-[2vw] px-[4.5%] py-6">
+            <GoldDust />
+            <div className="relative flex h-full w-[40%] shrink-0 items-center justify-center">
+              <div aria-hidden className="twinkle absolute inset-[6%] rounded-full bg-[radial-gradient(circle,rgba(241,201,91,0.3),transparent_65%)]" />
+              <TrophyScene className="relative h-[88vh] w-full" />
+            </div>
+            <div className="flex min-w-0 flex-1 justify-center">
+              <Scoreboard title="Classement" compact teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
+            </div>
+          </Stage>
+        </div>
       ) : null}
       <FxLayer fx={snapshot.fx} teams={snapshot.teams} wheelConfig={snapshot.wheelConfig} itemId={snapshot.current?.itemId} />
     </Stage>
@@ -311,7 +322,7 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
     return (
       <div key={cur.itemId} className="flex w-full justify-center">
         <CurtainSweep />
-        <div className="curtain-content"><GameIntro format={cur.intro.format} variant={cur.intro.variant} /></div>
+        <div className="curtain-content"><GameIntro format={cur.intro.format} variant={cur.intro.variant} surprise={cur.intro.surprise} step={cur.step} /></div>
       </div>
     )
   }

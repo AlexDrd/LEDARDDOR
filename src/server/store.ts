@@ -21,8 +21,8 @@ export interface QuizItemRow {
   programme?: ProgrammeGame[]
 }
 
-/** Écran virtuel : annonce d'un jeu, ou (`board`) tableau encore vide (drapeaux, têtes) avant sa première question. */
-export interface GameIntro { format: FormatId; variant?: string; board?: { number: number; count: number; size: number } }
+/** Écran virtuel : annonce d'un jeu (`surprise` : en deux temps, la catégorie surprise puis le jeu), ou (`board`) tableau encore vide (drapeaux, têtes) avant sa première question. */
+export interface GameIntro { format: FormatId; variant?: string; surprise?: boolean; board?: { number: number; count: number; size: number } }
 
 export class CodeTakenError extends Error {}
 

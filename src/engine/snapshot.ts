@@ -63,8 +63,8 @@ export interface PublicSnapshot {
     itemId: string
     kind: ItemKind
     label: string | null
-    /** Écran d'annonce : le jeu qui suit (variante de duel comprise). */
-    intro?: { format: FormatId; variant?: string; board?: { number: number; count: number; size: number } }
+    /** Écran d'annonce : le jeu qui suit (variante de duel comprise) ; `surprise` : dévoilé à la deuxième étape seulement. */
+    intro?: { format: FormatId; variant?: string; surprise?: boolean; board?: { number: number; count: number; size: number } }
     /** Titre « Au programme » : les jeux déjà présentés. */
     programme?: ProgrammeView
     step: number

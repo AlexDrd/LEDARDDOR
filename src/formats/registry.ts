@@ -1,4 +1,5 @@
 import { normalizeAnswer } from '@/lib/matching'
+import { SURPRISE_THEME, isSurprise } from './intros'
 import type { FormatDef, FormatId } from './types'
 import { swapFace } from './swap-face/definition'
 import { drapeaux } from './drapeaux/definition'
@@ -7,6 +8,7 @@ import { classement } from './classement/definition'
 import { justePrix } from './juste-prix/definition'
 import { duel } from './duel/definition'
 import { raciste } from './raciste/definition'
+import { crossfit } from './crossfit/definition'
 
 // Cast : FormatDef<C> est invariant en C ; le type reste sûr à la définition.
 export const FORMATS: FormatDef<unknown>[] = [
@@ -17,6 +19,7 @@ export const FORMATS: FormatDef<unknown>[] = [
   justePrix as unknown as FormatDef<unknown>,
   duel as unknown as FormatDef<unknown>,
   raciste as unknown as FormatDef<unknown>,
+  crossfit as unknown as FormatDef<unknown>,
 ]
 
 export const FORMAT_IDS: readonly FormatId[] = FORMATS.map((f) => f.id)
@@ -75,4 +78,11 @@ const plainName = (s: string) => normalizeAnswer(s).replace(/s$/, '')
 export function themeFormat(themeName: string): FormatDef<unknown> | null {
   const name = plainName(themeName)
   return FORMATS.find((f) => plainName(f.label) === name || plainName(f.id) === name) ?? null
+}
+
+/** Jeux qu'on peut créer dans ce thème : celui dont il porte le nom, ceux de la catégorie surprise, sinon tous (null). */
+export function themeFormats(themeName: string): FormatDef<unknown>[] | null {
+  if (plainName(themeName) === plainName(SURPRISE_THEME)) return FORMATS.filter((f) => isSurprise(f.id))
+  const only = themeFormat(themeName)
+  return only ? [only] : null
 }

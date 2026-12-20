@@ -18,7 +18,12 @@ const INTROS: Record<FormatId, IntroText> = {
   raciste: {
     title: 'Le jeu du raciste',
     tagline: 'Trois têtes par tableau',
-    rule: 'Pour quel pays joue ce pongiste ? Tapez le pays : la première équipe qui trouve marque le point. Son nom est affiché avec sa photo.',
+    rule: 'Pour quel pays joue ce pongiste ? Tapez le pays ou la nationalité : la première équipe qui trouve marque le point. Son nom est affiché avec sa photo.',
+  },
+  crossfit: {
+    title: 'CROSSFIT OU GANG BANG ?',
+    tagline: 'Tout est une question de cadrage',
+    rule: 'Des photos en gros plan : CrossFit ou gang bang ? Votez en équipe, puis on dézoome.',
   },
   drapeaux: {
     title: 'DRAPEAUX DU MONDE',
@@ -64,6 +69,21 @@ const DUEL_VARIANTS: Record<string, IntroText> = {
     rule: 'Nommez les visages à tour de rôle : chaque erreur coûte une vie. La dernière équipe en vie gagne.',
   },
 }
+
+/** « Surprise du chef » : ces jeux-là ne sont jamais nommés d'avance. Aussi le nom du thème qui les range dans l'atelier. */
+export const SURPRISE_THEME = 'SURPRISE DU CHEF'
+export const SURPRISE_GAMES: readonly FormatId[] = ['raciste', 'crossfit']
+export const isSurprise = (format: FormatId): boolean => SURPRISE_GAMES.includes(format)
+export const SURPRISE: IntroText = {
+  title: 'SURPRISE DU CHEF',
+  tagline: 'Personne ne sait ce qui arrive',
+  rule: 'Fais monter le suspense : « Suivant » dévoile le jeu.',
+}
+/** Nom d'un jeu tant qu'il n'est pas arrivé (programme de la soirée, bonus gardés). */
+export const gameTitle = (format: FormatId, variant?: string): string => (isSurprise(format) ? SURPRISE.title : introText(format, variant).title)
+/** Texte de l'annonce d'un jeu à l'étape `step` : un jeu surprise n'est dévoilé qu'à la deuxième. */
+export const announcement = (intro: { format: FormatId; variant?: string; surprise?: boolean }, step: number): IntroText =>
+  (intro.surprise && step === 0 ? SURPRISE : introText(intro.format, intro.variant))
 
 /** La roue des jokers, présentée avec les jeux au programme de la soirée. */
 export const WHEEL_TITLE = 'La Roue de la Fortune'

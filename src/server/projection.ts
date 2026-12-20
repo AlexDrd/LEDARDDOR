@@ -23,8 +23,8 @@ async function latestTeamAttempts(store: GameStore, gameId: string, key: string,
 
 export function buildMetas(rows: QuizItemRow[]): ItemMeta[] {
   return rows.map((r) => {
-    // « Au programme » : le titre seul, puis un jeu de plus à chaque étape.
-    if (r.kind !== 'question' || !r.question) return { id: r.id, kind: r.kind, steps: 1 + (r.programme?.length ?? 0) }
+    // « Au programme » : le titre seul, puis un jeu de plus à chaque étape. Jeu surprise : la catégorie, puis le jeu.
+    if (r.kind !== 'question' || !r.question) return { id: r.id, kind: r.kind, steps: r.intro?.surprise ? 2 : 1 + (r.programme?.length ?? 0) }
     const f = getFormat(r.question.format)
     const meta: ItemMeta = { id: r.id, kind: 'question', steps: resolveSteps(f, r.question.content) }
     if (f.speed) meta.speed = { openStep: f.speed.openStep, revealStep: f.speed.revealStep }

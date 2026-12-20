@@ -1,12 +1,12 @@
-import { introText } from '@/formats/intros'
+import { announcement } from '@/formats/intros'
 import type { FormatId } from '@/formats/types'
 import { TitleLines } from './ProgrammeFx'
 
-/** Écran d'annonce d'un jeu : le nom et l'accroche, l'animateur explique la règle à l'oral. */
-export function GameIntro({ format, variant }: { format: FormatId; variant?: string }) {
-  const t = introText(format, variant)
+/** Écran d'annonce d'un jeu : le nom et l'accroche, l'animateur explique la règle à l'oral. Jeu surprise : la catégorie, puis le jeu éclate. */
+export function GameIntro({ step = 0, ...intro }: { format: FormatId; variant?: string; surprise?: boolean; step?: number }) {
+  const t = announcement(intro, step)
   return (
-    <div className="flex max-w-[80vw] flex-col items-center gap-10 text-center">
+    <div key={t.title} className={`${intro.surprise && step > 0 ? 'pg-pop ' : ''}flex max-w-[80vw] flex-col items-center gap-10 text-center`}>
       <h1 className="gold-text text-balance font-display text-[10rem] font-black leading-none"><TitleLines title={t.title} /></h1>
       <div className="gold-rule w-[50vw]" />
       <p className="font-elegant text-7xl italic text-cream">« {t.tagline} »</p>

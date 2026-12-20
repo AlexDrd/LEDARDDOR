@@ -1,3 +1,4 @@
+import { SURPRISE_THEME } from '@/formats/intros'
 import type { FormatId } from '@/formats/types'
 import { flagLevelOf, flagRank, levelSpread, type FlagLevel } from '@/lib/flag-levels'
 import { normalizeAnswer } from '@/lib/matching'
@@ -8,7 +9,7 @@ import { fillReserve, type GenDb, type GenDeps } from './generate'
 /** Taille d'une pioche par jeu : un tableau entier pour les jeux en tableau, une question sinon. */
 export const DRAW_SIZE: Partial<Record<FormatId, number>> = { drapeaux: 6, raciste: 3 }
 /** Jeux dont la pioche complète la réserve à la volée quand elle est vide (tirage rapide, sans réglage). */
-const AUTO_FILL: Partial<Record<FormatId, string>> = { drapeaux: 'Drapeaux', raciste: 'Le jeu du raciste' }
+const AUTO_FILL: Partial<Record<FormatId, string>> = { drapeaux: 'Drapeaux', raciste: SURPRISE_THEME }
 
 export interface DrawRequest {
   format: FormatId
@@ -102,7 +103,7 @@ async function drawFlags(req: DrawRequest, deps: DrawDeps): Promise<{ questions:
 
 /**
  * Pioche dans la banque ; pour les drapeaux et les têtes, ce qui manque est créé à la volée
- * (dans le thème choisi, sinon dans « Drapeaux » / « Le jeu du raciste »), comme « Remplir la réserve ».
+ * (dans le thème choisi, sinon dans « Drapeaux » / « SURPRISE DU CHEF »), comme « Remplir la réserve ».
  */
 export async function drawQuestions(req: DrawRequest, deps: DrawDeps): Promise<{ questions: QuestionRow[]; missing: number }> {
   if (req.format === 'drapeaux') return drawFlags(req, deps)
