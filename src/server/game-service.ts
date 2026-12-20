@@ -70,6 +70,8 @@ export type HostCommand =
   | HostAction
   /** Place (ou retire, `teamId: null`) un joueur. Au salon : libre. En jeu : seulement un joueur encore sans équipe. */
   | { type: 'assignPlayer'; playerId: string; teamId: string | null }
+  /** Sortir un joueur de la partie (doublon, départ) : au salon il peut se réinscrire, ensuite non. */
+  | { type: 'removePlayer'; playerId: string }
   /** Répartit au hasard, en équilibrant, les joueurs encore sans équipe. */
   | { type: 'autoAssign' }
   /** Renomme une équipe ou change sa couleur (à tout moment). */
@@ -114,6 +116,10 @@ export type HostCommand =
   | { type: 'calcPhones'; on: boolean }
   /** Coupe (ou rend) le cri d'une seule équipe. */
   | { type: 'jingleMute'; teamId: string; muted: boolean }
+  /** Effacer le cri d'une équipe : elle peut en refaire un. */
+  | { type: 'jingleRemove'; teamId: string }
+  /** Volume du cri d'une équipe, en %. */
+  | { type: 'jingleVolume'; teamId: string; volume: number }
 
 async function load(d: Deps, code: string): Promise<GameRow> {
   const g = await d.store.getGameByCode(code)
@@ -355,6 +361,19 @@ async function assignPlayer(d: Deps, code: string, g: GameRow, cmd: Extract<Host
   await touch(d, code)
 }
 
+async function removePlayer(d: Deps, code: string, g: GameRow, playerId: string): Promise<void> {
+  if (g.state.phase === 'ended') return
+  // Déjà parti (double appui) : rien à faire.
+  if (!(await d.store.listPlayers(g.id)).some((p) => p.id === playerId)) return
+  await d.store.deletePlayer(playerId)
+  // Son emoji redevient libre. L'état est toujours réécrit : c'est ce qui prévient les écrans et son téléphone.
+  await commitIfChanged(d, code, async (cur) => {
+    const avatars = { ...cur.state.avatars }
+    delete avatars[playerId]
+    return { ...cur.state, avatars }
+  })
+}
+
 export async function getPublicSnapshot(d: Deps, code: string): Promise<PublicSnapshot> {
   const g = await load(d, code)
   return buildPublic(d.store, g, await quizRows(d, g.quizId))
@@ -428,6 +447,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   const nextTimer = nextTimerOf(g.state, buildMetas(rows), new Set([...wins.map((w) => w.roundKey), ...(g.state.scored ?? [])]), Date.now())
   return { ...snap, hostChannel: g.hostChannel, quizTitle: titles[g.quizId] ?? null, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
     outline: buildOutline(rows), furthest: Math.max(g.state.furthest ?? -1, g.state.index),
+    ...(wheelComesNext(g.state, rows) ? { nextWheel: true as const } : {}),
     players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId, avatar: g.state.avatars?.[p.id] })) }
 }
 
@@ -717,6 +737,15 @@ async function addDuelWords(d: Deps, code: string, g: GameRow, cmd: Extract<Host
   await touch(d, code)
 }
 
+const WHEEL_SETTLE_MS = 1000
+/** « Au programme », tous les jeux présentés. */
+const programmeDone = (s: GameState, rows: QuizItemRow[]): boolean => {
+  const programme = s.phase === 'playing' ? rows[s.index]?.programme : undefined
+  return !!programme && s.step >= programme.length
+}
+/** Fin du programme : « Suivant » présente la roue, une seule fois. */
+const wheelComesNext = (s: GameState, rows: QuizItemRow[]): boolean => programmeDone(s, rows) && !s.wheel && s.wheelPresentedAt === undefined
+
 type WheelCmd = Extract<HostCommand, { type: 'wheelOpen' | 'wheelShow' | 'wheelSpin' | 'wheelRespin' | 'wheelApply' | 'wheelClose' }>
 
 /** Chacun son tour : coéquipiers qui lancent la roue avant ce joueur. Une relance continue le même tour : ouverte à toute l'équipe. */
@@ -742,7 +771,7 @@ export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheel
   if (cmd.type === 'wheelShow') {
     if (st.phase === 'ended' || w) return null
     const spin = (st.wheelCount ?? 0) + 1
-    return { ...st, wheelCount: spin, wheel: { spin, teamId: '', pool: wheelPool(config, st.wheelDrawn).pool, segment: null, startedAt: null, show: true } }
+    return { ...st, ...(st.phase === 'playing' ? { wheelPresentedAt: now } : {}), wheelCount: spin, wheel: { spin, teamId: '', pool: wheelPool(config, st.wheelDrawn).pool, segment: null, startedAt: null, show: true } }
   }
   if (!w || w.spin !== cmd.spin || w.show) return null
   if (cmd.type === 'wheelSpin') {
@@ -827,8 +856,8 @@ export async function setTeamJingle(d: Deps, code: string, token: string, wav: A
   await d.saveJingle(teamId, wav)
   await commitIfChanged(d, code, async (cur) => {
     const old = cur.state.jingles?.[teamId]
-    // Un cri coupé par l'animateur le reste, même réenregistré.
-    const jingle = { file: teamId, at: Date.now(), by: p.nickname, ...(old?.muted ? { muted: true } : {}) }
+    // Un cri coupé ou baissé par l'animateur le reste, même réenregistré.
+    const jingle = { file: teamId, at: Date.now(), by: p.nickname, ...(old?.muted ? { muted: true } : {}), ...(old?.volume !== undefined ? { volume: old.volume } : {}) }
     return { ...cur.state, jingles: { ...cur.state.jingles, [teamId]: jingle } }
   })
 }
@@ -898,6 +927,10 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     await assignPlayer(d, code, g, cmd)
     return
   }
+  if (cmd.type === 'removePlayer') {
+    await removePlayer(d, code, g, cmd.playerId)
+    return
+  }
   if (cmd.type === 'updateTeam') {
     if (!(await d.store.listTeams(g.id)).some((t) => t.id === cmd.teamId)) throw new ValidationError('Équipe inconnue')
     const name = cmd.name?.trim()
@@ -956,6 +989,23 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     await commitIfChanged(d, code, async (cur) => (!!cur.state.calcPhones === cmd.on ? null : { ...cur.state, calcPhones: cmd.on }))
     return
   }
+  if (cmd.type === 'jingleRemove') {
+    await commitIfChanged(d, code, async (cur) => {
+      if (!cur.state.jingles?.[cmd.teamId]) return null
+      const jingles = { ...cur.state.jingles }
+      delete jingles[cmd.teamId]
+      return { ...cur.state, jingles }
+    })
+    return
+  }
+  if (cmd.type === 'jingleVolume') {
+    await commitIfChanged(d, code, async (cur) => {
+      const jingle = cur.state.jingles?.[cmd.teamId]
+      if (!jingle || (jingle.volume ?? 100) === cmd.volume) return null
+      return { ...cur.state, jingles: { ...cur.state.jingles, [cmd.teamId]: { ...jingle, volume: cmd.volume } } }
+    })
+    return
+  }
   if (cmd.type === 'jingleMute') {
     await commitIfChanged(d, code, async (cur) => {
       const jingle = cur.state.jingles?.[cmd.teamId]
@@ -995,9 +1045,18 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   }
   // Passage automatique déjà fait (ou l'animateur a bougé entre-temps) : rien à faire.
   if (cmd.type === 'nextFrom' && (g.state.phase !== 'playing' || g.state.index !== cmd.index || g.state.step !== cmd.step)) return
+  const rows = await quizRows(d, g.quizId)
+  if ((cmd.type === 'next' || cmd.type === 'nextFrom') && programmeDone(g.state, rows)) {
+    if (wheelComesNext(g.state, rows)) {
+      const fresh = await withWheel(d)
+      await commitIfChanged(d, code, async (cur) => (wheelComesNext(cur.state, rows) ? wheelReduce(fresh(cur.state), { type: 'wheelShow' }, Date.now()) : null))
+      return
+    }
+    // Double appui sur « Suivant » : la roue vient d'arriver, on ne la range pas aussitôt.
+    if (cmd.type === 'nextFrom' && g.state.wheel?.show && Date.now() - (g.state.wheelPresentedAt ?? 0) < WHEEL_SETTLE_MS) return
+  }
   // Changer d'écran range la roue : sa case est comptée avant.
   if (g.state.wheel) await applyWheel(d, code, g, g.state.wheel.spin)
-  const rows = await quizRows(d, g.quizId)
   const metas = buildMetas(rows)
   if (cmd.type === 'end') {
     const ids = rows.slice(0, g.state.index + 1).flatMap((r) => (r.question ? [r.question.id] : []))

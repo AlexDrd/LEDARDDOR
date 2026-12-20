@@ -110,6 +110,10 @@ export class SupabaseGameStore implements GameStore {
     check(await this.db.from('players').update({ team_id: teamId }).eq('id', playerId), 'updatePlayerTeam')
   }
 
+  async deletePlayer(playerId: string): Promise<void> {
+    check(await this.db.from('players').delete().eq('id', playerId), 'deletePlayer')
+  }
+
   async listPlayers(gameId: string): Promise<PlayerRow[]> {
     const rows = check(await this.db.from('players').select().eq('game_id', gameId).order('seq'), 'listPlayers')
     return (rows as Row[]).map(toPlayer)

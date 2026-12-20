@@ -37,6 +37,7 @@ export interface GameStore {
   createPlayer(input: { gameId: string; teamId: string | null; nickname: string; tokenHash: string }): Promise<PlayerRow>
   findPlayerByTokenHash(gameId: string, tokenHash: string): Promise<PlayerRow | null>
   updatePlayerTeam(playerId: string, teamId: string | null): Promise<void>
+  deletePlayer(playerId: string): Promise<void> // ses réponses partent avec lui ; les points, à l'équipe, restent
   listPlayers(gameId: string): Promise<PlayerRow[]> // par ordre d'arrivée
   insertAttempt(input: Omit<AttemptRow, 'id' | 'createdAt'>): Promise<AttemptRow>
   getAttempt(attemptId: string): Promise<AttemptRow | null>

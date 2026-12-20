@@ -16,6 +16,7 @@ class FakeContext {
     const s = made.at(-1)!
     return { gain: { setValueAtTime: () => {}, linearRampToValueAtTime: (v: number) => { s.gainTo = v } }, connect: (x: unknown) => x }
   }
+  createWaveShaper() { return { connect: (x: unknown) => x } }
   async decodeAudioData() { return { numberOfChannels: 1, sampleRate: 48000, getChannelData: () => new Float32Array(100) } }
   async resume() {}
 }

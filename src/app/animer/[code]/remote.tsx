@@ -13,7 +13,7 @@ import { gameTopic, hostTopic } from '@/lib/topics'
 import { DEFAULT_WHEEL, wheelSpinMs } from '@/lib/wheel'
 import { Attempts } from './attempts'
 import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
-import { AmbiancePanel, type AmbianceCommand } from './ambiance-panel'
+import { AmbiancePanel, CryControls, type AmbianceCommand } from './ambiance-panel'
 import { WheelPanel, WheelReplay, type WheelCommand } from './wheel-panel'
 import { MemoAuto, type MemoCommand } from './memo-auto'
 import { OutlinePanel, type GoToCommand } from './outline-panel'
@@ -43,6 +43,7 @@ type Command =
   | { type: 'skipTurn'; deadline: number }
   | { type: 'acceptAttempt'; attemptId: string }
   | { type: 'assignPlayer'; playerId: string; teamId: string | null }
+  | { type: 'removePlayer'; playerId: string }
   | { type: 'autoAssign' }
   | { type: 'updateTeam'; teamId: string; name?: string; color?: string }
   | DuelCommand
@@ -270,6 +271,10 @@ export function Remote({ code }: { code: string }) {
           lobby={snapshot.phase === 'lobby'}
           busy={busy}
           onAssign={(playerId, teamId) => void run(`assign:${playerId}`, { type: 'assignPlayer', playerId, teamId })}
+          onRemove={(p) => {
+            const after = snapshot.phase === 'lobby' ? 'Son téléphone reviendra à l’inscription.' : 'La partie est commencée : il ne pourra plus revenir. Les points restent à l’équipe.'
+            if (window.confirm(`Supprimer ${p.nickname} de la soirée ?\n${after}`)) void run(`assign:${p.id}`, { type: 'removePlayer', playerId: p.id })
+          }}
           onAuto={() => void run('autoAssign', { type: 'autoAssign' })}
         />
 
@@ -279,7 +284,7 @@ export function Remote({ code }: { code: string }) {
             {snapshot.current.programme.shown.length ? (
               <>
                 <p className="text-xl font-bold">{snapshot.current.programme.shown.at(-1)!.title}</p>
-                {snapshot.current.programme.shown.at(-1)!.id === 'roue' ? <p className="text-sm text-cream/70">Pour la montrer en vrai : « Présenter la roue ».</p> : null}
+                {snapshot.nextWheel ? <p className="text-sm text-cream/70">Tous les jeux y sont : « Suivant » présente la roue.</p> : null}
               </>
             ) : <p className="text-lg leading-snug">Chaque « Suivant » fait apparaître un jeu sur la télé.</p>}
           </section>
@@ -361,6 +366,8 @@ export function Remote({ code }: { code: string }) {
             </ul>
           </section>
         ) : null}
+
+        {snapshot.phase !== 'ended' ? <CryControls snapshot={snapshot} busy={busy} run={run} /> : null}
 
         <MemoAuto snapshot={snapshot} run={run} />
 

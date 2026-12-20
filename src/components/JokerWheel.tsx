@@ -39,8 +39,9 @@ const frameOf = (url: string, n: number) => {
   return { ...frame, round: wide ? 3 : frame.w / 2 }
 }
 
-/** Le disque seul (sans rotation) : cases, images ou emojis, anneau d'ampoules. Aucun texte : la liste à côté dit tout. */
-function Disk({ segments }: { segments: Slice[] }) {
+/** Le disque seul (sans rotation) : cases, images ou emojis, anneau d'ampoules. Aucun texte : la liste à côté dit tout. `mini` : en vignette, moins d'ampoules et elles ne clignotent pas. */
+function Disk({ segments, mini = false }: { segments: Slice[]; mini?: boolean }) {
+  const bulbs = mini ? 12 : BULBS
   const n = segments.length
   const slice = 360 / n
   const emoji = diskFrame(null, n)
@@ -92,9 +93,9 @@ function Disk({ segments }: { segments: Slice[] }) {
           </g>
         )
       })}
-      {Array.from({ length: BULBS }, (_, k) => {
-        const [x, y] = polar((k * 360) / BULBS, 105.6)
-        return <circle key={k} cx={x} cy={y} r={2.2} fill="#fffbe8" className="twinkle" style={{ animationDelay: `${(k % 2) * 1.2}s` }} />
+      {Array.from({ length: bulbs }, (_, k) => {
+        const [x, y] = polar((k * 360) / bulbs, 105.6)
+        return <circle key={k} cx={x} cy={y} r={mini ? 4 : 2.2} fill="#fffbe8" className={mini ? undefined : 'twinkle'} style={{ animationDelay: `${(k % 2) * 1.2}s` }} />
       })}
     </svg>
   )
@@ -104,6 +105,20 @@ type Pictures = ReturnType<typeof useAmbiancePictures>
 /** Images choisies par l'organisateur pour une case : sur la roue, et en grand quand elle sort ; l'une remplace l'autre si elle manque. */
 const diskPicture = (p: Pictures, s: WheelSegment): string | undefined => p[wheelDiskSlot(s.case)] ?? p[wheelSlot(s.case)]
 const bigPicture = (p: Pictures, s: WheelSegment): string | undefined => p[wheelSlot(s.case)] ?? p[wheelDiskSlot(s.case)]
+
+/** Vignette de la roue de l'organisateur, entière : ses cases, ses couleurs et ses images, avec l'aiguille et le moyeu. */
+export function MiniWheel({ config = DEFAULT_WHEEL, className = '' }: { config?: WheelConfig; className?: string }) {
+  const pictures = useAmbiancePictures()
+  return (
+    <span aria-hidden className={`relative inline-block aspect-square shrink-0 ${className}`}>
+      <Disk mini segments={wheelSegments(config).map((s) => ({ ...s, image: diskPicture(pictures, s) }))} />
+      <svg viewBox="-112 -112 224 224" className="absolute inset-0 h-full w-full">
+        <circle r={20} fill="#5a1020" stroke="#e8c77a" strokeWidth={6} />
+        <path d="M-15 -112 H15 L0 -78 Z" fill="#e8c77a" stroke="#4a3210" strokeWidth={4} strokeLinejoin="round" />
+      </svg>
+    </span>
+  )
+}
 
 const TONE: Record<WheelSegment['tone'], { text: string; bar: string }> = {
   bonus: { text: 'text-emerald-300', bar: 'bg-emerald-300' },

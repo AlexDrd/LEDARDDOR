@@ -29,10 +29,10 @@ describe('withIntros', () => {
 describe('withProgramme', () => {
   const programme = (label: string) => ({ ...title('p'), label })
   const games = [q('a', 'swap-face'), q('b', 'juste-prix'), q('c', 'swap-face'), q('d', 'duel', { variant: 'calcul' }), q('e', 'duel', { variant: 'visages' })]
-  it('remplace le texte par les vrais jeux du quiz, chacun une fois, puis la roue', () => {
+  it('remplace le texte par les vrais jeux du quiz, chacun une fois, sans la roue', () => {
     const rows = withProgramme([title('t'), programme('Au programme : Duel Caïba · On Kombren Pas'), ...games])
     expect(rows[1].label).toBe('Au programme')
-    expect(rows[1].programme?.map((g) => `${g.id} : ${g.title}`)).toEqual(['swap-face : Swap Face', 'juste-prix : Le Juste Prix', 'calcul : Calcul mental', 'visages : Duel de visages', 'roue : La Roue de la Fortune'])
+    expect(rows[1].programme?.map((g) => `${g.id} : ${g.title}`)).toEqual(['swap-face : Swap Face', 'juste-prix : Le Juste Prix', 'calcul : Calcul mental', 'visages : Duel de visages'])
     expect(rows[0].programme).toBeUndefined()
   })
   it('un autre titre reste un simple titre', () => {
@@ -45,7 +45,7 @@ describe('withAutoProgramme', () => {
   it('au début de tout quiz, après les titres d’ouverture, avec les jeux présents', () => {
     expect(ids([q('a', 'swap-face'), title('t')])).toEqual(['programme', 'a', 't'])
     expect(ids([title('t'), q('a', 'swap-face')])).toEqual(['t', 'programme', 'a'])
-    expect(withProgramme(withAutoProgramme([q('a', 'drapeaux'), q('b', 'crossfit')]))[0].programme?.map((g) => g.id)).toEqual(['drapeaux', 'surprise', 'roue'])
+    expect(withProgramme(withAutoProgramme([q('a', 'drapeaux'), q('b', 'crossfit')]))[0].programme?.map((g) => g.id)).toEqual(['drapeaux', 'surprise'])
   })
   it('déjà placé à la main : il garde sa place, jamais deux fois', () => {
     expect(ids([q('a', 'swap-face'), { ...title('p'), label: 'Au programme' }, q('b', 'drapeaux')])).toEqual(['a', 'p', 'b'])
@@ -59,7 +59,7 @@ describe('withAutoProgramme', () => {
 describe('catégorie surprise', () => {
   it('une seule ligne au programme, sans nommer les jeux', () => {
     const rows = withProgramme([{ ...title('p'), label: 'Au programme' }, q('a', 'raciste'), q('b', 'swap-face'), q('c', 'crossfit')])
-    expect(rows[0].programme?.map((g) => `${g.id} : ${g.title}`)).toEqual(['surprise : SURPRISE DU CHEF', 'swap-face : Swap Face', 'roue : La Roue de la Fortune'])
+    expect(rows[0].programme?.map((g) => `${g.id} : ${g.title}`)).toEqual(['surprise : SURPRISE DU CHEF', 'swap-face : Swap Face'])
   })
   it('annoncée en deux temps, une seule fois quand les deux jeux se suivent', () => {
     const rows = withIntros([q('a', 'raciste'), q('b', 'crossfit', { photos: [], seconds: 10 }), q('c', 'swap-face'), q('d', 'crossfit', { photos: [], seconds: 10 })])

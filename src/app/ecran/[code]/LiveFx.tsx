@@ -190,10 +190,16 @@ function TeamCry({ snapshot }: { snapshot: PublicSnapshot }) {
   const url = jingle && !jingle.muted && ambianceOn(snapshot.ambiance, 'jingles') ? jingleUrl(jingle) : null
   // Coupé : la victoire est oubliée, remettre les cris ne rejoue pas celui-ci.
   if (call && !url) setCall(null)
+  const cry = useRef<ReturnType<typeof playJingle> | null>(null)
   useEffect(() => {
     if (!call || !url) return
-    return playJingle(url, CRY_FADE_MS / 1000)
+    const playing = playJingle(url, CRY_FADE_MS / 1000)
+    cry.current = playing
+    return playing.stop
   }, [call, url])
+  // Volume de cette équipe, suivi même pendant que son cri passe (après l'effet du dessus : il vaut aussi pour son départ).
+  const level = jingle?.volume ?? 100
+  useEffect(() => { cry.current?.setLevel(level) }, [level, call, url])
 
   // Le bandeau reste monté le temps de son fondu.
   const showing = url ? call : null

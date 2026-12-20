@@ -1,5 +1,5 @@
 import { getFormat } from '@/formats/registry'
-import { PROGRAMME_LABEL, WHEEL_TITLE, gameTitle, introText, isProgramme, isSurprise } from '@/formats/intros'
+import { PROGRAMME_LABEL, gameTitle, introText, isProgramme, isSurprise } from '@/formats/intros'
 import { smallFlagOf } from '@/lib/pongistes'
 import { readFocus } from '@/lib/photo-focus'
 import type { FormatId } from '@/formats/types'
@@ -46,12 +46,12 @@ export function withAutoProgramme(rows: QuizItemRow[]): QuizItemRow[] {
   return [...rows.slice(0, at), { id: 'programme', position: rows[at].position, kind: 'title', label: PROGRAMME_LABEL, question: null }, ...rows.slice(at)]
 }
 
-/** Titre « Au programme » : tous les jeux du quiz, chacun une fois et dans l'ordre où ils arrivent (les jeux surprise : une seule ligne), puis la roue. */
+/** Titre « Au programme » : tous les jeux du quiz, chacun une fois et dans l'ordre où ils arrivent (les jeux surprise : une seule ligne). La roue n'y est pas : l'animateur la présente à part. */
 export function withProgramme(rows: QuizItemRow[]): QuizItemRow[] {
   if (!rows.some(isProgrammeRow)) return rows
   const games = rows.map(introOf).filter((g) => g !== null)
   const byTitle = new Map(games.map((g) => [gameTitle(g.format, g.variant), isSurprise(g.format) ? 'surprise' : g.variant ?? g.format] as const))
-  const programme = [...[...byTitle].map(([title, id]) => ({ id, title })), { id: 'roue', title: WHEEL_TITLE }]
+  const programme = [...byTitle].map(([title, id]) => ({ id, title }))
   return rows.map((r) => (isProgrammeRow(r) ? { ...r, label: PROGRAMME_LABEL, programme } : r))
 }
 

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { TeamView } from '@/engine/snapshot'
-import { DEFAULT_WHEEL } from '@/lib/wheel'
+import { MiniWheel } from '@/components/JokerWheel'
+import { DEFAULT_WHEEL, type WheelConfig } from '@/lib/wheel'
 
 export function rankTeams(teams: TeamView[]): TeamView[] {
   return [...teams].sort((a, b) => b.score - a.score)
@@ -21,23 +22,23 @@ const MEDALS: Record<number, string> = {
 }
 const DIM_MEDAL = 'linear-gradient(160deg,#8a6a38 0%,#5c4320 100%)'
 
-/** Jetons de roue : un par tour restant (les tours utilisés restent en creux) ; `compact` : un seul jeton et le nombre. */
-export function WheelTokens({ used, total, compact = false }: { used: number; total: number; compact?: boolean }) {
-  const left = Math.max(0, total - used)
+/** Tours de roue restants : la roue de l'organisateur en vignette, et leur nombre (tous utilisés : en gris). */
+export function WheelTokens({ used, config = DEFAULT_WHEEL }: { used: number; config?: WheelConfig }) {
+  const left = Math.max(0, config.spins - used)
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-1.5" aria-label={`${left} tour${left > 1 ? 's' : ''} de roue restant${left > 1 ? 's' : ''}`}>
-      {compact || total > 4 ? (
-        <span aria-hidden className={`whitespace-nowrap text-4xl ${left > 0 ? '' : 'opacity-25 grayscale'}`}>🎡 <b className="text-3xl">×{left}</b></span>
-      ) : Array.from({ length: total }, (_, k) => (
-        <span key={k} aria-hidden className={`text-4xl transition duration-500 ${k < left ? '' : 'scale-75 opacity-25 grayscale'}`}>🎡</span>
-      ))}
+    <span role="img" className={`ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap ${left > 0 ? '' : 'opacity-30 grayscale'}`} aria-label={`${left} tour${left > 1 ? 's' : ''} de roue restant${left > 1 ? 's' : ''}`}>
+      {/* Marges négatives : la vignette déborde de la ligne du nom sans agrandir la plaque. */}
+      <MiniWheel config={config} className="-my-3 w-[4.5rem]" />
+      <b className="text-3xl">×{left}</b>
     </span>
   )
 }
 
-/** Tableau d'honneur : plaques de cérémonie, médaille au rang, liseré et jauge à la couleur de l'équipe. */
-/** `spins` : tours de roue des jokers déjà utilisés par équipe (absent : pas de jetons affichés) ; `spinsTotal` : tours accordés ; `compact` : jetons regroupés, plus de place au nom. */
-export function Scoreboard({ teams, title = 'Tableau d’honneur', spins, spinsTotal = DEFAULT_WHEEL.spins, compact }: { teams: TeamView[]; title?: string; spins?: Record<string, number>; spinsTotal?: number; compact?: boolean }) {
+/**
+ * Tableau d'honneur : plaques de cérémonie, médaille au rang, liseré et jauge à la couleur de l'équipe.
+ * `spins` : tours de roue des jokers déjà utilisés par équipe (absent : rien d'affiché) ; `wheel` : réglages de la roue.
+ */
+export function Scoreboard({ teams, title = 'Tableau d’honneur', spins, wheel }: { teams: TeamView[]; title?: string; spins?: Record<string, number>; wheel?: WheelConfig }) {
   const ranked = rankTeams(teams)
   const max = Math.max(1, ...ranked.map((t) => t.score))
   return (
@@ -79,7 +80,7 @@ export function Scoreboard({ teams, title = 'Tableau d’honneur', spins, spinsT
                     <span aria-hidden className="h-5 w-5 shrink-0 rounded-full ring-2 ring-gold/80" style={{ backgroundColor: t.color }} />
                     <span className="min-w-0 break-words font-elegant text-[min(3rem,2.6vw)] font-bold italic leading-[1.1] text-cream">{t.name}</span>
                     {leader ? <span aria-hidden className="shrink-0 text-4xl text-gold-light">✦</span> : null}
-                    {spins ? <WheelTokens used={spins[t.id] ?? 0} total={spinsTotal} compact={compact} /> : null}
+                    {spins ? <WheelTokens used={spins[t.id] ?? 0} config={wheel} /> : null}
                   </div>
                   {/* Jauge */}
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/40">

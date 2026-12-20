@@ -43,8 +43,9 @@ export const ambianceOn = (s: AmbianceSwitches | undefined, key: AmbianceSwitch)
 
 /** Personne n'a répondu depuis ce temps : musique d'ascenseur. */
 export const ELEVATOR_WAIT_MS = 20000
-/** Crans de volume, en %. */
-export const VOLUMES = [20, 40, 60, 80, 100] as const
+/** Volumes en % : de 0 (muet) à deux fois le volume normal (100), par pas de 10. */
+export const MAX_VOLUME = 200
+export const VOLUME_STEP = 10
 export const elevatorVolume = (s: AmbianceSwitches | undefined): number => s?.ascenseurVolume ?? 100
 export const soundVolume = (s: AmbianceSwitches | undefined): number => s?.volume ?? 100
 

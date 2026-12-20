@@ -79,27 +79,47 @@ const toSecondGame = async () => {
 beforeEach(async () => { c = await setup() })
 
 describe('game-service', () => {
-  it('« Au programme » : un jeu de plus à chaque « Suivant », puis la première question', async () => {
+  it('« Au programme » : un jeu de plus à chaque « Suivant », puis la roue et le premier jeu', async () => {
     c = await setup([{ ...items[0], label: 'Au programme' }, ...items.slice(1)])
     c.d.introScreens = true
     const shown = async () => (await getPublicSnapshot(c.d, c.code)).current?.programme
     await act({ type: 'start' })
-    expect(await shown()).toEqual({ total: 2, shown: [] })
+    expect(await shown()).toEqual({ total: 1, shown: [] })
     await act({ type: 'next' })
     expect((await shown())?.shown.map((g) => g.title)).toEqual(['Swap Face'])
-    await act({ type: 'next' })
-    expect((await shown())?.shown.map((g) => g.title)).toEqual(['Swap Face', 'La Roue de la Fortune'])
+    await act({ type: 'next' }) // la roue est présentée
     await act({ type: 'next' })
     expect((await getPublicSnapshot(c.d, c.code)).current).toMatchObject({ kind: 'intro', label: 'Swap Face' })
     await act({ type: 'prev' })
-    expect((await shown())?.shown).toHaveLength(2)
+    expect((await shown())?.shown).toHaveLength(1)
   })
+  it('fin du programme : « Suivant » présente la roue, une seule fois, puis passe au jeu', async () => {
+    c = await setup([{ ...items[0], label: 'Au programme' }, ...items.slice(1)])
+    c.d.introScreens = true
+    await act({ type: 'start' })
+    const pub = () => getPublicSnapshot(c.d, c.code)
+    const tap = async () => { const s = await pub(); await act({ type: 'nextFrom', index: 0, step: s.current!.step }) }
+    expect((await getHostSnapshot(c.d, c.code)).nextWheel).toBeUndefined()
+    for (let k = (await pub()).current!.programme!.total; k > 0; k--) await tap()
+    expect((await getHostSnapshot(c.d, c.code)).nextWheel).toBe(true)
+    await tap()
+    await tap() // double appui : la roue reste
+    expect(await pub()).toMatchObject({ wheel: { show: true }, current: { programme: {} } })
+    expect((await getHostSnapshot(c.d, c.code)).nextWheel).toBeUndefined()
+    // Rangée à la main : elle ne revient pas.
+    await act({ type: 'wheelClose' })
+    await tap()
+    const after = await pub()
+    expect(after.wheel).toBeNull()
+    expect(after.current?.programme).toBeUndefined()
+  })
+
   it('« Au programme » s’ajoute tout seul au début d’un quiz qui n’en a pas', async () => {
     c = await setup(items.filter((it) => it.kind === 'question'))
     Object.assign(c.d, { introScreens: true, autoProgramme: true })
     await act({ type: 'start' })
-    expect((await getPublicSnapshot(c.d, c.code)).current?.programme).toEqual({ total: 2, shown: [] })
-    for (let i = 0; i < 3; i++) await act({ type: 'next' })
+    expect((await getPublicSnapshot(c.d, c.code)).current?.programme).toEqual({ total: 1, shown: [] })
+    for (let i = 0; i < 3; i++) await act({ type: 'next' }) // le jeu, la roue, puis l'annonce du jeu
     expect((await getPublicSnapshot(c.d, c.code)).current).toMatchObject({ kind: 'intro', label: 'Swap Face' })
   })
   it('dit à l’animateur, et à lui seul, quel quiz est joué', async () => {
@@ -151,6 +171,35 @@ describe('game-service', () => {
     await act({ type: 'assignPlayer', playerId: r.playerId, teamId: null })
     pub = await getPublicSnapshot(c.d, c.code)
     expect(pub.unassigned).toEqual(['Sheepeo'])
+  })
+
+  it('l’animateur supprime un joueur : sa place et son emoji se libèrent, il peut se réinscrire au salon', async () => {
+    const r = await joinGame(c.d, c.code, { nickname: 'Sheepeo' })
+    const twin = await joinGame(c.d, c.code, { nickname: 'Sheepeo' })
+    const avatar = (await getPlayerSnapshot(c.d, c.code, r.token)).me.avatar
+    const before = (await getPublicSnapshot(c.d, c.code)).version
+    await act({ type: 'removePlayer', playerId: r.playerId })
+    await act({ type: 'removePlayer', playerId: r.playerId }) // double appui
+    const pub = await getPublicSnapshot(c.d, c.code)
+    expect(pub.version).toBe(before + 1)
+    expect(pub.unassigned).toEqual(['Sheepeo'])
+    expect((await getHostSnapshot(c.d, c.code)).players.map((p) => p.id)).toContain(twin.playerId)
+    // Son téléphone revient à l'inscription (404), et son emoji est de nouveau libre.
+    await expect(getPlayerSnapshot(c.d, c.code, r.token)).rejects.toThrow('introuvable')
+    const back = await joinGame(c.d, c.code, { nickname: 'Sheepeo', avatar, token: r.token })
+    expect((await getPlayerSnapshot(c.d, c.code, back.token)).me.avatar).toBe(avatar)
+  })
+
+  it('supprimer un joueur en pleine partie garde les points de l’équipe', async () => {
+    await toQ1()
+    await submitAnswer(c.d, c.code, c.b1, ANSWER)
+    const score = async () => (await getPublicSnapshot(c.d, c.code)).teams.find((t) => t.id === c.teamB)!
+    const won = (await score()).score
+    expect(won).toBeGreaterThan(0)
+    const b1 = (await getHostSnapshot(c.d, c.code)).players.find((p) => p.nickname === 'b1')!
+    await act({ type: 'removePlayer', playerId: b1.id })
+    expect(await score()).toMatchObject({ score: won, players: 0 })
+    await expect(submitAnswer(c.d, c.code, c.b1, ANSWER)).rejects.toThrow()
   })
 
   it('placer : joueur ou équipe inconnus refusés', async () => {
@@ -1208,6 +1257,16 @@ describe('réactions, cris d’équipe et ambiance', () => {
     await setTeamJingle(c.d, c.code, c.a2, cry)
     expect((await getPublicSnapshot(c.d, c.code)).jingles?.[c.teamA]).toMatchObject({ by: 'a2', muted: true })
     expect(saved).toEqual([c.teamA, c.teamA])
+    // Volume propre à l'équipe : gardé si le cri est refait ; sans effet sur une équipe sans cri.
+    await act({ type: 'jingleVolume', teamId: c.teamA, volume: 40 })
+    await act({ type: 'jingleVolume', teamId: c.teamB, volume: 40 })
+    await setTeamJingle(c.d, c.code, c.a1, cry)
+    expect((await getPublicSnapshot(c.d, c.code)).jingles).toEqual({ [c.teamA]: { file: c.teamA, at: expect.any(Number), by: 'a1', muted: true, volume: 40 } })
+    // Effacé par l'animateur : plus de cri, l'équipe repart de zéro.
+    await act({ type: 'jingleRemove', teamId: c.teamA })
+    expect((await getPublicSnapshot(c.d, c.code)).jingles).toEqual({})
+    await setTeamJingle(c.d, c.code, c.a1, cry)
+    expect((await getPublicSnapshot(c.d, c.code)).jingles).toEqual({ [c.teamA]: { file: c.teamA, at: expect.any(Number), by: 'a1' } })
   })
 
   it('refuse un faux son, un joueur sans équipe ou inconnu', async () => {

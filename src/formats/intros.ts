@@ -85,9 +85,6 @@ export const gameTitle = (format: FormatId, variant?: string): string => (isSurp
 export const announcement = (intro: { format: FormatId; variant?: string; surprise?: boolean }, step: number): IntroText =>
   (intro.surprise && step === 0 ? SURPRISE : introText(intro.format, intro.variant))
 
-/** La roue des jokers, présentée avec les jeux au programme de la soirée. */
-export const WHEEL_TITLE = 'La Roue de la Fortune'
-
 /** Un titre de quiz qui commence par « Au programme » devient la présentation des jeux (la suite du texte est remplacée par la vraie liste). */
 export const PROGRAMME_LABEL = 'Au programme'
 export const isProgramme = (label: string | null | undefined): boolean => /^\s*au programme(?![\p{L}\p{N}])/iu.test(label ?? '')

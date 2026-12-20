@@ -162,6 +162,18 @@ export function runStoreContract(name: string, makeStore: () => Promise<Seedable
       expect((await store.listPlayers(g.id)).find((x) => x.id === p.id)?.teamId).toBeNull()
     })
 
+    it('deletePlayer supprime ses réponses, garde la manche gagnée à son équipe', async () => {
+      const g = await newGame()
+      const [t1] = await store.listTeams(g.id)
+      const p = await store.createPlayer({ gameId: g.id, teamId: t1.id, nickname: 'zoe', tokenHash: 'hash-del' })
+      await store.insertAttempt({ gameId: g.id, roundKey: 'r-del', playerId: p.id, teamId: t1.id, text: 'x', accepted: true })
+      await store.claimWin({ gameId: g.id, roundKey: 'r-del', teamId: t1.id, playerId: p.id, answer: 'x', source: 'auto' })
+      await store.deletePlayer(p.id)
+      expect(await store.findPlayerByTokenHash(g.id, 'hash-del')).toBeNull()
+      expect(await store.listAttempts(g.id, 'r-del', 10)).toEqual([])
+      expect(await store.listWins(g.id)).toMatchObject([{ teamId: t1.id, playerId: null }])
+    })
+
     it('listPlayers renvoie les joueurs dans l\'ordre d\'arrivée', async () => {
       const g = await newGame()
       const [t] = await store.listTeams(g.id)

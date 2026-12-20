@@ -92,7 +92,7 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
       <button type="button" onClick={launch} className="w-full cursor-pointer">
         <Stage as="div" className={shell}>
           <GoldDust />
-          <TrophyScene className="relative h-[46vh] w-[60vh]" />
+          <TrophyScene sparkles={false} className="relative h-[46vh] w-[60vh]" />
           <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
         </Stage>
       </button>
@@ -174,11 +174,10 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
           <Stage as="div" className="flex h-full w-full items-center justify-center gap-[2vw] px-[4.5%] py-6">
             <GoldDust />
             <div className="relative flex h-full w-[40%] shrink-0 items-center justify-center">
-              <div aria-hidden className="twinkle absolute inset-[6%] rounded-full bg-[radial-gradient(circle,rgba(241,201,91,0.3),transparent_65%)]" />
-              <TrophyScene className="relative h-[88vh] w-full" />
+              <TrophyScene sparkles={false} className="relative h-[88vh] w-full" />
             </div>
             <div className="flex min-w-0 flex-1 justify-center">
-              <Scoreboard title="Classement" compact teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
+              <Scoreboard title="Classement" teams={snapshot.teams} spins={snapshot.wheelSpins} wheel={snapshot.wheelConfig} />
             </div>
           </Stage>
         </div>
@@ -326,7 +325,7 @@ function Playing({ snapshot }: { snapshot: PublicSnapshot }) {
       </div>
     )
   }
-  if (cur.kind === 'scores') return <ScoresIntermission key={cur.itemId} teams={snapshot.teams} spins={snapshot.wheelSpins} spinsTotal={snapshot.wheelConfig?.spins} />
+  if (cur.kind === 'scores') return <ScoresIntermission key={cur.itemId} teams={snapshot.teams} spins={snapshot.wheelSpins} wheel={snapshot.wheelConfig} />
   if (cur.view) {
     const ui = FORMAT_UI[cur.view.format]
     if (!ui) return null // format inconnu de ce client (version plus ancienne)
@@ -372,7 +371,7 @@ function Ended({ teams }: { teams: TeamView[] }) {
       <GoldDust />
       <Confetti />
       <div className="flex items-center gap-16">
-        <TrophyScene className="h-[62vh] w-[56vh] shrink-0" />
+        <TrophyScene sparkles={false} className="h-[62vh] w-[56vh] shrink-0" />
         <div className="flex flex-col items-center gap-6 text-center">
           <p className="font-elegant text-3xl italic text-gold-light">~ Dardus Aureus · Anno MMXXVI ~</p>
           <p className="text-3xl tracking-[0.35em] text-gold-light">

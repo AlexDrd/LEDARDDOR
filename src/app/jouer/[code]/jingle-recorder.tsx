@@ -16,9 +16,16 @@ export function JingleRecorder({ code, token, jingle }: { code: string; token: s
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const silence = useRef<(() => void) | null>(null)
-  useEffect(() => () => silence.current?.(), [])
+  /** Arrête le son en cours. Un téléphone qui refuse (son déjà fini) ne doit jamais bloquer l'action demandée. */
+  function hush() {
+    try {
+      silence.current?.()
+    } catch {}
+    silence.current = null
+  }
+  useEffect(() => hush, [])
 
-  const { recording, record, stop } = useRecorder({
+  const { recording, opening, record, stop } = useRecorder({
     voice: true,
     maxSeconds: MAX_JINGLE_SECONDS,
     onError: setNote,
@@ -42,26 +49,26 @@ export function JingleRecorder({ code, token, jingle }: { code: string; token: s
   }
 
   function start() {
-    silence.current?.()
+    hush()
     setDraft(null)
     setNote(null)
     void record()
   }
 
   function listen() {
-    silence.current?.()
+    hush()
     const ctx = unlockAudio()
     if (draft && ctx) {
       const src = playBuffer(ctx, draft.sound)
       silence.current = () => src.stop()
     } else if (jingle) {
-      silence.current = playJingle(jingleUrl(jingle))
+      silence.current = playJingle(jingleUrl(jingle)).stop
     }
   }
 
   async function send() {
     if (!draft) return
-    silence.current?.()
+    hush()
     setBusy(true)
     setNote(null)
     try {
@@ -106,8 +113,8 @@ export function JingleRecorder({ code, token, jingle }: { code: string; token: s
         </>
       ) : (
         <>
-          <button type="button" disabled={busy} onClick={start} className={jingle ? soft : 'gold-button min-h-14 rounded-full px-6 text-lg font-bold uppercase tracking-[0.08em] disabled:opacity-50'}>
-            🎙 {jingle ? 'Le refaire' : 'Enregistrer'}
+          <button type="button" disabled={busy || opening} onClick={start} className={jingle ? soft : 'gold-button min-h-14 rounded-full px-6 text-lg font-bold uppercase tracking-[0.08em] disabled:opacity-50'}>
+            🎙 {opening ? 'Ouverture du micro…' : jingle ? 'Le refaire' : 'Enregistrer'}
           </button>
           {jingle ? <button type="button" className={soft} onClick={listen}>▶ Écouter</button> : null}
         </>

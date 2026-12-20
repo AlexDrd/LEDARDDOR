@@ -14,7 +14,7 @@ export interface TeamView {
   /** Emojis, dans l'ordre de `nicknames`. */
   avatars?: (string | null)[]
 }
-/** Jeu au programme ; `id` (jeu, variante de duel ou « roue ») choisit sa mise en scène sur la télé. */
+/** Jeu au programme ; `id` (jeu ou variante de duel) choisit sa mise en scène sur la télé. */
 export interface ProgrammeGame { id: string; title: string }
 /** Noms seulement : chaque jeu s'explique à sa première apparition. `total` : nombre de jeux à présenter (roue comprise) ; `shown` : ceux déjà annoncés, le dernier est celui du moment. */
 export interface ProgrammeView { total: number; shown: ProgrammeGame[] }
@@ -140,6 +140,8 @@ export interface HostSnapshot extends PublicSnapshot {
   furthest: number
   /** Tous les joueurs (ordre d'arrivée), pour les placer dans les équipes. */
   players: { id: string; nickname: string; teamId: string | null; avatar?: string }[]
+  /** Programme entièrement présenté : « Suivant » montre la roue. */
+  nextWheel?: true
   /** Manche duel (ouverte ou fermée) ; `expected` = longueur de l'historique vue par l'animateur. */
   duel: null | {
     kind: 'list' | 'faces' | 'race'

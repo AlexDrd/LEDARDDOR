@@ -207,7 +207,7 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
     <div className="flex flex-col gap-5">
       {items.some((it) => it.kind === 'question') && !items.some((it) => it.kind === 'title' && isProgramme(it.label)) ? (
         <p className="rounded-2xl border border-dashed border-gold/40 px-4 py-3 text-sm text-cream/80">
-          📜 <strong className="text-gold-light">Au programme</strong> : ajouté tout seul au début de la partie, avec les jeux présents dans ce quiz, puis la roue.
+          📜 <strong className="text-gold-light">Au programme</strong> : ajouté tout seul au début de la partie, avec les jeux présents dans ce quiz.
         </p>
       ) : null}
       <ol className="flex flex-col gap-2">

@@ -5,7 +5,7 @@ import type { TeamView } from '@/engine/snapshot'
 import { CurtainSweep } from '@/components/GameIntro'
 import { WheelTokens } from '@/components/Scoreboard'
 import { TrophyScene } from '@/components/TrophyScene'
-import { DEFAULT_WHEEL } from '@/lib/wheel'
+import type { WheelConfig } from '@/lib/wheel'
 import { intermissionRows, standingLine, type IntermissionRow } from '@/lib/intermission'
 import { GoldDust } from './GoldDust'
 
@@ -31,7 +31,7 @@ const rise = (at: number): CSSProperties => ({ animationDelay: `${at}s` })
  * la statuette du Dard d'Or et ses paillettes (les confettis sont réservés à la victoire). Les équipes entrent du dernier au premier.
  * À monter avec `key={itemId}` : chaque pause rejoue la cérémonie.
  */
-export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.spins }: { teams: TeamView[]; spins?: Record<string, number>; spinsTotal?: number }) {
+export function ScoresIntermission({ teams, spins, wheel }: { teams: TeamView[]; spins?: Record<string, number>; wheel?: WheelConfig }) {
   const rows = intermissionRows(teams)
   return (
     <div className="flex h-full w-full justify-center">
@@ -42,7 +42,7 @@ export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.sp
         <div
           aria-hidden
           className="pointer-events-none fixed inset-0"
-          style={{ background: 'radial-gradient(ellipse 45% 70% at 24% 55%, rgba(241,201,91,0.22), transparent 70%), radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255,243,196,0.12), transparent 70%)' }}
+          style={{ background: 'radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255,243,196,0.12), transparent 70%)' }}
         />
 
         <header className="curtain-rise relative flex flex-col items-center gap-[1vh]" style={rise(HEADER_AT)}>
@@ -53,14 +53,13 @@ export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.sp
 
         <div className="relative flex min-h-0 w-full flex-1 items-center gap-[4vw]">
           <div className="curtain-rise relative flex h-full w-[34%] shrink-0 flex-col items-center justify-center" style={rise(TROPHY_AT)}>
-            <div aria-hidden className="twinkle absolute inset-[8%] rounded-full bg-[radial-gradient(circle,rgba(241,201,91,0.35),transparent_65%)]" />
-            <TrophyScene className="relative h-[60vh] w-full max-w-[52vh]" />
+            <TrophyScene sparkles={false} className="relative h-[60vh] w-full max-w-[52vh]" />
             <p className="relative -mt-[2vh] font-elegant text-[3.2vh] italic text-cream/85">Qui le soulèvera ce soir ?</p>
           </div>
 
           <ol className="flex min-w-0 flex-1 flex-col justify-center gap-[2.2vh]">
             {rows.map((row) => (
-              <TeamPlaque key={row.team.id} row={row} rows={rows} used={spins ? (spins[row.team.id] ?? 0) : undefined} total={spinsTotal} />
+              <TeamPlaque key={row.team.id} row={row} rows={rows} used={spins ? (spins[row.team.id] ?? 0) : undefined} wheel={wheel} />
             ))}
           </ol>
         </div>
@@ -69,7 +68,7 @@ export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.sp
   )
 }
 
-function TeamPlaque({ row, rows, used, total }: { row: IntermissionRow; rows: IntermissionRow[]; used?: number; total: number }) {
+function TeamPlaque({ row, rows, used, wheel }: { row: IntermissionRow; rows: IntermissionRow[]; used?: number; wheel?: WheelConfig }) {
   const at = FIRST_ROW_AT + row.reveal * ROW_GAP
   const { team, rank, leader } = row
   const medal = MEDALS[rank] ?? DIM_MEDAL
@@ -92,7 +91,7 @@ function TeamPlaque({ row, rows, used, total }: { row: IntermissionRow; rows: In
           <div className="flex items-center gap-[1vw]">
             <span className="min-w-0 break-words font-elegant text-[4.6vh] font-bold italic leading-tight text-cream">{team.name}</span>
             {leader ? <span aria-hidden className="shrink-0 text-[4vh] text-gold-light">✦</span> : null}
-            {used !== undefined ? <WheelTokens used={used} total={total} /> : null}
+            {used !== undefined ? <WheelTokens used={used} config={wheel} /> : null}
           </div>
           <p className="text-[2.4vh] tracking-wide text-gold-light/85">{standingLine(row, rows)}</p>
           <div className="h-[1vh] w-full overflow-hidden rounded-full bg-black/40">

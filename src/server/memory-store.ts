@@ -95,6 +95,12 @@ export class MemoryGameStore implements GameStore {
     if (p) p.row = { ...p.row, teamId }
   }
 
+  async deletePlayer(playerId: string): Promise<void> {
+    this.players.delete(playerId)
+    for (const [id, a] of this.attempts) if (a.row.playerId === playerId) this.attempts.delete(id)
+    for (const w of this.wins.values()) if (w.playerId === playerId) w.playerId = null
+  }
+
   async listPlayers(gameId: string): Promise<PlayerRow[]> {
     return [...this.players.values()]
       .filter((p) => p.row.gameId === gameId)

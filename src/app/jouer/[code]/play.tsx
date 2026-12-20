@@ -26,7 +26,7 @@ import { AvatarPicker } from './avatar-picker'
 import { JingleRecorder } from './jingle-recorder'
 import { ReactionBar } from './reaction-bar'
 import { HeldBonuses } from './held-bonus'
-import { WheelCall } from './wheel-call'
+import { SpinsLeft, WheelCall } from './wheel-call'
 import { WheelLauncher } from './wheel-launcher'
 
 /** Clé du jeton joueur ; `seat` isole un joueur simulé (simulateur de l'animateur) dans le même navigateur. */
@@ -83,7 +83,8 @@ type PlayState =
   | { status: 'checking' }
   | { status: 'missing' }
   | { status: 'unreachable' }
-  | { status: 'ready'; token: string | null }
+  /** `removed` : supprimé par l'animateur pendant que la page était ouverte. */
+  | { status: 'ready'; token: string | null; removed?: boolean }
 
 const takenIn = (s: PublicSnapshot): string[] =>
   [...(s.unassignedAvatars ?? []), ...s.teams.flatMap((t) => t.avatars ?? [])].filter((a) => a !== null)
@@ -172,7 +173,8 @@ export function Play({ code, seat, pseudo, avatar }: { code: string; seat?: stri
       avatar={avatar}
       token={state.token}
       onJoined={(token) => setState({ status: 'ready', token })}
-      onGone={() => setState({ status: 'ready', token: null })}
+      removed={!!state.removed}
+      onGone={() => setState({ status: 'ready', token: null, removed: true })}
       onRetry={() => setGameKey((n) => n + 1)}
     />
   )
@@ -304,13 +306,14 @@ export function Welcome({ nickname, avatar }: { nickname: string; avatar?: strin
   )
 }
 
-function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGone, onRetry }: {
+function Game({ code, storeKey, simulated, pseudo, avatar, token, removed, onJoined, onGone, onRetry }: {
   code: string
   storeKey: string
   simulated: boolean
   pseudo?: string
   avatar?: string
   token: string | null
+  removed: boolean
   onJoined: (token: string) => void
   onGone: () => void
   onRetry: () => void
@@ -384,8 +387,14 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
       <main className={shell}>
         <Invitation code={code} light={simulated} />
         {snapshot.phase === 'lobby'
-          ? <JoinForm code={code} storeKey={storeKey} pseudo={pseudo} avatar={avatar} taken={takenIn(snapshot)} autoJoin={simulated && !!pseudo} onDone={onJoined} />
-          : <p className="text-center text-xl">La partie a déjà commencé : impossible de la rejoindre.</p>}
+          ? (
+            <>
+              {removed ? <p role="status" className="max-w-sm text-center text-lg text-gold-light">L&apos;animateur vous a retiré de la partie. Vous pouvez vous réinscrire.</p> : null}
+              {/* Invité simulé supprimé : il ne rentre pas aussitôt tout seul. */}
+              <JoinForm code={code} storeKey={storeKey} pseudo={pseudo} avatar={avatar} taken={takenIn(snapshot)} autoJoin={simulated && !!pseudo && !removed} onDone={onJoined} />
+            </>
+          )
+          : <p className="text-center text-xl">{removed ? 'L’animateur vous a retiré de la partie. Merci d’être venu !' : 'La partie a déjà commencé : impossible de la rejoindre.'}</p>}
       </main>
     )
   }
@@ -408,6 +417,7 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
   // Roue invocable sur l'annonce d'un jeu ; bloquée par l'animateur, on le dit à la place du bouton.
   const wheelConfig = snapshot.wheelConfig ?? DEFAULT_WHEEL
   const wheelUsed = snapshot.wheelSpins[myTeamId] ?? 0
+  const spinsLeft = (teamId: string) => Math.max(0, wheelConfig.spins - (snapshot.wheelSpins[teamId] ?? 0))
   const callable = canCallWheel({
     phase: snapshot.phase, wheel: snapshot.wheel, ready: !!snapshot.wheelReady, locked: false, used: wheelUsed, spins: wheelConfig.spins,
     current: cur,
@@ -421,7 +431,12 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
   return (
     <main className={shell}>
       <Title />
-      {team ? <TeamBadge name={team.name} color={team.color} detail={me.nickname} avatar={me.avatar} /> : null}
+      {team ? (
+        <div className="flex max-w-full items-center justify-center gap-2.5 px-0.5">
+          <span className="min-w-0"><TeamBadge name={team.name} color={team.color} detail={me.nickname} avatar={me.avatar} /></span>
+          {snapshot.phase === 'playing' ? <SpinsLeft left={spinsLeft(myTeamId)} /> : null}
+        </div>
+      ) : null}
       {/* La roue à l'écran montre déjà la case : les bonus gardés reviennent une fois qu'elle est rangée. */}
       {snapshot.phase === 'playing' && !snapshot.wheel ? (
         <HeldBonuses held={(snapshot.held ?? []).filter((h) => h.teamId === myTeamId)} lives={round?.duel?.teams.find((t) => t.teamId === myTeamId)?.lives} />
@@ -483,7 +498,8 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, onJoined, onGo
       {snapshot.reactionsOpen ? <ReactionBar code={code} token={token} /> : null}
       {callable ? (
         <div className="mt-auto flex w-full justify-center pb-4">
-          <WheelCall code={code} token={token} config={wheelConfig} used={wheelUsed} locked={!!snapshot.wheelLocked} />
+          <WheelCall code={code} token={token} config={wheelConfig} used={wheelUsed} locked={!!snapshot.wheelLocked}
+            others={snapshot.teams.filter((t) => t.id !== myTeamId).map((t) => ({ team: t, left: spinsLeft(t.id) }))} />
         </div>
       ) : null}
     </main>

@@ -10,6 +10,9 @@ export async function decodeSound(blob: Blob): Promise<AudioBuffer> {
   })
 }
 
+/** Au-delà, le micro ne s'ouvrira plus (demande d'autorisation restée sans réponse, micro gardé par le téléphone) : on le dit au lieu d'attendre sans fin. */
+const MIC_TIMEOUT_MS = 15_000
+
 export const channelsOf = (b: AudioBuffer): Float32Array[] => Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i))
 
 /**
@@ -21,8 +24,11 @@ export function useRecorder({ voice = false, maxSeconds, onSound, onError }: {
   maxSeconds?: number
   onSound: (sound: Blob) => void
   onError: (message: string) => void
-}): { recording: boolean; record: () => Promise<void>; stop: () => void } {
+}): { recording: boolean; opening: boolean; record: () => Promise<void>; stop: () => void } {
   const [recording, setRecording] = useState(false)
+  /** Entre l'appui et l'ouverture du micro : plusieurs secondes sur certains téléphones. */
+  const [opening, setOpening] = useState(false)
+  const asking = useRef(false)
   const recorder = useRef<MediaRecorder | null>(null)
   const alive = useRef(true)
   const callbacks = useRef({ onSound, onError })
@@ -42,13 +48,25 @@ export function useRecorder({ voice = false, maxSeconds, onSound, onError }: {
   }, [stop])
 
   async function record() {
+    if (asking.current) return
+    asking.current = true
+    setOpening(true)
     unlockAudio()
     let stream: MediaStream
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let late = false
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: voice ? true : { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+      const asked = navigator.mediaDevices.getUserMedia({ audio: voice ? true : { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+      // Ouvert après coup : refermé aussitôt, plus personne ne l'attend.
+      void asked.then((s) => { if (late) for (const t of s.getTracks()) t.stop() }, () => {})
+      stream = await Promise.race([asked, new Promise<never>((_, reject) => { timer = setTimeout(() => { late = true; reject(new Error('late')) }, MIC_TIMEOUT_MS) })])
     } catch {
-      callbacks.current.onError('Micro indisponible : autorise-le pour ce site, puis réessaie.')
+      callbacks.current.onError(late ? 'Le micro ne répond pas : recharge la page, puis réessaie.' : 'Micro indisponible : autorise-le pour ce site, puis réessaie.')
       return
+    } finally {
+      clearTimeout(timer)
+      asking.current = false
+      setOpening(false)
     }
     const release = () => { for (const t of stream.getTracks()) t.stop() }
     if (!alive.current) return release()
@@ -73,5 +91,5 @@ export function useRecorder({ voice = false, maxSeconds, onSound, onError }: {
     }
   }
 
-  return { recording, record, stop }
+  return { recording, opening, record, stop }
 }

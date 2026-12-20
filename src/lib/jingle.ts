@@ -7,6 +7,8 @@ export interface TeamJingle {
   by: string
   /** Coupé par l'animateur. */
   muted?: boolean
+  /** Volume réglé par l'animateur, en % (absent : 100). */
+  volume?: number
 }
 
 export const MAX_JINGLE_SECONDS = 5

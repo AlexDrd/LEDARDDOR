@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
  * three.js est chargé après l'affichage de la page : le reste de l'accueil ne l'attend pas.
  * Sans WebGL, rien ne s'affiche (le décor CSS suffit). Mouvement réduit : une image fixe.
  */
-export function TrophyScene({ className, onReady }: { className?: string; /** Première image dessinée (jamais appelé sans WebGL). */ onReady?: () => void }) {
+export function TrophyScene({ className, sparkles = true, onReady }: { className?: string; /** Ses propres paillettes ; à couper quand `GoldDust` en met déjà sur tout l'écran. */ sparkles?: boolean; /** Première image dessinée (jamais appelé sans WebGL). */ onReady?: () => void }) {
   const host = useRef<HTMLDivElement>(null)
   const onReadyRef = useRef(onReady)
   useEffect(() => { onReadyRef.current = onReady })
@@ -200,7 +200,7 @@ export function TrophyScene({ className, onReady }: { className?: string; /** Pr
       scene.add(floor)
 
       // Paillettes dorées qui montent
-      const N = mobile ? 160 : 260 // paillettes
+      const N = !sparkles ? 0 : mobile ? 160 : 260
       const pos = new Float32Array(N * 3)
       const speed = new Float32Array(N)
       for (let i = 0; i < N; i++) {
@@ -212,7 +212,7 @@ export function TrophyScene({ className, onReady }: { className?: string; /** Pr
       const sparkGeo = new THREE.BufferGeometry()
       sparkGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
       const sparkMat = new THREE.PointsMaterial({ color: 0xffd98a, size: 0.05, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending })
-      scene.add(new THREE.Points(sparkGeo, sparkMat))
+      if (N > 0) scene.add(new THREE.Points(sparkGeo, sparkMat))
 
       const resize = () => {
         const w = el.clientWidth
@@ -278,7 +278,7 @@ export function TrophyScene({ className, onReady }: { className?: string; /** Pr
       cancelled = true
       cleanup()
     }
-  }, [])
+  }, [sparkles])
 
   return (
     <div

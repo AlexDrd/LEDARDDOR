@@ -66,7 +66,7 @@ export function TvFollower() {
       >
         <Stage as="div" className={shell}>
           <GoldDust />
-          <TrophyScene className="relative h-[40vh] w-[52vh]" />
+          <TrophyScene sparkles={false} className="relative h-[40vh] w-[52vh]" />
           <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
           <p className="relative mt-4 text-3xl tracking-[0.3em] text-gold-light">APPUYEZ SUR OK POUR PRÉPARER LA TÉLÉ</p>
         </Stage>
@@ -80,7 +80,7 @@ export function TvFollower() {
     return (
       <Stage as="div" className={shell}>
         <GoldDust />
-        <TrophyScene className="relative h-[40vh] w-[52vh]" />
+        <TrophyScene sparkles={false} className="relative h-[40vh] w-[52vh]" />
         <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
         <p className="relative mt-4 text-3xl tracking-[0.3em] text-gold-light">LA TÉLÉ EST PRÊTE</p>
         <p className="relative font-elegant text-4xl italic text-cream/80">La soirée s&apos;affichera ici dès qu&apos;elle sera créée.</p>

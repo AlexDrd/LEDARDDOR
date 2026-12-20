@@ -88,6 +88,8 @@ export interface GameState {
   wheelLocked?: boolean
   /** Derniers effets d'ambiance envoyés à la télé (`n` : numéro, `at` : heure serveur) ; chacun ne se joue qu'une fois. */
   fx?: GameFx
+  /** Moment où la roue a été présentée pendant la partie : la fin du programme ne la présente qu'une fois. */
+  wheelPresentedAt?: number
   /** Emoji de chaque joueur (voir `src/lib/avatars.ts`), par identifiant de joueur. */
   avatars?: Record<string, string>
   /** Cri enregistré par chaque équipe. */

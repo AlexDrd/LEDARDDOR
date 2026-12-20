@@ -275,7 +275,7 @@ export function WheelPanel({ snapshot, busy, run }: {
           <p className="text-base text-cream/80">{seg.detail}</p>
           <div>
             <p className="pb-1 text-center text-xs text-cream/60">Volume des sons de la télé</p>
-            <VolumeButtons what="tous les sons" volume={soundVolume(snapshot.ambiance)} busy={busy === 'soundVolume'} onChange={(volume) => void run('soundVolume', { type: 'soundVolume', volume })} />
+            <VolumeButtons what="tous les sons" volume={soundVolume(snapshot.ambiance)} busy={busy === 'soundVolume'} onChange={(volume) => run('soundVolume', { type: 'soundVolume', volume })} />
           </div>
           {changes.length > 0 ? (
             <p className="rounded-xl bg-black/30 p-2 text-base font-bold">

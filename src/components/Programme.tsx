@@ -26,7 +26,7 @@ export function Programme({ programme }: { programme: ProgrammeView }) {
             if (!game) return <li key={i} aria-hidden className="h-[21vh]" />
             const now = i === shown.length - 1
             return (
-              <li key={i} aria-label={game.title} className={`relative h-[21vh] text-center font-display font-black leading-[1.1] transition-[scale] duration-500 ${cols === 4 ? 'text-[2vw]' : 'text-[2.8vw]'} ${game.id === 'roue' ? 'pg-roue' : 'programme-in'} ${now ? 'z-10 scale-[1.05] text-gold-light' : 'text-cream/85'}`}>
+              <li key={i} aria-label={game.title} className={`relative h-[21vh] text-center font-display font-black leading-[1.1] transition-[scale] duration-500 ${cols === 4 ? 'text-[2vw]' : 'text-[2.8vw]'} programme-in ${now ? 'z-10 scale-[1.05] text-gold-light' : 'text-cream/85'}`}>
                 <div aria-hidden className={`absolute inset-0 rounded-[1.4vw] border-[0.35vh] transition-all duration-500 ${now ? 'border-gold-light bg-gold/25 shadow-[0_0_5vh_rgba(241,201,91,0.45)]' : 'border-gold/30 bg-black/30'} ${now && game.id === 'swap-face' ? 'pg-swap-case' : ''}`} />
                 {now ? <ProgrammeFx id={game.id} title={game.title} /> : <ProgrammeTitle title={game.title} />}
               </li>

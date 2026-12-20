@@ -441,8 +441,6 @@ h1 {
 @keyframes programme-in { from { opacity: 0; transform: translateY(5vh) scale(0.8); } }
 .programme-in { animation: programme-in 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
 /* Mises en scène du programme (une par jeu, voir ProgrammeFx). */
-@keyframes pg-roue { from { opacity: 0; transform: rotate(-1440deg) scale(0); } 30% { opacity: 1; } }
-.pg-roue { animation: pg-roue 2.2s cubic-bezier(0.12, 0.75, 0.25, 1) backwards; }
 @keyframes pg-appear { from { opacity: 0; } }
 .pg-appear { animation: pg-appear 0.3s ease-out backwards; }
 @keyframes pg-pop { from { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.18); } }
@@ -520,7 +518,7 @@ h1 {
   .rx { animation: none; transform: translate(var(--x), var(--y)); }
   .rx > * { animation: none; }
   .rx::before { display: none; }
-  .react-pop, .react-crowd, .programme-in, .pg-roue, .pg-swap-case { animation: none; }
+  .react-pop, .react-crowd, .programme-in, .pg-swap-case { animation: none; }
   .cry-banner { animation: none; transform: translateX(-50%); }
 }
 

@@ -180,12 +180,37 @@ const curve = (percent: number) => (percent / 100) ** 1.7
 
 /** Volume général, réglé depuis la télécommande : tous les sons passent par lui. */
 let masterVolume = 100
+/** Plus fort que cela, une crête commence à être arrondie ; un son joué à 100 % ou moins n'est presque pas touché. */
+const SOFT_FROM = 0.8
+const SOFT_TOP = 0.99
+/** Entrée la plus forte que la courbe sait traiter (au-delà : le maximum). */
+const SOFT_RANGE = 4
+let softCurve: Float32Array<ArrayBuffer> | null = null
+/**
+ * Au-dessus de 100 %, les crêtes dépasseraient ce que la télé sait rendre et le son grésillerait : elles sont arrondies
+ * en douceur. Mesuré à 200 % : 6 dB de plus à l'oreille (un limiteur n'en donnait que 2).
+ */
+function softTop(ctx: AudioContext): AudioNode {
+  softCurve ??= Float32Array.from({ length: 8193 }, (_, n) => {
+    const x = (n / 4096 - 1) * SOFT_RANGE
+    const a = Math.abs(x)
+    const room = SOFT_TOP - SOFT_FROM
+    return Math.sign(x) * (a < SOFT_FROM ? a : SOFT_FROM + room * Math.tanh((a - SOFT_FROM) / room))
+  })
+  const scale = ctx.createGain()
+  scale.gain.value = 1 / SOFT_RANGE
+  const shaper = ctx.createWaveShaper()
+  shaper.curve = softCurve
+  shaper.oversample = '4x'
+  scale.connect(shaper).connect(ctx.destination)
+  return scale
+}
 let master: { ctx: AudioContext; gain: GainNode } | null = null
 function output(ctx: AudioContext): GainNode {
   if (master?.ctx === ctx) return master.gain
   const gain = ctx.createGain()
   gain.gain.value = curve(masterVolume)
-  gain.connect(ctx.destination)
+  gain.connect(softTop(ctx))
   master = { ctx, gain }
   return gain
 }
@@ -352,9 +377,11 @@ export function preloadJingle(url: string): Promise<AudioBuffer | null> {
   return loading
 }
 
-/** Joue un cri d'équipe, dont la fin s'éteint doucement ; renvoie de quoi l'arrêter en fondu (`fade` secondes). */
-export function playJingle(url: string, fade = 0.1): () => void {
+/** Joue un cri d'équipe, dont la fin s'éteint doucement ; `stop` l'arrête en fondu (`fade` secondes), `setLevel` règle son volume (en %), même en cours. */
+export function playJingle(url: string, fade = 0.1): { stop: () => void; setLevel: (level: number) => void } {
   let stopped = false
+  let wanted = 100
+  let loud: GainNode | null = null
   let fadeOut: (() => void) | null = null
   void withAudio(async (ctx) => {
     const buffer = await preloadJingle(url)
@@ -365,13 +392,15 @@ export function playJingle(url: string, fade = 0.1): () => void {
     const end = ctx.currentTime + buffer.duration
     gain.gain.setValueAtTime(1, end - Math.min(0.8, buffer.duration * 0.25))
     gain.gain.linearRampToValueAtTime(0, end)
-    src.connect(gain).connect(output(ctx))
+    loud = ctx.createGain()
+    loud.gain.value = curve(wanted)
+    src.connect(gain).connect(loud).connect(output(ctx))
     src.start()
     fadeOut = () => fadeAndStop(ctx, src, gain, fade)
   })
-  return () => {
-    stopped = true
-    fadeOut?.()
+  return {
+    stop: () => { stopped = true; fadeOut?.() },
+    setLevel: (level) => { wanted = level; if (loud) loud.gain.value = curve(level) },
   }
 }
 
