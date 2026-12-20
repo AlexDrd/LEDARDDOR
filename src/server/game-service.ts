@@ -18,7 +18,7 @@ import { HEX_COLOR } from '@/lib/team-colors'
 import { matchesAnswer } from '@/lib/matching'
 import { fxTopic, gameTopic, hostTopic, type Broadcaster } from './broadcaster'
 import { buildMetas, buildPublic, duelContext, latestTeamAnswers, nextLabelOf, nextTimerOf } from './projection'
-import { buildOutline, withBoards, withIntros, withProgramme } from './quiz-rows'
+import { buildOutline, withAutoProgramme, withBoards, withIntros, withProgramme } from './quiz-rows'
 import { DEFAULT_WHEEL, canCallWheel, keepOf, pickSegment, wheelAfterLaunch, wheelPool, wheelScoreChanges, wheelSegments, wheelSpinMs, wheelWaitsFor, type WheelConfig } from '@/lib/wheel'
 import { freeAvatar, isFree, offeredAvatars } from '@/lib/avatars'
 import { HORN_GAP_MS, ambianceOn, elevatorVolume, soundVolume, wrongFxText, type AmbianceSwitch, type ReactionSlot } from '@/lib/ambiance'
@@ -32,6 +32,8 @@ export interface Deps {
   broadcaster: Broadcaster
   /** Écrans d'annonce avant chaque nouveau jeu (activés en production ; désactivés par défaut dans les tests). */
   introScreens?: boolean
+  /** « Au programme » au début de chaque quiz (activé en production ; absent de l'aperçu d'une seule question). */
+  autoProgramme?: boolean
   /** Mots de référence (tests) ; par défaut la base de référence. */
   reference?: Pick<RefDatasets, 'words'>
   /** Hasard du singe gêné sur les mauvaises réponses (activé en production ; absent : jamais de singe). */
@@ -59,7 +61,7 @@ async function withWheel(d: Deps): Promise<(st: GameState) => GameState> {
 /** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
 async function quizRows(d: Deps, quizId: string): Promise<QuizItemRow[]> {
   const rows = await d.store.getQuizItems(quizId)
-  return d.introScreens ? withBoards(withIntros(withProgramme(rows))) : rows
+  return d.introScreens ? withBoards(withIntros(withProgramme(d.autoProgramme ? withAutoProgramme(rows) : rows))) : rows
 }
 export class NotFoundError extends Error {}
 export class ValidationError extends Error {}

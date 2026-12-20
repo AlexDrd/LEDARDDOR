@@ -34,13 +34,25 @@ export function withIntros(rows: QuizItemRow[]): QuizItemRow[] {
   return out
 }
 
+const isProgrammeRow = (r: QuizItemRow) => r.kind === 'title' && isProgramme(r.label)
+
+/**
+ * Tout quiz commence par « Au programme » : écran virtuel, au début (après les titres d'ouverture).
+ * Un titre « Au programme » placé à la main dans le quiz garde sa place ; un quiz sans question n'a rien à présenter.
+ */
+export function withAutoProgramme(rows: QuizItemRow[]): QuizItemRow[] {
+  if (rows.some(isProgrammeRow) || !rows.some((r) => introOf(r))) return rows
+  const at = rows.findIndex((r) => r.kind !== 'title')
+  return [...rows.slice(0, at), { id: 'programme', position: rows[at].position, kind: 'title', label: PROGRAMME_LABEL, question: null }, ...rows.slice(at)]
+}
+
 /** Titre « Au programme » : tous les jeux du quiz, chacun une fois et dans l'ordre où ils arrivent (les jeux surprise : une seule ligne), puis la roue. */
 export function withProgramme(rows: QuizItemRow[]): QuizItemRow[] {
-  if (!rows.some((r) => r.kind === 'title' && isProgramme(r.label))) return rows
+  if (!rows.some(isProgrammeRow)) return rows
   const games = rows.map(introOf).filter((g) => g !== null)
   const byTitle = new Map(games.map((g) => [gameTitle(g.format, g.variant), isSurprise(g.format) ? 'surprise' : g.variant ?? g.format] as const))
   const programme = [...[...byTitle].map(([title, id]) => ({ id, title })), { id: 'roue', title: WHEEL_TITLE }]
-  return rows.map((r) => (r.kind === 'title' && isProgramme(r.label) ? { ...r, label: PROGRAMME_LABEL, programme } : r))
+  return rows.map((r) => (isProgrammeRow(r) ? { ...r, label: PROGRAMME_LABEL, programme } : r))
 }
 
 const isBoard = (r: QuizItemRow | undefined) => r?.kind === 'intro' && !!r.intro?.board

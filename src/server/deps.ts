@@ -17,6 +17,7 @@ export function getDeps(): Deps {
   // Rechargé à chaud en dev : le stockage gardé en mémoire n'aurait pas les méthodes ajoutées depuis.
   if (!(g.__dardDeps.store instanceof SupabaseGameStore)) g.__dardDeps.store = new SupabaseGameStore(getSupabaseAdmin())
   g.__dardDeps.introScreens = true
+  g.__dardDeps.autoProgramme = true
   g.__dardDeps.wrongFx = Math.random
   g.__dardDeps.saveJingle = async (file, wav) => {
     const { error } = await getSupabaseAdmin().storage.from('media')

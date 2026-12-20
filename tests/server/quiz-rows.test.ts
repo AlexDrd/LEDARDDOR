@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildOutline, boardPage, withBoards, withIntros, withProgramme } from '@/server/quiz-rows'
+import { buildOutline, boardPage, withAutoProgramme, withBoards, withIntros, withProgramme } from '@/server/quiz-rows'
 import { buildMetas } from '@/server/projection'
 import type { QuizItemRow } from '@/server/store'
 import type { FormatId } from '@/formats/types'
@@ -37,6 +37,22 @@ describe('withProgramme', () => {
   })
   it('un autre titre reste un simple titre', () => {
     for (const label of ['Bienvenue', 'Au programmeur', 'La suite du programme']) expect(withProgramme([programme(label), ...games])[0].programme).toBeUndefined()
+  })
+})
+
+describe('withAutoProgramme', () => {
+  const ids = (rows: QuizItemRow[]) => withAutoProgramme(rows).map((r) => r.id)
+  it('au début de tout quiz, après les titres d’ouverture, avec les jeux présents', () => {
+    expect(ids([q('a', 'swap-face'), title('t')])).toEqual(['programme', 'a', 't'])
+    expect(ids([title('t'), q('a', 'swap-face')])).toEqual(['t', 'programme', 'a'])
+    expect(withProgramme(withAutoProgramme([q('a', 'drapeaux'), q('b', 'crossfit')]))[0].programme?.map((g) => g.id)).toEqual(['drapeaux', 'surprise', 'roue'])
+  })
+  it('déjà placé à la main : il garde sa place, jamais deux fois', () => {
+    expect(ids([q('a', 'swap-face'), { ...title('p'), label: 'Au programme' }, q('b', 'drapeaux')])).toEqual(['a', 'p', 'b'])
+  })
+  it('sans question : rien à présenter', () => {
+    expect(ids([])).toEqual([])
+    expect(ids([title('t'), scores('s')])).toEqual(['t', 's'])
   })
 })
 

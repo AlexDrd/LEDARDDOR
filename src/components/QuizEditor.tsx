@@ -1,6 +1,6 @@
 'use client'
 
-import { PROGRAMME_LABEL, isProgramme } from '@/formats/intros'
+import { isProgramme } from '@/formats/intros'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { setQuizItems } from '@/app/atelier/actions'
@@ -205,6 +205,11 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
 
   return (
     <div className="flex flex-col gap-5">
+      {items.some((it) => it.kind === 'question') && !items.some((it) => it.kind === 'title' && isProgramme(it.label)) ? (
+        <p className="rounded-2xl border border-dashed border-gold/40 px-4 py-3 text-sm text-cream/80">
+          📜 <strong className="text-gold-light">Au programme</strong> : ajouté tout seul au début de la partie, avec les jeux présents dans ce quiz, puis la roue.
+        </p>
+      ) : null}
       <ol className="flex flex-col gap-2">
         {blocks.map((block, b) => {
           const arrows = (
@@ -343,13 +348,6 @@ export function QuizEditor({ quizId, initialItems, choices, themes, added }: {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => edit([...items, { kind: 'scores', label: 'Scores' }])} className={btn}>Ajouter une pause Scores</button>
-          {items.some((it) => it.kind === 'title' && isProgramme(it.label)) ? null : (
-            // Après le titre d'ouverture s'il y en a un, sinon tout au début.
-            <button type="button" title="Présente les jeux du quiz un par un, puis la roue" className={btn}
-              onClick={() => { const at = items[0]?.kind === 'title' ? 1 : 0; edit([...items.slice(0, at), { kind: 'title', label: PROGRAMME_LABEL }, ...items.slice(at)]) }}>
-              Ajouter « Au programme »
-            </button>
-          )}
         </div>
       </div>
 

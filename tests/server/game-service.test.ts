@@ -94,6 +94,14 @@ describe('game-service', () => {
     await act({ type: 'prev' })
     expect((await shown())?.shown).toHaveLength(2)
   })
+  it('« Au programme » s’ajoute tout seul au début d’un quiz qui n’en a pas', async () => {
+    c = await setup(items.filter((it) => it.kind === 'question'))
+    Object.assign(c.d, { introScreens: true, autoProgramme: true })
+    await act({ type: 'start' })
+    expect((await getPublicSnapshot(c.d, c.code)).current?.programme).toEqual({ total: 2, shown: [] })
+    for (let i = 0; i < 3; i++) await act({ type: 'next' })
+    expect((await getPublicSnapshot(c.d, c.code)).current).toMatchObject({ kind: 'intro', label: 'Swap Face' })
+  })
   it('dit à l’animateur, et à lui seul, quel quiz est joué', async () => {
     expect((await getHostSnapshot(c.d, c.code)).quizTitle).toBeNull()
     c.store.seedQuiz(quizId, items, 'Quiz de Noël')
