@@ -21,12 +21,12 @@ import { preloadAmbiance } from '@/client/ambiance'
 import { useOffered } from '@/client/avatars'
 import { isFree } from '@/lib/avatars'
 import { DEFAULT_WHEEL, canCallWheel } from '@/lib/wheel'
-import { REACTION_SLOTS, ambianceOn } from '@/lib/ambiance'
+import { REACTION_SLOTS, ambianceOn, wheelDiskSlot } from '@/lib/ambiance'
 import { AvatarPicker } from './avatar-picker'
 import { JingleRecorder } from './jingle-recorder'
 import { ReactionBar } from './reaction-bar'
 import { HeldBonuses } from './held-bonus'
-import { SpinsLeft, WheelCall } from './wheel-call'
+import { SpinsLeft, WheelCall, WheelText } from './wheel-call'
 import { WheelLauncher } from './wheel-launcher'
 
 /** Clé du jeton joueur ; `seat` isole un joueur simulé (simulateur de l'animateur) dans le même navigateur. */
@@ -338,6 +338,9 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, removed, onJoi
   const snapshot = useGameChannel<PublicSnapshot>({ topic: gameTopic(code), fetchSnapshot, shouldRetry: (e) => classifyError(e) !== 'gone' })
   // Visage du dilemme (lancer ou ranger la roue) et réactions chargés d'avance.
   useEffect(() => { if (token) void preloadAmbiance(['dilemme', 'coupable', ...REACTION_SLOTS]) }, [token])
+  // Petites images des cases, pour la roue en vignette (les grandes, bien plus lourdes, ne viennent que si elles servent).
+  const wheelCases = token && snapshot ? (snapshot.wheelConfig ?? DEFAULT_WHEEL).cases.map((c) => c.id).join(',') : ''
+  useEffect(() => { if (wheelCases) void preloadAmbiance(wheelCases.split(',').map(wheelDiskSlot)) }, [wheelCases])
   // Partie suivante lancée par l'animateur : même jeton (le joueur y est déjà, dans son équipe), on y passe.
   const nextCode = snapshot?.nextCode ?? null
   const router = useRouter()
@@ -434,7 +437,7 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, removed, onJoi
       {team ? (
         <div className="flex max-w-full items-center justify-center gap-2.5 px-0.5">
           <span className="min-w-0"><TeamBadge name={team.name} color={team.color} detail={me.nickname} avatar={me.avatar} /></span>
-          {snapshot.phase === 'playing' ? <SpinsLeft left={spinsLeft(myTeamId)} /> : null}
+          {snapshot.phase === 'playing' ? <SpinsLeft left={spinsLeft(myTeamId)} config={wheelConfig} /> : null}
         </div>
       ) : null}
       {/* La roue à l'écran montre déjà la case : les bonus gardés reviennent une fois qu'elle est rangée. */}
@@ -442,7 +445,7 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, removed, onJoi
         <HeldBonuses held={(snapshot.held ?? []).filter((h) => h.teamId === myTeamId)} lives={round?.duel?.teams.find((t) => t.teamId === myTeamId)?.lives} />
       ) : null}
       {snapshot.wheel?.show ? (
-        wheelConfig.texts.showPhone ? <p className="text-balance text-center text-2xl font-bold">{wheelConfig.texts.showPhone}</p> : null
+        wheelConfig.texts.showPhone ? <p className="text-balance text-center text-2xl font-bold"><WheelText config={wheelConfig} text={wheelConfig.texts.showPhone} /></p> : null
       ) : snapshot.phase === 'playing' && snapshot.wheel ? (
         <WheelLauncher key={snapshot.wheel.spin} code={code} token={token} wheel={snapshot.wheel} config={wheelConfig} waitsFor={(snapshot as PlayerSnapshot).wheelWaitsFor} locked={!!snapshot.wheelLocked} myTeamId={myTeamId} teams={snapshot.teams} />
       ) : null}

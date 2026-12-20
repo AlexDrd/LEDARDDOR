@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { playButton, preloadAmbiance, usePicture } from '@/client/ambiance'
 import { useRemaining } from '@/components/Countdown'
 import { SweatyMonkey } from '@/components/theme/SweatyMonkey'
+import { MiniWheel } from '@/components/JokerWheel'
 import { TeamName } from '@/components/TeamName'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { wheelDiskSlot, wheelSlot } from '@/lib/ambiance'
@@ -103,7 +104,7 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
           </div>
         </>
       ) : wheel.startedAt === null ? (
-        <p className="text-xl">{mine ? texts.locked : <>🎡 L&apos;équipe {team ? <TeamName team={team} /> : '?'} {texts.others}</>}</p>
+        <p className="text-xl">{mine ? texts.locked : <><MiniWheel config={config} className="w-10 align-middle" /> L&apos;équipe {team ? <TeamName team={team} /> : '?'} {texts.others}</>}</p>
       ) : (
         <>
           {wheel.by ? (
