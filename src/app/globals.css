@@ -148,25 +148,12 @@ h1 {
 }
 .swap-spin-in { animation: swap-spin-in 1.5s cubic-bezier(0.25, 0.7, 0.35, 1) both; }
 .swap-name-in { animation: wheel-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-/* Singe gêné : il passe la tête dans le coin, regarde la mauvaise réponse, et s'éclipse (2 s). */
-@keyframes awkward-peek {
-  0% { opacity: 0; transform: translateX(110%); }
-  14%, 84% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(110%); }
+/* Singe gêné : il surgit d'un bord (--dx, --dy), regarde la mauvaise réponse, et repart par où il est venu (2 s). */
+@keyframes awkward-dash {
+  0%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+  16%, 84% { opacity: 1; transform: translate(0, 0); }
 }
-.awkward-peek { animation: awkward-peek 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
-@keyframes awkward-peek-left {
-  0% { opacity: 0; transform: translateX(-110%); }
-  14%, 84% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(-110%); }
-}
-.awkward-peek-left { animation: awkward-peek-left 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
-@keyframes awkward-drop {
-  0% { opacity: 0; transform: translateY(-110%); }
-  14%, 84% { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(-110%); }
-}
-.awkward-drop { animation: awkward-drop 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
+.awkward-dash { animation: awkward-dash 2.1s cubic-bezier(0.3, 0.9, 0.4, 1) both; }
 /* Ses variantes : zoom lent, panique, vieux film, demi-tour (tourne la tête puis revient). */
 @keyframes awkward-zoom { from { transform: scale(0.85); } to { transform: scale(1.2); } }
 .awkward-zoom { transform-origin: bottom; animation: awkward-zoom 2.1s linear both; }
@@ -229,7 +216,7 @@ h1 {
   .tv-fade-in { animation-duration: 0.01s; }
   .spell-fly { animation: none; opacity: 0; }
   .wheel-pop, .wheel-enter, .wheel-side, .wheel-strike { animation: none; }
-  .swap-spin-in, .swap-name-in, .awkward-peek, .awkward-peek-left, .awkward-drop, .awkward-crowd, .awkward-pop, .finder-pop, .awkward-zoom, .awkward-shake, .awkward-flicker, .awkward-turn, .horn-banner, .horn-boat { animation: none; }
+  .swap-spin-in, .swap-name-in, .awkward-dash, .awkward-crowd, .awkward-pop, .finder-pop, .awkward-zoom, .awkward-shake, .awkward-flicker, .awkward-turn, .horn-banner, .horn-boat { animation: none; }
   .wheel-exit { animation-duration: 0.01s; }
   .spell-land, .spell-next { animation: none; }
   .tv-confetti { display: none; }

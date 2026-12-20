@@ -72,6 +72,8 @@ export const crossfit: FormatDef<CrossfitContent> = {
     rounds: (c) => c.photos.map((_, i) => ({ openStep: 2 * i, revealStep: 2 * i + 1 })),
     seconds: (c) => c.seconds,
     autoReveal: true,
+    // Le temps de voir la photo se dézoomer et les votes.
+    allWrongFxMs: 4000,
     isValid: (_c, _i, text) => text === 'A' || text === 'B',
     score: (c, i, text) => (text === c.photos[i].answer ? 1 : 0),
     sample: (_c, _i, rand) => (rand() < 0.5 ? 'A' : 'B'),

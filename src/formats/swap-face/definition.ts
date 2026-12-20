@@ -92,6 +92,8 @@ export const swapFace: FormatDef<SwapFaceContent> = {
     acceptedAnswers: swapAnswers,
     // Orthographe exacte (l'animateur peut toujours valider à la main depuis la télécommande) ; « NOM Prénom » accepté.
     anyOrder: true,
+    // Singe choqué : une mauvaise réponse sur deux, même coup sur coup.
+    wrongGapMs: 0,
   },
   // Allow-list explicite par étape : ne jamais étaler `content`.
   publicView(c, step) {

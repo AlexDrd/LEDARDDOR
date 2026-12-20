@@ -27,12 +27,15 @@ export interface GameFx {
   /** Mauvaise réponse montrée avec le singe gêné. */
   wrong?: {
     n: number
+    /** Moment où il sort (parfois un peu après la révélation, donc dans le futur). */
     at: number
     teamId: string
     /** Vide : trop proche de la bonne réponse pour être montrée (seulement avec `everywhere`). */
     text: string
-    /** Des singes sur tout l'écran, au lieu d'un seul sur un bord. */
+    /** Des singes sur tout l'écran, au lieu d'un seul. */
     everywhere?: boolean
+    /** Variante tirée au hasard, au lieu de passer chacune à son tour. */
+    random?: boolean
   }
 }
 /** Bonus de la roue gardé par une équipe (`id` : numéro de la roue) : il agit sur les éléments `items`. */

@@ -585,6 +585,28 @@ describe('réponses par équipe (comparaison)', () => {
     expect(await attemptsOf(`${cmpIds.q}#0`)).toHaveLength(2)
   })
 
+  it('singes sur tout l’écran quand tout le monde s’est trompé, un peu après la révélation', async () => {
+    c.d.wrongFx = () => 0.99
+    const wrong = async () => (await getPublicSnapshot(c.d, c.code)).fx?.wrong
+    await submitAnswer(c.d, c.code, c.a1, 'B')
+    await submitAnswer(c.d, c.code, c.b1, 'B')
+    expect(await wrong()).toBeUndefined() // pendant le vote, rien ne souffle que c'est faux
+    await act({ type: 'next' })
+    expect(await wrong()).toEqual({ n: 1, at: T0 + 1500, teamId: c.teamA, text: '', everywhere: true })
+    // Paire suivante : une seule bonne réponse suffit pour qu'ils restent cachés.
+    await act({ type: 'next' })
+    await submitAnswer(c.d, c.code, c.a1, 'B')
+    await submitAnswer(c.d, c.code, c.b1, 'A')
+    await act({ type: 'next' })
+    expect((await wrong())?.n).toBe(1)
+  })
+
+  it('aucun vote : pas de singes', async () => {
+    c.d.wrongFx = () => 0.99
+    await act({ type: 'next' })
+    expect((await getPublicSnapshot(c.d, c.code)).fx?.wrong).toBeUndefined()
+  })
+
   it('télécommande : réponse de la paire en cours uniquement, sans les sources', async () => {
     let h = (await getHostSnapshot(c.d, c.code)).host!
     expect(h.answer).toBe('Paire 1/2 : A — x 10 m / y 5 m')
@@ -830,14 +852,25 @@ describe('effets d’ambiance', () => {
     await act({ type: 'wheelSound', case: null })
     expect((await pub()).fx?.replay).toMatchObject({ n: 3, case: '' })
   })
-  it('mauvaise réponse montrée avec le singe, puis pause', async () => {
+  it('Swap Face : mauvaises réponses montrées avec le singe, même coup sur coup', async () => {
     c.d.wrongFx = () => 0
     await toQ1()
     expect(await submitAnswer(c.d, c.code, c.a1, 'Zidane')).toBe('wrong')
     expect((await pub()).fx?.wrong).toMatchObject({ n: 1, teamId: c.teamA, text: 'Zidane' })
     expect(await submitAnswer(c.d, c.code, c.b1, 'Platini')).toBe('wrong')
-    expect((await pub()).fx?.wrong?.text).toBe('Zidane')
+    expect((await pub()).fx?.wrong).toMatchObject({ n: 2, teamId: c.teamB, text: 'Platini' })
     expect(await submitAnswer(c.d, c.code, c.a1, ANSWER)).toBe('won')
+  })
+  it('drapeaux : une pause entre deux singes', async () => {
+    c = await setup([items[0], {
+      id: ids.q1, position: 1, kind: 'question', label: null,
+      question: { id: qids.q1, format: 'drapeaux', points: 1, content: { countryCode: 'ie', country: 'Irlande', aliases: [], flagImage: 'ie.png' } },
+    }])
+    c.d.wrongFx = () => 0
+    await toQ1()
+    expect(await submitAnswer(c.d, c.code, c.a1, 'Italie')).toBe('wrong')
+    expect(await submitAnswer(c.d, c.code, c.b1, 'Mexique')).toBe('wrong')
+    expect((await pub()).fx?.wrong).toMatchObject({ n: 1, text: 'Italie' })
   })
   it('presque juste : rien à la télé ; sans tirage, jamais de singe', async () => {
     c.d.wrongFx = () => 0

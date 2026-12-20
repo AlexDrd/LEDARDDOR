@@ -53,6 +53,20 @@ afterEach(() => vi.useRealTimers())
 const turn = async () => (await getPublicSnapshot(c.d, c.code)).current!.round!.turn!
 
 describe('service tour par tour', () => {
+  it('singe choqué seulement pour un prix complètement à côté (deux fois trop haut ou trop bas)', async () => {
+    c.d.wrongFx = () => 0.99
+    const wrong = async () => (await getPublicSnapshot(c.d, c.code)).fx?.wrong
+    await submitAnswer(c.d, c.code, c.a1, '301') // total : 600
+    await submitAnswer(c.d, c.code, c.b1, '1199')
+    expect(await wrong()).toBeUndefined()
+    await submitAnswer(c.d, c.code, c.a1, '1200')
+    expect(await wrong()).toMatchObject({ n: 1, teamId: c.teamA, random: true })
+    expect((await wrong())!.text.replace(/\s/g, ' ')).toBe('1 200 €')
+    await submitAnswer(c.d, c.code, c.b1, '300')
+    expect(await wrong()).toMatchObject({ n: 2, teamId: c.teamB })
+    expect(await submitAnswer(c.d, c.code, c.a1, '600')).toBe('won')
+    expect((await wrong())?.n).toBe(2)
+  })
   it('test : l’équipe qui a la main propose un prix, en resserrant après chaque verdict', async () => {
     expect(await simulateTurnGuess(c.d, c.code, () => 0)).toBe('recorded') // 300 (moitié du total) : c'est plus
     let t = await turn()

@@ -51,6 +51,7 @@ export const comparaison: FormatDef<ComparaisonContent> = {
     rounds: (c) => c.pairs.map((_, i) => ({ openStep: 1 + 2 * i, revealStep: 2 + 2 * i })),
     seconds: (c) => c.seconds,
     autoReveal: true,
+    allWrongFxMs: 1500,
     isValid: (_c, _i, text) => text === 'A' || text === 'B',
     score: (c, i, text) => {
       const w = pairWinner(c, i)

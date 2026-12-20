@@ -33,7 +33,7 @@ import { Programme } from '@/components/Programme'
 // Une télé ne défile pas : la page est figée à la taille de la fenêtre.
 const shell = 'flex h-dvh w-full flex-col items-center justify-center gap-6 overflow-hidden px-[4.5%] py-6 text-cream'
 
-/** Durée de l'écran d'accueil (statuette et confettis) avant le salon. */
+/** Durée de l'écran d'accueil (statuette et paillettes) avant le salon. */
 const WELCOME_MS = 8000
 
 async function fetchPublic(code: string): Promise<PublicSnapshot> {
@@ -91,7 +91,7 @@ export function Screen({ code, autoLaunch = false, onCodeChange }: { code: strin
     return (
       <button type="button" onClick={launch} className="w-full cursor-pointer">
         <Stage as="div" className={shell}>
-          <Confetti />
+          <GoldDust />
           <TrophyScene className="relative h-[46vh] w-[60vh]" />
           <div className="relative"><Brand size="tv" tagline="« Le quiz le plus prestigieux de la soirée »" /></div>
         </Stage>
@@ -183,7 +183,7 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
           </Stage>
         </div>
       ) : null}
-      <FxLayer fx={snapshot.fx} teams={snapshot.teams} wheelConfig={snapshot.wheelConfig} itemId={snapshot.current?.itemId} />
+      <FxLayer fx={snapshot.fx} teams={snapshot.teams} wheelConfig={snapshot.wheelConfig} itemId={snapshot.current?.itemId} step={snapshot.current?.step} />
     </Stage>
   )
 }

@@ -7,7 +7,6 @@ import { WheelTokens } from '@/components/Scoreboard'
 import { TrophyScene } from '@/components/TrophyScene'
 import { DEFAULT_WHEEL } from '@/lib/wheel'
 import { intermissionRows, standingLine, type IntermissionRow } from '@/lib/intermission'
-import { Confetti } from './Confetti'
 import { GoldDust } from './GoldDust'
 
 // Le rideau (3,2 s) est fermé vers 1,1 s et rouvert à 3,2 s : la scène se met en place derrière.
@@ -29,7 +28,7 @@ const rise = (at: number): CSSProperties => ({ animationDelay: `${at}s` })
 
 /**
  * Entracte « Pause Scores » : le rideau se ferme puis s'ouvre sur le classement,
- * la statuette du Dard d'Or et une pluie de confettis. Les équipes entrent du dernier au premier.
+ * la statuette du Dard d'Or et ses paillettes (les confettis sont réservés à la victoire). Les équipes entrent du dernier au premier.
  * À monter avec `key={itemId}` : chaque pause rejoue la cérémonie.
  */
 export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.spins }: { teams: TeamView[]; spins?: Record<string, number>; spinsTotal?: number }) {
@@ -38,9 +37,8 @@ export function ScoresIntermission({ teams, spins, spinsTotal = DEFAULT_WHEEL.sp
     <div className="flex h-full w-full justify-center">
       <CurtainSweep />
       <div className="curtain-content flex h-full w-full flex-col items-center gap-[2.5vh]">
-        {/* Décor : poussière d'or et confettis derrière, halo de projecteur au-dessus de la scène */}
+        {/* Décor : poussière d'or derrière, halo de projecteur au-dessus de la scène */}
         <GoldDust count={110} />
-        <Confetti />
         <div
           aria-hidden
           className="pointer-events-none fixed inset-0"

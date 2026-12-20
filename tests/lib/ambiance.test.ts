@@ -4,7 +4,7 @@ import { cutMono, encodeWav, soundBounds } from '@/lib/wav'
 import { DEFAULT_WHEEL } from '@/lib/wheel'
 import { checkAmbianceUpload } from '@/server/ambiance'
 import { isPhone } from '@/client/presentation'
-import { AWKWARD_VARIANTS, awkwardCrowd, awkwardVariant, isFlipped } from '@/components/AwkwardFace'
+import { AWKWARD_VARIANTS, awkwardCrowd, awkwardSpot, awkwardVariant, isFlipped } from '@/components/AwkwardFace'
 
 const base = { text: 'mimion rinner', accepted: ['Mimie Renner', 'Jérémy Mathy'], draw: 0.1, now: 100_000 }
 
@@ -21,6 +21,9 @@ describe('singe gêné', () => {
     expect(wrongFxText({ ...base, draw: 0.7 })).toBeNull()
     expect(wrongFxText({ ...base, lastAt: base.now - WRONG_GAP_MS + 1 })).toBeNull()
     expect(wrongFxText({ ...base, lastAt: base.now - WRONG_GAP_MS })).toBe('mimion rinner')
+    // Swap Face : sans pause, mais toujours une fois sur deux.
+    expect(wrongFxText({ ...base, gapMs: 0, lastAt: base.now })).toBe('mimion rinner')
+    expect(wrongFxText({ ...base, gapMs: 0, draw: 0.7 })).toBeNull()
   })
   it('change de variante à chaque apparition, et regarde toujours la réponse', () => {
     expect(new Set(AWKWARD_VARIANTS.map((_, i) => awkwardVariant(i + 1).id)).size).toBe(AWKWARD_VARIANTS.length)
@@ -28,6 +31,21 @@ describe('singe gêné', () => {
     expect(isFlipped({ side: 'left' }, true)).toBe(false) // à gauche, regarde déjà à droite
     expect(isFlipped({ side: 'right' }, true)).toBe(true)
     expect(isFlipped({ side: 'left', hanging: true }, true)).toBe(true) // le demi-tour inverse le regard
+  })
+  it('le singe seul surgit de partout : toute la surface, tous les bords, tirage stable', () => {
+    const spots = Array.from({ length: 400 }, (_, i) => awkwardSpot(i + 1, 1797750000000 + i * 12345))
+    expect(new Set(spots.map((s) => `${Math.floor(s.x / 25)}:${Math.floor(s.y / 25)}`)).size).toBe(16)
+    expect(new Set(spots.map((s) => s.from)).size).toBe(4)
+    for (const s of spots) {
+      expect(s.x >= 0 && s.x <= 100 && s.y >= 0 && s.y <= 100).toBe(true)
+      expect(s.variant.side).toBe(s.x < 50 ? 'left' : 'right') // il regarde toujours vers l'intérieur
+      if (s.variant.hanging) expect(s.from).toBe('top')
+    }
+    expect(awkwardSpot(3, 1797750000000)).toEqual(awkwardSpot(3, 1797750000000))
+    // Juste Prix : variante au hasard parmi toutes.
+    expect(new Set(Array.from({ length: 300 }, (_, i) => awkwardSpot(1, 1797750000000 + i * 777, true).variant.id)).size).toBe(AWKWARD_VARIANTS.length)
+    // Même numéro dans une autre partie : pas au même endroit.
+    expect(awkwardSpot(3, 1797750000000).x).not.toBe(awkwardSpot(3, 1797750012345).x)
   })
   it('à chaque fois : ni tirage ni pause ; texte vide quand il donnerait la réponse', () => {
     const always = { ...base, always: true, draw: 0.99, lastAt: base.now - 1 }

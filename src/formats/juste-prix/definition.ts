@@ -45,6 +45,11 @@ export const justePrix: FormatDef<JustePrixContent> = {
       const total = totalPrice(c)
       return value < total ? 'plus' : value > total ? 'moins' : 'exact'
     },
+    // Au moins deux fois trop haut ou trop bas.
+    wild(c, value) {
+      const total = totalPrice(c)
+      return value !== total && (value >= total * 2 || value * 2 <= total) ? euro(value) : null
+    },
     // Comme des joueurs : un prix au hasard entre le plus haut « c'est plus » et le plus bas « c'est moins »
     // (au départ, entre la moitié et une fois et demie le total).
     sample(c, history, rand) {

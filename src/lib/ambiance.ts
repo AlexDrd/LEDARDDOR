@@ -75,7 +75,7 @@ export const HORN_GAP_MS = 3000
 /** Au-delà, un effet est trop vieux pour être joué (télé rechargée). */
 export const FX_FRESH_MS = 6000
 
-/** Le singe gêné sort pour une mauvaise réponse sur deux, et jamais plus d'une fois toutes les 12 s (sauf `wrongEverywhere`). */
+/** Le singe gêné sort pour une mauvaise réponse sur deux, et jamais plus d'une fois toutes les 12 s (sauf `wrongEverywhere` et `wrongGapMs` du jeu). */
 export const WRONG_CHANCE = 0.5
 export const WRONG_GAP_MS = 12000
 const WRONG_MAX_CHARS = 40
@@ -110,9 +110,9 @@ export function givesAway(text: string, accepted: string[]): boolean {
  * Texte à montrer avec le singe gêné, ou null (pas cette fois). `draw` : tirage entre 0 et 1.
  * `always` : il sort à chaque fois ; texte vide s'il n'y a rien à montrer sans donner la réponse.
  */
-export function wrongFxText(i: { text: string; accepted: string[]; draw: number; lastAt?: number; now: number; always?: boolean }): string | null {
+export function wrongFxText(i: { text: string; accepted: string[]; draw: number; lastAt?: number; now: number; gapMs?: number; always?: boolean }): string | null {
   if (!i.always && i.draw >= WRONG_CHANCE) return null
-  if (!i.always && i.lastAt !== undefined && i.now - i.lastAt < WRONG_GAP_MS) return null
+  if (!i.always && i.lastAt !== undefined && i.now - i.lastAt < (i.gapMs ?? WRONG_GAP_MS)) return null
   const text = i.text.replace(/\s+/g, ' ').trim()
   if (normalizeAnswer(text) === '' || givesAway(text, i.accepted)) return i.always ? '' : null
   return text.length > WRONG_MAX_CHARS ? `${text.slice(0, WRONG_MAX_CHARS - 1).trimEnd()}…` : text

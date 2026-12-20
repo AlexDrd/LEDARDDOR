@@ -11,8 +11,10 @@ export interface SpeedConfig<C> {
   acceptedAnswers(content: C): string[]
   /** Ordre des mots libre (prénom et nom inversés). Aucune faute de frappe n'est jamais tolérée. */
   anyOrder?: boolean
-  /** Chaque mauvaise réponse couvre la télé de singes choqués (sinon : un seul, de temps en temps, sur un bord). */
+  /** Chaque mauvaise réponse couvre la télé de singes choqués (sinon : un seul, une fois sur deux, n'importe où). */
   wrongEverywhere?: boolean
+  /** Pause minimale entre deux singes (absente : WRONG_GAP_MS ; 0 : aucune). */
+  wrongGapMs?: number
 }
 export interface TeamConfig<C> {
   rounds(c: C): { openStep: number; revealStep: number }[]
@@ -23,6 +25,8 @@ export interface TeamConfig<C> {
   score(c: C, index: number, text: string): number
   /** Réponse plausible (valide) pour le simulateur de l'animateur. `rand` : aléatoire dans [0, 1[. */
   sample?(c: C, index: number, rand: () => number): string
+  /** Aucune bonne réponse : une foule de singes choqués, ce temps (ms) après la révélation, une fois la réponse vue. Absent : jamais. */
+  allWrongFxMs?: number
 }
 export type TurnVerdict = 'plus' | 'moins' | 'exact'
 export interface TurnConfig<C> {
@@ -32,6 +36,8 @@ export interface TurnConfig<C> {
   /** Proposition saisie ; `null` si illisible. */
   parse(text: string): number | null
   judge(c: C, value: number): TurnVerdict
+  /** Proposition complètement à côté : le texte à montrer avec le singe choqué ; sinon `null`. */
+  wild?(c: C, value: number): string | null
   /** Test : une proposition plausible, qui tient compte des « plus » / « moins » déjà donnés. */
   sample?(c: C, history: { value: number; verdict: TurnVerdict }[], rand: () => number): string
 }

@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { playAmbiance, playCaseSound, stopCaseSound, useAmbiancePictures } from '@/client/ambiance'
 import { serverTime } from '@/client/clock'
-import { AwkwardFace, awkwardCrowd, awkwardVariant } from '@/components/AwkwardFace'
+import { AwkwardFace, awkwardCrowd, awkwardSpot, type Edge } from '@/components/AwkwardFace'
 import { FX_FRESH_MS, wheelDefaultSound, wheelSoundSlot } from '@/lib/ambiance'
 import { DEFAULT_WHEEL, type WheelConfig } from '@/lib/wheel'
 
@@ -25,26 +25,46 @@ function useOnce(at: number, ms: number): boolean {
 }
 
 /** Effets d'ambiance par-dessus le jeu : rappel à l'ordre de l'animateur, singe gêné sur une mauvaise réponse. */
-export function FxLayer({ fx, teams, wheelConfig = DEFAULT_WHEEL, itemId }: {
+export function FxLayer({ fx, teams, wheelConfig = DEFAULT_WHEEL, itemId, step }: {
   fx: PublicSnapshot['fx']
   teams: TeamView[]
   /** Réglages de la roue (absents : la roue d'origine). */
   wheelConfig?: WheelConfig
   /** Élément à l'écran : en changer coupe le son de case rejoué. */
   itemId?: string
+  step?: number
 }) {
   const wrong = fx?.wrong
-  const Monkeys = wrong?.everywhere ? AwkwardCrowd : AwkwardMonkey
+  const color = teams.find((t) => t.id === wrong?.teamId)?.color
   const horn = fx?.horn
   const replay = fx?.replay
   const effect = wheelConfig.cases.find((c) => c.id === replay?.case)?.effect
   return (
     <>
-      {wrong ? <Monkeys key={`w${wrong.n}`} n={wrong.n} at={wrong.at} text={wrong.text} color={teams.find((t) => t.id === wrong.teamId)?.color} /> : null}
+      {wrong ? (
+        <Later key={`w${wrong.n}`} at={wrong.at} scene={`${itemId}:${step}`}>
+          {wrong.everywhere
+            ? <AwkwardCrowd n={wrong.n} at={wrong.at} text={wrong.text} color={color} />
+            : <AwkwardMonkey n={wrong.n} at={wrong.at} text={wrong.text} color={color} random={wrong.random} />}
+        </Later>
+      ) : null}
       {replay ? <ReplayedSound key={`r${replay.n}`} itemId={itemId} at={replay.at} caseId={replay.case} fallback={effect ? wheelDefaultSound(effect) : null} /> : null}
       {horn ? <Horn key={`h${horn.n}`} at={horn.at} /> : null}
     </>
   )
+}
+
+/** Attend l'heure d'un effet prévu un peu plus tard ; abandonné si l'écran (`scene`) a changé entre-temps. */
+function Later({ at, scene, children }: { at: number; scene: string; children: ReactNode }) {
+  const [due, setDue] = useState(() => at <= serverTime())
+  const [first] = useState(scene)
+  const gone = !due && scene !== first
+  useEffect(() => {
+    if (due || gone) return
+    const id = setTimeout(() => setDue(true), at - serverTime())
+    return () => clearTimeout(id)
+  }, [due, gone, at])
+  return due ? children : null
 }
 
 /** Le son d'une case de la roue, joué depuis la télécommande (sans case : coupe celui en cours) ; rien à l'écran. */
@@ -105,24 +125,34 @@ function AwkwardCrowd({ n, at, text, color = '#C9A24B' }: { n: number; at: numbe
   )
 }
 
-/** Petit et sur un bord : il ne cache jamais la question. À chaque fois une autre variante. */
-function AwkwardMonkey({ n, at, text, color = '#C9A24B' }: { n: number; at: number; text: string; color?: string }) {
+const OFFSCREEN: Record<Edge, CSSProperties> = {
+  left: { '--dx': '-100vw', '--dy': '0' } as CSSProperties,
+  right: { '--dx': '100vw', '--dy': '0' } as CSSProperties,
+  top: { '--dx': '0', '--dy': '-100vh' } as CSSProperties,
+  bottom: { '--dx': '0', '--dy': '100vh' } as CSSProperties,
+}
+
+/** Un seul singe, n'importe où sur l'écran (2 s, il peut passer devant la question). À chaque fois une autre variante. */
+function AwkwardMonkey({ n, at, text, color = '#C9A24B', random }: { n: number; at: number; text: string; color?: string; random?: boolean }) {
   const on = useOnce(at, WRONG_MS)
   const pictures = useAmbiancePictures()
   const image = pictures.choc ?? pictures.singe
   if (!on) return null
-  const v = awkwardVariant(n)
-  const left = v.side === 'left'
-  const place = v.hanging ? 'awkward-drop top-0 items-start' : `${left ? 'awkward-peek-left' : 'awkward-peek'} bottom-[4vh] items-center`
+  const { variant, x, y, from } = awkwardSpot(n, at, random)
   return (
-    <div className={`pointer-events-none fixed z-30 flex max-w-[40vw] gap-[1vw] ${place} ${left ? 'left-[3.5vw]' : 'right-[3.5vw] flex-row-reverse'}`}>
-      <AwkwardFace variant={v} image={image} size="17vh" />
-      <p
-        className={`min-w-0 break-words rounded-2xl border-2 bg-black/80 px-[1.2vw] py-[1vh] font-elegant text-[3.4vh] font-bold italic leading-tight text-cream ${v.hanging ? 'mt-[4vh]' : ''}`}
-        style={{ borderColor: color }}
-      >
-        « {text} »
-      </p>
+    <div className="pointer-events-none fixed inset-x-[3.5vw] inset-y-[4vh] z-30">
+      {/* Décalé de sa propre taille dans la même proportion : il touche les bords sans jamais en sortir. */}
+      <div className="absolute w-max max-w-[40vw]" style={{ left: `${x}%`, top: `${y}%`, transform: `translate(${-x}%, ${-y}%)` }}>
+        <div className={`awkward-dash flex items-center gap-[1vw] ${variant.side === 'left' ? '' : 'flex-row-reverse'}`} style={OFFSCREEN[from]}>
+          <AwkwardFace variant={variant} image={image} size="17vh" />
+          <p
+            className="min-w-0 break-words rounded-2xl border-2 bg-black/80 px-[1.2vw] py-[1vh] font-elegant text-[3.4vh] font-bold italic leading-tight text-cream"
+            style={{ borderColor: color }}
+          >
+            « {text} »
+          </p>
+        </div>
+      </div>
     </div>
   )
 }

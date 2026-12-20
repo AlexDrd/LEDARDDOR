@@ -4,9 +4,9 @@ import { MonkeyHead } from '@/components/theme/MonkeyHead'
 export interface AwkwardVariant {
   id: string
   label: string
-  /** Bord d'où il sort ; il regarde toujours vers l'intérieur de l'écran, donc vers la réponse. */
+  /** Moitié de l'écran où il se tient ; il regarde toujours vers l'intérieur, donc vers la réponse. */
   side: 'left' | 'right'
-  /** Suspendu en haut de l'écran, la tête en bas. */
+  /** La tête en bas : il tombe toujours du haut. */
   hanging?: boolean
   filter?: string
   /** Mouvement pendant l'apparition (classe de globals.css). */
@@ -31,6 +31,29 @@ export const AWKWARD_VARIANTS: AwkwardVariant[] = [
 /** Variante de la n-ième apparition (n à partir de 1). */
 export const awkwardVariant = (n: number): AwkwardVariant => AWKWARD_VARIANTS[(Math.max(1, n) - 1) % AWKWARD_VARIANTS.length]
 
+/** Hasard reproductible : la télé ne change pas de tirage en plein milieu d'une apparition. */
+function seeded(i: number, salt: number, seed: number): number {
+  const v = Math.sin((i + 1) * 12.9898 + salt * 78.233 + seed * 37.719) * 43758.5453
+  return v - Math.floor(v)
+}
+
+export type Edge = 'left' | 'right' | 'top' | 'bottom'
+const EDGES: Edge[] = ['left', 'right', 'top', 'bottom']
+/** Une apparition : où il s'arrête (x, y en % : 0 = collé à gauche ou en haut, 100 = collé à droite ou en bas) et le bord d'où il surgit. */
+export interface AwkwardSpot { variant: AwkwardVariant; x: number; y: number; from: Edge }
+
+/** La n-ième apparition, lancée à l'instant `at` : n'importe où sur l'écran, en arrivant de n'importe quel bord. `random` : variante au hasard. */
+export function awkwardSpot(n: number, at: number, random = false): AwkwardSpot {
+  const seed = at % 100000
+  const v = random ? AWKWARD_VARIANTS[Math.floor(seeded(n, 4, seed) * AWKWARD_VARIANTS.length)] : awkwardVariant(n)
+  const x = seeded(n, 1, seed) * 100
+  return {
+    variant: { ...v, side: x < 50 ? 'left' : 'right' },
+    x, y: seeded(n, 2, seed) * 100,
+    from: v.hanging ? 'top' : EDGES[Math.floor(seeded(n, 3, seed) * EDGES.length)],
+  }
+}
+
 const CROWD_COLS = 6
 const CROWD_ROWS = 4
 
@@ -39,11 +62,7 @@ export interface CrowdHead { variant: AwkwardVariant; x: number; y: number; size
 
 /** La n-ième foule de singes : une tête par case d'une grille invisible, un peu décalée, pour couvrir tout l'écran sans trou. */
 export function awkwardCrowd(n: number): CrowdHead[] {
-  // Hasard reproductible : la télé ne redessine pas une autre foule en plein milieu.
-  const rand = (i: number, salt: number) => {
-    const v = Math.sin((i + 1) * 12.9898 + salt * 78.233 + n * 37.719) * 43758.5453
-    return v - Math.floor(v)
-  }
+  const rand = (i: number, salt: number) => seeded(i, salt, n)
   return Array.from({ length: CROWD_COLS * CROWD_ROWS }, (_, i) => {
     const x = ((i % CROWD_COLS) + 0.3 + rand(i, 1) * 0.4) * (100 / CROWD_COLS)
     const y = (Math.floor(i / CROWD_COLS) + 0.35 + rand(i, 2) * 0.3) * (100 / CROWD_ROWS)

@@ -2,7 +2,7 @@ import { applyWin, initialState, reduceHost } from '@/engine/reducer'
 import { canJudge, turnLog } from '@/engine/duel'
 import { balanceTeams } from '@/engine/team-assign'
 import { applyGuess, expireTurn, turnTeamId } from '@/engine/turns'
-import type { GameState, HostAction } from '@/engine/types'
+import type { GameFx, GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, validateQuestionContent } from '@/formats/registry'
 import type { DuelContent } from '@/formats/duel/definition'
@@ -485,7 +485,9 @@ async function submitTurnGuess(
       return null
     }
     outcome = verdict === 'exact' ? 'won' : 'recorded'
-    return applyGuess(st, key, p.teamId, value, verdict, now, seconds, tc.revealStep)
+    const next = applyGuess(st, key, p.teamId, value, verdict, now, seconds, tc.revealStep)
+    const wild = d.wrongFx ? tc.wild?.(q.content, value) ?? null : null
+    return wild === null ? next : withWrong(next, { at: now, teamId: p.teamId, text: wild, random: true })
   })
   if (outcome !== 'won' && outcome !== 'recorded') return outcome
   // Victoire : points d'abord (la manche est déjà fermée par le commit), tentative ensuite.
@@ -576,7 +578,7 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
       // La télé sait que la salle répond (musique d'attente) ; le texte, lui, ne sort pas.
       d.broadcaster.send(fxTopic(code), 'answer', {}),
     ])
-    await maybeShowWrong(d, code, g, { teamId: p.teamId, text, accepted: speed.acceptedAnswers(q.content), always: speed.wrongEverywhere })
+    await maybeShowWrong(d, code, g, { teamId: p.teamId, text, accepted: speed.acceptedAnswers(q.content), always: speed.wrongEverywhere, gapMs: speed.wrongGapMs })
     return 'wrong'
   }
   // Réclamer la victoire d'abord (course entre équipes), diffuser la tentative ensuite.
@@ -587,8 +589,12 @@ export async function submitAnswer(d: Deps, code: string, token: string, text: s
   }
 }
 
+/** Le singe choqué suivant. */
+const withWrong = (st: GameState, w: Omit<NonNullable<GameFx['wrong']>, 'n'>): GameState =>
+  ({ ...st, fx: { ...st.fx, wrong: { n: (st.fx?.wrong?.n ?? 0) + 1, ...w } } })
+
 /** De temps en temps (`always` : à chaque fois, sur tout l'écran), montre la mauvaise réponse à la télé avec le singe gêné. Décoratif : un échec ne gêne jamais la réponse. */
-async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: string; text: string; accepted: string[]; always?: boolean }): Promise<void> {
+async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: string; text: string; accepted: string[]; always?: boolean; gapMs?: number }): Promise<void> {
   if (!d.wrongFx) return
   const key = g.state.round?.key
   // Tiré une seule fois par réponse (une reprise sur conflit ne retente pas sa chance).
@@ -601,7 +607,7 @@ async function maybeShowWrong(d: Deps, code: string, g: GameRow, a: { teamId: st
       const at = Date.now()
       const text = wrongFxText({ ...a, draw, lastAt: st.fx?.wrong?.at, now: at })
       if (text === null) return null
-      return { ...st, fx: { ...st.fx, wrong: { n: (st.fx?.wrong?.n ?? 0) + 1, at, teamId: a.teamId, text, ...(a.always ? { everywhere: true } : {}) } } }
+      return withWrong(st, { at, teamId: a.teamId, text, ...(a.always ? { everywhere: true } : {}) })
     })
   } catch (e) {
     console.warn('Singe gêné non affiché', e)
@@ -1016,12 +1022,17 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   if (scored.length === 0) return
   const teams = await d.store.listTeams(g.id)
   // Points écrits après le commit : si une écriture échoue en cours de boucle, l'animateur corrige à la main.
+  let crowd: { teamId: string; delay: number } | null = null
   for (const key of scored) {
     const [itemId, idx] = key.split('#')
     const q = rows.find((r) => r.id === itemId)?.question
     const tf = q ? getFormat(q.format).team : undefined
     if (!q || !tf) continue
     const answers = await latestTeamAnswers(d.store, g.id, key, teams.map((t) => t.id))
+    const voted = teams.filter((t) => answers.has(t.id))
+    if (tf.allWrongFxMs !== undefined && voted.length > 0 && voted.every((t) => tf.score(q.content, Number(idx), answers.get(t.id)!) === 0)) {
+      crowd = { teamId: voted[0].id, delay: tf.allWrongFxMs }
+    }
     for (const t of teams) {
       const text = answers.get(t.id)
       const points = text === undefined ? 0 : tf.score(q.content, Number(idx), text) * q.points
@@ -1029,4 +1040,15 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
     }
   }
   await touch(d, code)
+  if (!d.wrongFx || !crowd) return
+  // Tout le monde s'est trompé : les singes, seulement si la réponse est toujours à l'écran. Décoratif : un échec ne gêne jamais la suite.
+  const { teamId, delay } = crowd
+  try {
+    await commitIfChanged(d, code, async ({ state: st }) =>
+      st.phase === 'playing' && st.index === after.index && st.step === after.step
+        ? withWrong(st, { at: Date.now() + delay, teamId, text: '', everywhere: true })
+        : null)
+  } catch (e) {
+    console.warn('Singes choqués non affichés', e)
+  }
 }
