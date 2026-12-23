@@ -19,6 +19,7 @@ export function getDeps(): Deps {
   g.__dardDeps.introScreens = true
   g.__dardDeps.autoProgramme = true
   g.__dardDeps.wrongFx = Math.random
+  g.__dardDeps.quizCacheMs = 10_000
   g.__dardDeps.saveJingle = async (file, wav) => {
     const { error } = await getSupabaseAdmin().storage.from('media')
       .upload(jinglePath(file), wav, { contentType: 'audio/wav', upsert: true, cacheControl: '60' })

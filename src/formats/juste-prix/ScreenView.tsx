@@ -4,7 +4,7 @@ import type { FinderView, TeamView } from '@/engine/snapshot'
 import type { ScreenViewProps } from '../types'
 import { mediaUrl } from '@/client/media'
 import { Countdown } from '@/components/Countdown'
-import { closestGuess, effectiveWinnerId, euro, lastGuesses, verdictArrow, verdictLabel, type Guess } from './view-logic'
+import { closestGuess, effectiveWinnerId, euro, lastGuesses, nearBonus, type Guess, verdictArrow, verdictLabel } from './view-logic'
 import { CountUp } from './CountUp'
 import { TeamDot } from '@/components/TeamDot'
 import { Confetti } from '@/app/ecran/[code]/Confetti'
@@ -58,6 +58,8 @@ function Reveal({ items, prices, ticket, total, winner, finder, history, teams }
   const split = ticket
   const closest = winner ? null : closestGuess(history, total)
   const closestTeam = closest ? teams.find((t) => t.id === closest.guess.teamId) : undefined
+  // Le même calcul que le serveur (`turns.bonus`) : la plus proche gagne 1 point à moins de 5 %, 2 à moins de 1 %.
+  const bonus = closest ? nearBonus(closest.gap, total) : 0
   const long = euro(total).length > 10
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -87,6 +89,11 @@ function Reveal({ items, prices, ticket, total, winner, finder, history, teams }
               <p className="text-4xl text-cream/85">
                 Le plus proche : <TeamName team={closestTeam} /> avec <span className="font-bold text-gold-light">{euro(closest.guess.value)}</span>
                 <span className="text-cream/60"> (à {euro(closest.gap)} près)</span>
+              </p>
+            ) : null}
+            {closest && closestTeam && bonus > 0 ? (
+              <p className="tv-fade-in rounded-full border-2 border-gold bg-black/40 px-8 py-2 text-4xl font-bold text-gold-light" style={{ animationDelay: '3.2s' }}>
+                🎯 +{bonus} point{bonus > 1 ? 's' : ''} bonus : à moins de {bonus > 1 ? '1' : '5'} % !
               </p>
             ) : null}
           </div>

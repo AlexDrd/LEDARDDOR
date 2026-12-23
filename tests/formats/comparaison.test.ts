@@ -85,6 +85,16 @@ describe('format Comparaison', () => {
     expect(comparaison.hostView({ ...d, note: '  ' }, 3).notes).toBe('')
     expect(comparaison.hostView({ ...d, note: undefined }, 3).notes).toBe('')
   })
+  it('commentaire par paire : sur la télécommande pendant sa paire seulement, avant la note de la question', () => {
+    const d: ComparaisonContent = { ...c, note: 'secret', pairs: [{ ...c.pairs[0], note: 'Tracteur : 40 km/h, vérifié' }, c.pairs[1]] }
+    expect(comparaison.hostView(d, 1).notes).toBe('Tracteur : 40 km/h, vérifié\nsecret')
+    expect(comparaison.hostView(d, 3).notes).toBe('secret')
+    expect(comparaison.schema.safeParse(d).success).toBe(true)
+    const parsed = comparaison.schema.parse({ ...d, pairs: [{ ...c.pairs[0], note: '   ' }, c.pairs[1]] })
+    expect(parsed.pairs[0].note).toBeUndefined()
+    expect(comparaison.publicView(d, 2)).not.toHaveProperty('note')
+    expect(JSON.stringify(comparaison.publicView(d, 2))).not.toContain('Tracteur')
+  })
   it('summary', () => {
     expect(comparaison.summary(c)).toBe('Lequel est le plus grand ? (2 paires)')
   })

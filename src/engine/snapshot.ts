@@ -52,6 +52,8 @@ export interface PublicSnapshot {
   calcPhones?: boolean
   /** La réponse est tombée et l'animateur laisse faire : les joueurs peuvent envoyer des réactions. */
   reactionsOpen?: boolean
+  /** Images de l'écran en cours et des deux suivants (clés du stockage) : la télé les charge d'avance. */
+  upcoming?: string[]
   /** Partie suivante (lancée depuis cette partie terminée), sinon null. */
   nextCode: string | null
   teams: TeamView[]
@@ -111,6 +113,8 @@ export interface PublicSnapshot {
         auto?: boolean
         revealAt?: number | null
         results: null | { teamId: string; answer: string | null; correct: boolean; player?: FinderView }[]
+        /** Révélation de la dernière manche : équipes qui ont fait un sans faute (bonus PERFECT_BONUS). */
+        perfect?: string[]
       }
     }
   }
@@ -123,6 +127,7 @@ export interface PlayerSnapshot extends PublicSnapshot {
   wheelWaitsFor?: string[]
 }
 export interface HostAttempt extends AttemptRow { nickname: string }
+export type { AttemptRow }
 export interface HostSnapshot extends PublicSnapshot {
   hostChannel: string
   /** Nom du quiz joué (null : introuvable). Réservé à l'animateur. */
@@ -132,6 +137,8 @@ export interface HostSnapshot extends PublicSnapshot {
   position: number
   total: number
   attempts: HostAttempt[]
+  /** Manche en cours (null : aucune) : les propositions reçues en direct s'y rattachent. */
+  roundKey: string | null
   nextLabel: string | null
   /** Secondes du chrono que « Suivant » lancerait (manche équipe ou tours), null sinon. */
   nextTimer: number | null

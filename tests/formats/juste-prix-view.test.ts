@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSkipTurn, cleanGuessInput, closestGuess, effectiveWinnerId, euro, lastGuesses, nextTickDelay, TICK_RETRY_MS, verdictLabel } from '@/formats/juste-prix/view-logic'
+import { canSkipTurn, cleanGuessInput, closestGuess, nearBonus, effectiveWinnerId, euro, lastGuesses, nextTickDelay, TICK_RETRY_MS, verdictLabel } from '@/formats/juste-prix/view-logic'
 
 describe('verdictLabel', () => {
   it('libellés français', () => {
@@ -19,6 +19,16 @@ describe('closestGuess', () => {
   })
   it('aucune proposition', () => {
     expect(closestGuess([], 600)).toBeNull()
+  })
+})
+
+describe('nearBonus', () => {
+  it('2 points à moins de 1 %, 1 point à moins de 5 %, rien au-delà', () => {
+    expect(nearBonus(5, 1000)).toBe(2)
+    expect(nearBonus(10, 1000)).toBe(1) // 1 % pile : plus « moins de 1 % »
+    expect(nearBonus(49, 1000)).toBe(1)
+    expect(nearBonus(50, 1000)).toBe(0)
+    expect(nearBonus(0, 0)).toBe(0)
   })
 })
 

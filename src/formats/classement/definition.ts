@@ -99,6 +99,7 @@ export const classement: FormatDef<ClassementContent> = {
       return order.length === ids.length && new Set(order).size === ids.length && order.every((id) => ids.includes(id))
     },
     score: (c, _i, text) => countWellPlaced(parseOrder(text), correctOrder(c)),
+    perfect: (c, [text]) => text !== undefined && countWellPlaced(parseOrder(text), correctOrder(c)) === c.items.length,
     // Bon ordre puis quelques échanges au hasard : des équipes plus ou moins douées.
     sample: (c, _i, rand) => {
       const order = correctOrder(c).map((i) => i.id)

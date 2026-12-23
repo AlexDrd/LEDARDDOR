@@ -63,6 +63,22 @@ describe('judge', () => {
   })
 })
 
+describe('bonus de la plus proche', () => {
+  const bonus = (guesses: { teamId: string; value: number }[]) => justePrix.turns!.bonus!(content(), guesses) // total 600
+  it('personne n’a trouvé : seule l’équipe la plus proche, 1 point à moins de 5 %, 2 à moins de 1 %', () => {
+    expect(bonus([{ teamId: 'a', value: 500 }, { teamId: 'b', value: 580 }])).toEqual({ teamId: 'b', points: 1 })
+    expect(bonus([{ teamId: 'a', value: 597 }, { teamId: 'b', value: 580 }])).toEqual({ teamId: 'a', points: 2 })
+    expect(bonus([{ teamId: 'a', value: 500 }, { teamId: 'b', value: 700 }])).toBeNull()
+  })
+  it('égalité : la première proposition', () => {
+    expect(bonus([{ teamId: 'a', value: 590 }, { teamId: 'b', value: 610 }])).toEqual({ teamId: 'a', points: 1 })
+  })
+  it('prix exact trouvé ou aucune proposition : pas de bonus', () => {
+    expect(bonus([{ teamId: 'a', value: 597 }, { teamId: 'b', value: 600 }])).toBeNull()
+    expect(bonus([])).toBeNull()
+  })
+})
+
 describe('publicView', () => {
   const c = content(3)
   it('étapes 0 et 1 : aucun prix', () => {

@@ -8,7 +8,8 @@ export interface ComparaisonContent {
   direction: 'max' | 'min'
   unit: string
   seconds: number
-  pairs: { a: ComparaisonItem; b: ComparaisonItem }[]
+  /** `note` : explication de la paire, pour l'animateur seul (montrée sur la télécommande pendant cette paire). */
+  pairs: { a: ComparaisonItem; b: ComparaisonItem; note?: string }[]
   note?: string
 }
 
@@ -25,7 +26,7 @@ const schema: z.ZodType<ComparaisonContent> = z.object({
   direction: z.enum(['max', 'min']),
   unit: z.string(),
   seconds: z.number().int().min(5).max(120),
-  pairs: z.array(z.object({ a: itemSchema, b: itemSchema })).min(1).max(10),
+  pairs: z.array(z.object({ a: itemSchema, b: itemSchema, note: z.string().trim().optional().transform((n) => n || undefined) })).min(1).max(10),
   note: z.string().optional(),
 })
 
@@ -58,6 +59,10 @@ export const comparaison: FormatDef<ComparaisonContent> = {
       return w === 'both' || text === w ? 1 : 0
     },
     sample: (_c, _i, rand) => (rand() < 0.5 ? 'A' : 'B'),
+    perfect: (c, answers) => answers.length === c.pairs.length && answers.every((text, i) => {
+      const w = pairWinner(c, i)
+      return text !== undefined && (w === 'both' || text === w)
+    }),
   },
   // Allow-list explicite par étape : ne jamais étaler `content` (ni source, ni note, ni valeurs avant la révélation).
   publicView(c, step) {
@@ -76,15 +81,15 @@ export const comparaison: FormatDef<ComparaisonContent> = {
     }
     return view
   },
-  // Télécommande : seulement la paire en cours (réponse avec les valeurs), puis la note et ses deux sources.
+  // Télécommande : seulement la paire en cours (réponse avec les valeurs), puis sa note et celle de la question.
   hostView(c, step) {
     const i = pairAt(c, step)
     const p = c.pairs[i]
     const w = pairWinner(c, i)
     return {
       answer: `Paire ${i + 1}/${c.pairs.length} : ${w === 'both' ? 'Égalité' : w} — ${fmt(p.a, c.unit)} / ${fmt(p.b, c.unit)}`,
-      // Les sources restent dans l'atelier : à l'animateur, seulement la note.
-      notes: c.note?.trim() ?? '',
+      // Les sources restent dans l'atelier : à l'animateur, seulement les notes (celle de la paire d'abord).
+      notes: [p.note?.trim(), c.note?.trim()].filter(Boolean).join('\n'),
     }
   },
   summary: (c) => `${c.prompt} (${c.pairs.length} paire${c.pairs.length > 1 ? 's' : ''})`,

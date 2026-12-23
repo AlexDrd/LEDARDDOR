@@ -32,7 +32,7 @@ export interface GameFx {
     teamId: string
     /** Vide : trop proche de la bonne réponse pour être montrée (seulement avec `everywhere`). */
     text: string
-    /** Des singes sur tout l'écran, au lieu d'un seul. */
+    /** Montrée à chaque fois (sinon de temps en temps) ; un seul singe dans tous les cas. */
     everywhere?: boolean
     /** Variante tirée au hasard, au lieu de passer chacune à son tour. */
     random?: boolean

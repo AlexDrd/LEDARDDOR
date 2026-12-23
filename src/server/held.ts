@@ -38,14 +38,15 @@ export function heldPoints(st: GameState, key: string, teamId: string, points: n
 
 /**
  * Vies de départ d'un duel : le même nombre pour tous, ou un nombre par équipe si un bonus y change quelque chose.
- * Personne ne commence à zéro : une vie en moins dans un duel à une seule vie en donne une de plus aux autres.
+ * Une vie de plus s'ajoute partout, même dans un duel à une seule vie ; une vie en moins ne descend jamais sous 1
+ * (les autres n'y gagnent rien : un duel à une vie reste « le premier qui se trompe a perdu »).
  */
 export function heldLives(st: GameState, item: string, teamIds: string[], base: number): number | Record<string, number> {
   const held = (st.held ?? []).filter((h) => h.keep !== 'double' && h.items.includes(item))
   if (held.length === 0) return base
-  const lives = teamIds.map((id) => base + held.filter((h) => h.teamId === id).reduce((n, h) => n + (h.keep === 'vie' ? 1 : -1), 0))
-  const lift = Math.max(0, 1 - Math.min(...lives))
-  return Object.fromEntries(teamIds.map((id, i) => [id, lives[i] + lift]))
+  const lives = teamIds.map((id) => Math.max(1, base + held.filter((h) => h.teamId === id).reduce((n, h) => n + (h.keep === 'vie' ? 1 : -1), 0)))
+  if (lives.every((n) => n === base)) return base
+  return Object.fromEntries(teamIds.map((id, i) => [id, lives[i]]))
 }
 
 /** Bonus à montrer : en attente de leur jeu, ou en cours ; ceux dont le jeu est passé ont disparu. */

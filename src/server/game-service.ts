@@ -5,6 +5,7 @@ import { applyGuess, expireTurn, turnTeamId } from '@/engine/turns'
 import type { GameFx, GameState, HostAction } from '@/engine/types'
 import type { HostSnapshot, PlayerSnapshot, PublicSnapshot } from '@/engine/snapshot'
 import { getFormat, validateQuestionContent } from '@/formats/registry'
+import { PERFECT_BONUS } from '@/formats/types'
 import type { DuelContent } from '@/formats/duel/definition'
 import type { RefDatasets } from '@/data/reference/types'
 import { loadReference } from '@/data/reference'
@@ -38,6 +39,8 @@ export interface Deps {
   reference?: Pick<RefDatasets, 'words'>
   /** Hasard du singe gêné sur les mauvaises réponses (activé en production ; absent : jamais de singe). */
   wrongFx?: () => number
+  /** Questions du quiz gardées en mémoire ce temps (ms) : une question corrigée en pleine partie s'affiche après ce délai. */
+  quizCacheMs?: number
   /** Fichiers d'emojis de l'organisateur (absent : les classiques seulement). */
   listAvatars?: () => Promise<string[]>
   /** Range le cri d'une équipe (fichier à son nom, remplacé à chaque enregistrement). */
@@ -58,9 +61,24 @@ async function withWheel(d: Deps): Promise<(st: GameState) => GameState> {
   }
 }
 
+const quizCache = new WeakMap<GameStore, Map<string, { at: number; rows: Promise<QuizItemRow[]> }>>()
+/** Questions du quiz, gardées `d.quizCacheMs` : une action en lit plusieurs fois, et deux écrans rechargent en même temps. */
+function quizItems(d: Deps, quizId: string): Promise<QuizItemRow[]> {
+  const ttl = d.quizCacheMs
+  if (!ttl) return d.store.getQuizItems(quizId)
+  let byQuiz = quizCache.get(d.store)
+  if (!byQuiz) quizCache.set(d.store, (byQuiz = new Map()))
+  const hit = byQuiz.get(quizId)
+  if (hit && Date.now() - hit.at < ttl) return hit.rows
+  const rows = d.store.getQuizItems(quizId)
+  byQuiz.set(quizId, { at: Date.now(), rows })
+  rows.catch(() => byQuiz.delete(quizId))
+  return rows
+}
+
 /** Éléments du quiz tels que la partie les déroule (avec les écrans d'annonce si activés). */
 async function quizRows(d: Deps, quizId: string): Promise<QuizItemRow[]> {
-  const rows = await d.store.getQuizItems(quizId)
+  const rows = await quizItems(d, quizId)
   return d.introScreens ? withBoards(withIntros(withProgramme(d.autoProgramme ? withAutoProgramme(rows) : rows))) : rows
 }
 export class NotFoundError extends Error {}
@@ -127,18 +145,21 @@ async function load(d: Deps, code: string): Promise<GameRow> {
   return g
 }
 
-/** Met à jour l'état (toujours version+1), relance sur conflit, puis diffuse. */
-async function broadcastChange(d: Deps, code: string, hostChannel: string): Promise<void> {
-  const snap = await getPublicSnapshot(d, code)
-  await d.broadcaster.send(gameTopic(code), 'snapshot', snap)
-  await d.broadcaster.send(hostTopic(hostChannel), 'changed', { version: snap.version })
+/**
+ * Prévient les écrans qu'il y a du nouveau. Le contenu d'une diffusion n'est jamais cru (canal public) : chacun recharge
+ * son instantané. On n'envoie donc que la version, sans recalculer l'écran ici (trois allers-retours à la base de gagnés).
+ */
+async function broadcastChange(d: Deps, code: string, hostChannel: string, version: number): Promise<void> {
+  await Promise.all([
+    d.broadcaster.send(gameTopic(code), 'snapshot', { version }),
+    d.broadcaster.send(hostTopic(hostChannel), 'changed', { version }),
+  ])
 }
 
 /** Mutation sans changement d'état (join, score) : touch atomique, jamais en conflit. */
 async function touch(d: Deps, code: string): Promise<void> {
   const g = await load(d, code)
-  await d.store.touchGame(g.id)
-  await broadcastChange(d, code, g.hostChannel)
+  await broadcastChange(d, code, g.hostChannel, await d.store.touchGame(g.id))
 }
 
 /** Changement d'état : mise à jour optimiste (jusqu'à 20 essais), puis diffusion. */
@@ -147,7 +168,7 @@ async function commit(d: Deps, code: string, fn: (g: GameRow) => Promise<GameSta
     const g = await load(d, code)
     const after = await fn(g)
     if (await d.store.updateGameState(g.id, g.version, after)) {
-      await broadcastChange(d, code, g.hostChannel)
+      await broadcastChange(d, code, g.hostChannel, g.version + 1)
       return { before: g.state, after }
     }
   }
@@ -161,7 +182,7 @@ async function commitIfChanged(d: Deps, code: string, fn: (g: GameRow) => Promis
     const after = await fn(g)
     if (after === null) return false
     if (await d.store.updateGameState(g.id, g.version, after)) {
-      await broadcastChange(d, code, g.hostChannel)
+      await broadcastChange(d, code, g.hostChannel, g.version + 1)
       return true
     }
   }
@@ -445,7 +466,7 @@ export async function getHostSnapshot(d: Deps, code: string): Promise<HostSnapsh
   }
   const wins = await d.store.listWins(g.id)
   const nextTimer = nextTimerOf(g.state, buildMetas(rows), new Set([...wins.map((w) => w.roundKey), ...(g.state.scored ?? [])]), Date.now())
-  return { ...snap, hostChannel: g.hostChannel, quizTitle: titles[g.quizId] ?? null, host, position, total: rows.length, attempts, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
+  return { ...snap, hostChannel: g.hostChannel, quizTitle: titles[g.quizId] ?? null, host, position, total: rows.length, attempts, roundKey: round?.key ?? null, nextLabel: nextLabelOf(rows, g.state.index), nextTimer, duel,
     outline: buildOutline(rows), furthest: Math.max(g.state.furthest ?? -1, g.state.index),
     ...(wheelComesNext(g.state, rows) ? { nextWheel: true as const } : {}),
     players: allPlayers.map((p) => ({ id: p.id, nickname: p.nickname, teamId: p.teamId, avatar: g.state.avatars?.[p.id] })) }
@@ -796,10 +817,11 @@ export function wheelReduce(st: GameState, cmd: Exclude<WheelCmd, { type: 'wheel
 
 /**
  * La roue depuis le téléphone d'un joueur, toujours pour son équipe : la faire venir sur l'annonce d'un jeu (`open`),
- * la lancer (`spin`) ou la ranger sans la lancer (`close`, aucun tour perdu). Le premier qui appuie décide.
+ * la lancer (`spin`), la ranger sans la lancer (`close`, aucun tour perdu), ou la relancer tout de suite quand elle s'est arrêtée
+ * sur une case Relance (`respin` : remise et lancée d'un seul appui, sans coûter de tour). Le premier qui appuie décide.
  * `false` : pas le moment, trop tard, ou roue bloquée par l'animateur (qui garde ses propres boutons).
  */
-export async function playerWheel(d: Deps, code: string, token: string, spin: number, choice: 'open' | 'spin' | 'close'): Promise<boolean> {
+export async function playerWheel(d: Deps, code: string, token: string, spin: number, choice: 'open' | 'spin' | 'close' | 'respin'): Promise<boolean> {
   const g = await load(d, code)
   const p = await d.store.findPlayerByTokenHash(g.id, hashToken(token))
   if (!p) throw new NotFoundError('Joueur introuvable')
@@ -816,6 +838,13 @@ export async function playerWheel(d: Deps, code: string, token: string, spin: nu
     }
     if (st.phase !== 'playing' || !st.wheel || st.wheel.show) return null
     if (st.wheel.teamId !== p.teamId) throw new ValidationError('La roue est pour une autre équipe')
+    if (choice === 'respin') {
+      // Seulement une fois la roue arrêtée (une petite marge pour l'horloge du téléphone).
+      const w = st.wheel
+      if (w.spin !== spin || w.startedAt === null || Date.now() < w.startedAt + wheelSpinMs(st.wheelConfig ?? DEFAULT_WHEEL) - 500) return null
+      const back = wheelReduce(st, { type: 'wheelRespin', spin }, Date.now())
+      return back?.wheel ? wheelReduce(back, { type: 'wheelSpin', spin: back.wheel.spin }, Date.now(), Math.random, p.nickname) : null
+    }
     if (choice === 'spin') {
       if ((await wheelQueue(d, g, st, p)).length > 0) return null
       const next = wheelReduce(st, { type: 'wheelSpin', spin }, Date.now(), Math.random, p.nickname)
@@ -1082,9 +1111,15 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
   const teams = await d.store.listTeams(g.id)
   // Points écrits après le commit : si une écriture échoue en cours de boucle, l'animateur corrige à la main.
   let crowd: { teamId: string; delay: number } | null = null
+  const perfectDone = new Set<string>()
   for (const key of scored) {
     const [itemId, idx] = key.split('#')
     const q = rows.find((r) => r.id === itemId)?.question
+    // Tour par tour révélé sans prix exact : le bonus de la plus proche (le passage dans `scored` n'arrive qu'une fois).
+    const near = q ? getFormat(q.format).turns?.bonus?.(q.content, after.guesses?.[key] ?? []) : null
+    if (near && teams.some((t) => t.id === near.teamId)) {
+      await d.store.addScoreEvent({ gameId: g.id, teamId: near.teamId, points: heldPoints(after, key, near.teamId, near.points), reason: 'bonus', roundKey: key })
+    }
     const tf = q ? getFormat(q.format).team : undefined
     if (!q || !tf) continue
     const answers = await latestTeamAnswers(d.store, g.id, key, teams.map((t) => t.id))
@@ -1096,6 +1131,16 @@ export async function hostAction(d: Deps, code: string, cmd: HostCommand): Promi
       const text = answers.get(t.id)
       const points = text === undefined ? 0 : tf.score(q.content, Number(idx), text) * q.points
       if (points > 0) await d.store.addScoreEvent({ gameId: g.id, teamId: t.id, points: heldPoints(after, key, t.id, points), reason: 'round', roundKey: key })
+    }
+    // Sans faute : quand cette révélation complète la question (toutes ses manches comptées), une seule fois.
+    const keys = tf.rounds(q.content).map((_, i) => `${itemId}#${i}`)
+    if (tf.perfect && !keys.every((k) => done.has(k)) && keys.every((k) => (after.scored ?? []).includes(k)) && !perfectDone.has(itemId)) {
+      perfectDone.add(itemId)
+      const per = await Promise.all(keys.map((k) => (k === key ? answers : latestTeamAnswers(d.store, g.id, k, teams.map((t) => t.id)))))
+      for (const t of teams) {
+        if (!tf.perfect(q.content, per.map((m) => m.get(t.id)))) continue
+        await d.store.addScoreEvent({ gameId: g.id, teamId: t.id, points: heldPoints(after, itemId, t.id, PERFECT_BONUS), reason: 'bonus', roundKey: itemId })
+      }
     }
   }
   await touch(d, code)

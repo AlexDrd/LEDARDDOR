@@ -264,8 +264,9 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
               {failLabel('❌ Raté')}
             </button>
           </div>
-          {/* Un appui sur un nom le valide (affiché à l'écran, grisé ici) ; le dernier validé porte « Annuler ». */}
-          <ul className="grid grid-cols-2 gap-1.5">
+          {/* Un appui sur un nom le valide (affiché à l'écran, grisé ici) ; le dernier validé porte « Annuler ».
+              Trois colonnes serrées : les 20 visages tiennent sur un écran de téléphone, sans faire défiler. */}
+          <ul className="grid grid-cols-3 gap-1">
             {faces.map((f) => (
               <li key={f.index} className="contents">
                 {!f.cited ? (
@@ -273,7 +274,7 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
                     type="button"
                     disabled={!ctl.canJudge}
                     onClick={() => send({ type: 'duelJudge', ok: true, face: f.index, expected })}
-                    className="min-h-12 min-w-0 rounded-xl bg-cream px-2.5 py-1.5 text-left text-[15px] font-bold leading-tight text-velvet active:bg-emerald-200 disabled:opacity-40"
+                    className="min-h-10 min-w-0 rounded-lg bg-cream px-1.5 py-1 text-left text-[13px] font-bold leading-tight text-velvet active:bg-emerald-200 disabled:opacity-40"
                   >
                     <span className="line-clamp-2 break-words">{f.name}</span>
                   </button>
@@ -282,13 +283,13 @@ export function RemotePanel({ snapshot, busy, run, onPending }: {
                     type="button"
                     disabled={!ctl.canUndo}
                     onClick={() => send({ type: 'duelUndo', expected })}
-                    className="flex min-h-12 min-w-0 flex-col justify-center rounded-xl border-2 border-gold/70 bg-black/30 px-2.5 py-1 text-left leading-tight disabled:opacity-40"
+                    className="flex min-h-10 min-w-0 flex-col justify-center rounded-lg border-2 border-gold/70 bg-black/30 px-1.5 py-0.5 text-left leading-tight disabled:opacity-40"
                   >
-                    <span className="truncate text-[13px] text-cream/50 line-through">{f.name}</span>
-                    <span className="text-sm font-bold text-gold-light">↺ Annuler</span>
+                    <span className="truncate text-[11px] text-cream/50 line-through">{f.name}</span>
+                    <span className="text-xs font-bold text-gold-light">↺ Annuler</span>
                   </button>
                 ) : (
-                  <span className="flex min-h-12 min-w-0 items-center rounded-xl bg-white/5 px-2.5 py-1.5 text-[15px] font-bold leading-tight text-cream/35 line-through">
+                  <span className="flex min-h-10 min-w-0 items-center rounded-lg bg-white/5 px-1.5 py-1 text-[13px] font-bold leading-tight text-cream/35 line-through">
                     <span className="line-clamp-2 break-words">{f.name}</span>
                   </span>
                 )}

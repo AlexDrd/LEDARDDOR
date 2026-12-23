@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { classifyError, HttpError } from '@/app/jouer/status'
 import { useGameChannel } from '@/client/useGameChannel'
 import { useTick } from '@/client/useTick'
@@ -8,10 +8,10 @@ import { useWakeLock } from '@/client/useWakeLock'
 import { euro, lastGuesses, verdictArrow, verdictLabel, canSkipTurn } from '@/formats/juste-prix/view-logic'
 import { Countdown, useRemaining } from '@/components/Countdown'
 import { CalcPhonesSwitch, RemotePanel as DuelPanel, type DuelCommand } from '@/formats/duel/RemotePanel'
-import type { HostSnapshot } from '@/engine/snapshot'
+import type { AttemptRow, HostSnapshot } from '@/engine/snapshot'
 import { gameTopic, hostTopic } from '@/lib/topics'
 import { DEFAULT_WHEEL, wheelSpinMs } from '@/lib/wheel'
-import { Attempts } from './attempts'
+import { Attempts, LastProposal } from './attempts'
 import { canAccept, controlsFor, headerLabel, nextHint, voteProgress } from './remote-logic'
 import { AmbiancePanel, CryControls, type AmbianceCommand } from './ambiance-panel'
 import { WheelPanel, WheelReplay, type WheelCommand } from './wheel-panel'
@@ -59,8 +59,15 @@ async function fetchHost(code: string): Promise<HostSnapshot> {
   return res.json()
 }
 
+/** Proposition reçue sur le canal de l'animateur (son adresse est secrète : seul le serveur y écrit). */
+function isAttempt(x: unknown): x is AttemptRow {
+  const a = x as Partial<AttemptRow> | null
+  return !!a && typeof a.id === 'string' && typeof a.roundKey === 'string' && typeof a.teamId === 'string' && typeof a.text === 'string' && typeof a.createdAt === 'string'
+}
+
 export function Remote({ code }: { code: string }) {
   const [failed, setFailed] = useState<null | 'gone' | 'retry'>(null)
+  const [live, setLive] = useState<AttemptRow[]>([])
   const [hostChannel, setHostChannel] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
@@ -87,12 +94,22 @@ export function Remote({ code }: { code: string }) {
     topic: gameTopic(code),
     fetchSnapshot,
     // Signal seulement : le contenu des diffusions n'est jamais lu.
-    extraTopic: hostChannel ? { topic: hostTopic(hostChannel), onEvent: () => {} } : undefined,
+    // Canal secret de l'animateur : une proposition s'affiche dès qu'elle arrive, avant même le rechargement complet.
+    extraTopic: hostChannel ? { topic: hostTopic(hostChannel), onEvent: (event, payload) => { if (event === 'attempt' && isAttempt(payload)) setLive((l) => [...l.slice(-49), payload]) } } : undefined,
     refreshKey,
     shouldRetry: (e) => classifyError(e) !== 'gone',
   })
 
   const round = snapshot?.current?.kind === 'question' ? snapshot.current.round : null
+  // Propositions de la manche : celles du dernier instantané, plus celles reçues depuis.
+  const attempts = useMemo(() => {
+    if (!snapshot) return []
+    const known = new Set(snapshot.attempts.map((a) => a.id))
+    const nick = new Map(snapshot.players.map((p) => [p.id, p.nickname]))
+    const fresh = live.filter((a) => a.roundKey === snapshot.roundKey && !known.has(a.id)).map((a) => ({ ...a, nickname: nick.get(a.playerId) ?? '?' }))
+    return [...snapshot.attempts, ...fresh]
+  }, [snapshot, live])
+  const goodTeams = useMemo(() => new Set((round?.team?.results ?? []).filter((r) => r.correct).map((r) => r.teamId)), [round])
   // Le téléphone ne doit pas se mettre en veille pendant la soirée.
   useWakeLock()
   useTick(code, round?.status === 'open' ? (round.turn?.deadline ?? round.team?.revealAt ?? null) : null)
@@ -265,36 +282,23 @@ export function Remote({ code }: { code: string }) {
             onUpdate={(teamId, patch) => void run(`team:${teamId}`, { type: 'updateTeam', teamId, ...patch })}
           />
         ) : null}
-        <PlayersPanel
-          players={snapshot.players}
-          teams={snapshot.teams}
-          lobby={snapshot.phase === 'lobby'}
-          busy={busy}
-          onAssign={(playerId, teamId) => void run(`assign:${playerId}`, { type: 'assignPlayer', playerId, teamId })}
-          onRemove={(p) => {
-            const after = snapshot.phase === 'lobby' ? 'Son téléphone reviendra à l’inscription.' : 'La partie est commencée : il ne pourra plus revenir. Les points restent à l’équipe.'
-            if (window.confirm(`Supprimer ${p.nickname} de la soirée ?\n${after}`)) void run(`assign:${p.id}`, { type: 'removePlayer', playerId: p.id })
-          }}
-          onAuto={() => void run('autoAssign', { type: 'autoAssign' })}
-        />
+        {snapshot.phase === 'lobby' ? (
+          <PlayersPanel
+            players={snapshot.players}
+            teams={snapshot.teams}
+            lobby={snapshot.phase === 'lobby'}
+            busy={busy}
+            onAssign={(playerId, teamId) => void run(`assign:${playerId}`, { type: 'assignPlayer', playerId, teamId })}
+            onRemove={(p) => {
+              const after = snapshot.phase === 'lobby' ? 'Son téléphone reviendra à l’inscription.' : 'La partie est commencée : il ne pourra plus revenir. Les points restent à l’équipe.'
+              if (window.confirm(`Supprimer ${p.nickname} de la soirée ?\n${after}`)) void run(`assign:${p.id}`, { type: 'removePlayer', playerId: p.id })
+            }}
+            onAuto={() => void run('autoAssign', { type: 'autoAssign' })}
+          />
+        ) : null}
 
-        {snapshot.current?.programme ? (
-          <section className={`${card} flex flex-col gap-2`} aria-label="Présentation du programme">
-            <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">AU PROGRAMME</p>
-            {snapshot.current.programme.shown.length ? (
-              <>
-                <p className="text-xl font-bold">{snapshot.current.programme.shown.at(-1)!.title}</p>
-                {snapshot.nextWheel ? <p className="text-sm text-cream/70">Tous les jeux y sont : « Suivant » présente la roue.</p> : null}
-              </>
-            ) : <p className="text-lg leading-snug">Chaque « Suivant » fait apparaître un jeu sur la télé.</p>}
-          </section>
-        ) : null}
-        {snapshot.current?.kind === 'intro' && snapshot.current.intro && !snapshot.current.intro.board ? (
-          <section className={`${card} flex flex-col gap-2`} aria-label="Règle à annoncer">
-            <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">À EXPLIQUER À L&apos;ORAL</p>
-            <p className="text-lg leading-snug">{announcement(snapshot.current.intro, snapshot.current.step).rule}</p>
-          </section>
-        ) : null}
+        {snapshot.phase === 'ended' ? <NextGamePanel code={snapshot.code} nextCode={snapshot.nextCode} /> : null}
+
         {snapshot.host && (snapshot.host.answer || snapshot.host.notes) ? (
           <section className="rounded-2xl border-2 border-gold/80 bg-black/30 p-4 shadow-[0_0_24px_rgba(201,162,75,0.15)]">
             {snapshot.host.answer ? (
@@ -306,6 +310,15 @@ export function Remote({ code }: { code: string }) {
             {snapshot.host.notes ? <p className="mt-2 whitespace-pre-line break-words text-base text-cream/80">{snapshot.host.notes}</p> : null}
           </section>
         ) : null}
+
+        {snapshot.current?.kind === 'intro' && snapshot.current.intro && !snapshot.current.intro.board ? (
+          <section className={`${card} flex flex-col gap-2`} aria-label="Règle à annoncer">
+            <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">À EXPLIQUER À L&apos;ORAL</p>
+            <p className="text-lg leading-snug">{announcement(snapshot.current.intro, snapshot.current.step).rule}</p>
+          </section>
+        ) : null}
+
+        {snapshot.phase === 'playing' ? <LastProposal attempts={attempts} teams={snapshot.teams} vote={!!snapshot.current?.round?.team} view={snapshot.current?.view ?? undefined} goodTeams={goodTeams} canAccept={(a) => canAccept(a, snapshot)} busy={busy} onAccept={(id) => void run(`accept:${id}`, { type: 'acceptAttempt', attemptId: id })} /> : null}
 
         {vote ? (
           <section className={`${card} flex flex-col gap-2`} aria-label="Vote des équipes">
@@ -367,19 +380,34 @@ export function Remote({ code }: { code: string }) {
           </section>
         ) : null}
 
-        {snapshot.phase !== 'ended' ? <CryControls snapshot={snapshot} busy={busy} run={run} /> : null}
-
         <MemoAuto snapshot={snapshot} run={run} />
-
-        <OutlinePanel snapshot={snapshot} busy={busy} run={run} />
-
-        <CalcPhonesSwitch snapshot={snapshot} busy={busy} run={run} />
 
         <DuelPanel key={snapshot.current?.itemId ?? 'none'} snapshot={snapshot} busy={busy} run={run} onPending={setDuelPending} />
 
-        {snapshot.phase === 'playing' || snapshot.phase === 'lobby' ? <WheelPanel snapshot={snapshot} busy={busy} run={run} /> : null}
+        <CalcPhonesSwitch snapshot={snapshot} busy={busy} run={run} />
 
-        {snapshot.phase !== 'ended' ? <AmbiancePanel snapshot={snapshot} busy={busy} run={run} /> : null}
+        {snapshot.current?.programme ? (
+          <section className={`${card} flex flex-col gap-2`} aria-label="Présentation du programme">
+            <p className="text-[0.65rem] tracking-[0.35em] text-gold-light">AU PROGRAMME</p>
+            {snapshot.current.programme.shown.length ? (
+              <>
+                <p className="text-xl font-bold">{snapshot.current.programme.shown.at(-1)!.title}</p>
+                {snapshot.nextWheel ? <p className="text-sm text-cream/70">Tous les jeux y sont : « Suivant » présente la roue.</p> : null}
+              </>
+            ) : <p className="text-lg leading-snug">Chaque « Suivant » fait apparaître un jeu sur la télé.</p>}
+          </section>
+        ) : null}
+
+        <Attempts
+          attempts={attempts}
+          goodTeams={goodTeams}
+          teams={snapshot.teams}
+          vote={!!snapshot.current?.round?.team}
+          view={snapshot.current?.view ?? undefined}
+          canAccept={(a) => canAccept(a, snapshot)}
+          busy={busy}
+          onAccept={(id) => void run(`accept:${id}`, { type: 'acceptAttempt', attemptId: id })}
+        />
 
         {snapshot.phase === 'playing' ? (
           <button
@@ -399,23 +427,34 @@ export function Remote({ code }: { code: string }) {
           </button>
         ) : null}
 
-        {snapshot.phase === 'ended' ? <NextGamePanel code={snapshot.code} nextCode={snapshot.nextCode} /> : null}
-
-        <Attempts
-          attempts={snapshot.attempts}
-          teams={snapshot.teams}
-          vote={!!snapshot.current?.round?.team}
-          view={snapshot.current?.view ?? undefined}
-          canAccept={(a) => canAccept(a, snapshot)}
-          busy={busy}
-          onAccept={(id) => void run(`accept:${id}`, { type: 'acceptAttempt', attemptId: id })}
-        />
-
         {c.canAdjust ? (
           <TeamControls
             teams={snapshot.teams}
             busy={busy}
             onAdjust={(teamId, points, reason) => void run(`adj:${teamId}:${reason}:${points}`, { type: 'adjustScore', teamId, points, reason })}
+          />
+        ) : null}
+
+        {snapshot.phase === 'playing' || snapshot.phase === 'lobby' ? <WheelPanel snapshot={snapshot} busy={busy} run={run} /> : null}
+
+        <OutlinePanel snapshot={snapshot} busy={busy} run={run} />
+
+        {snapshot.phase !== 'ended' ? <CryControls snapshot={snapshot} busy={busy} run={run} /> : null}
+
+        {snapshot.phase !== 'ended' ? <AmbiancePanel snapshot={snapshot} busy={busy} run={run} /> : null}
+
+        {snapshot.phase !== 'lobby' ? (
+          <PlayersPanel
+            players={snapshot.players}
+            teams={snapshot.teams}
+            lobby={false}
+            busy={busy}
+            onAssign={(playerId, teamId) => void run(`assign:${playerId}`, { type: 'assignPlayer', playerId, teamId })}
+            onRemove={(p) => {
+              const after = 'La partie est commencée : il ne pourra plus revenir. Les points restent à l’équipe.'
+              if (window.confirm(`Supprimer ${p.nickname} de la soirée ?\n${after}`)) void run(`assign:${p.id}`, { type: 'removePlayer', playerId: p.id })
+            }}
+            onAuto={() => void run('autoAssign', { type: 'autoAssign' })}
           />
         ) : null}
 

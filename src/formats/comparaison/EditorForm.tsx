@@ -26,7 +26,7 @@ import { invertPrompt } from '@/lib/invert-prompt'
  * `from` : nom de l'élément dont viennent valeur, lien et photo ; si le nom tapé s'en écarte, on prévient.
  */
 interface ItemState { name: string; image: string; valueText: string; source: string; busy: boolean; fetching: boolean; error: string | null; from?: string; hint?: string }
-interface PairState { id: number; a: ItemState; b: ItemState }
+interface PairState { id: number; a: ItemState; b: ItemState; note?: string }
 type Side = 'a' | 'b'
 
 const MAX_PAIRS = 10
@@ -53,7 +53,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const [secondsText, setSecondsText] = useState(String(initial?.seconds ?? 20))
   const [pairs, setPairs] = useState<PairState[]>(() =>
     initial?.pairs.length
-      ? initial.pairs.map((p) => ({ id: newId(), a: fromItem(p.a), b: fromItem(p.b) }))
+      ? initial.pairs.map((p) => ({ id: newId(), a: fromItem(p.a), b: fromItem(p.b), note: p.note ?? '' }))
       : [{ id: newId(), a: emptyItem(), b: emptyItem() }])
   const [note, setNote] = useState(initial?.note ?? '')
   const [pointsText, setPointsText] = useState(String(initialPoints))
@@ -63,7 +63,7 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
   const anyBusy = pairs.some((p) => p.a.busy || p.b.busy || p.a.fetching || p.b.fetching)
   const content: ComparaisonContent = {
     prompt: prompt.trim(), direction, unit: unit.trim(), seconds: Number(secondsText.trim()),
-    pairs: pairs.map((p) => ({ a: toItem(p.a), b: toItem(p.b) })),
+    pairs: pairs.map((p) => ({ a: toItem(p.a), b: toItem(p.b), ...(p.note?.trim() ? { note: p.note.trim() } : {}) })),
     ...(note.trim() ? { note: note.trim() } : {}),
   }
 
@@ -252,6 +252,10 @@ export function EditorForm({ themeId, questionId, initial, initialPoints = 1, re
               {itemFields(p, 'a')}
               {itemFields(p, 'b')}
             </div>
+            <label className="flex flex-col gap-1 text-sm">Commentaire pour l&apos;animateur (facultatif, vu seulement sur la télécommande pendant cette paire)
+              <textarea value={p.note ?? ''} onChange={(e) => setPairs((ps) => ps.map((x) => (x.id === p.id ? { ...x, note: e.target.value } : x)))}
+                className={field} rows={2} placeholder="Ex. : vitesse limitée à 40 km/h, vérification effectuée" />
+            </label>
           </fieldset>
         ))}
         <button type="button" className={`${btn} w-fit disabled:opacity-40`} disabled={pairs.length >= MAX_PAIRS}

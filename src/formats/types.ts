@@ -11,7 +11,7 @@ export interface SpeedConfig<C> {
   acceptedAnswers(content: C): string[]
   /** Ordre des mots libre (prénom et nom inversés). Aucune faute de frappe n'est jamais tolérée. */
   anyOrder?: boolean
-  /** Chaque mauvaise réponse couvre la télé de singes choqués (sinon : un seul, une fois sur deux, n'importe où). */
+  /** Chaque mauvaise réponse montre le singe choqué (sinon : une fois sur deux) ; toujours un seul singe. */
   wrongEverywhere?: boolean
   /** Pause minimale entre deux singes (absente : WRONG_GAP_MS ; 0 : aucune). */
   wrongGapMs?: number
@@ -25,9 +25,16 @@ export interface TeamConfig<C> {
   score(c: C, index: number, text: string): number
   /** Réponse plausible (valide) pour le simulateur de l'animateur. `rand` : aléatoire dans [0, 1[. */
   sample?(c: C, index: number, rand: () => number): string
-  /** Aucune bonne réponse : une foule de singes choqués, ce temps (ms) après la révélation, une fois la réponse vue. Absent : jamais. */
+  /** Aucune bonne réponse : le singe choqué, ce temps (ms) après la révélation, une fois la réponse vue. Absent : jamais. */
   allWrongFxMs?: number
+  /**
+   * Sans faute : vrai si les réponses de l'équipe (une par manche de la question, `undefined` sans réponse) sont toutes parfaites.
+   * Absent : pas de bonus sans faute dans ce jeu. Le bonus (PERFECT_BONUS) tombe à la révélation de la dernière manche.
+   */
+  perfect?(c: C, answers: readonly (string | undefined)[]): boolean
 }
+/** Points en plus pour une question sans faute (classement entier, toutes les paires d'une comparaison). */
+export const PERFECT_BONUS = 1
 export type TurnVerdict = 'plus' | 'moins' | 'exact'
 export interface TurnConfig<C> {
   openStep: number
@@ -40,6 +47,8 @@ export interface TurnConfig<C> {
   wild?(c: C, value: number): string | null
   /** Test : une proposition plausible, qui tient compte des « plus » / « moins » déjà donnés. */
   sample?(c: C, history: { value: number; verdict: TurnVerdict }[], rand: () => number): string
+  /** Fin de manche sans réponse exacte : points en plus pour une équipe (ex. la plus proche), sinon `null`. */
+  bonus?(c: C, guesses: readonly { teamId: string; value: number }[]): { teamId: string; points: number } | null
 }
 export interface DuelConfig<C> {
   playStep(c: C): number

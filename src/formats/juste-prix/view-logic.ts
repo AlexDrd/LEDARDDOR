@@ -57,6 +57,13 @@ export function closestGuess(history: Guess[], total: number): { guess: Guess; g
   return best
 }
 
+/** Bonus de la proposition la plus proche quand personne n'a trouvé : 2 points à moins de 1 % du total, 1 point à moins de 5 %. */
+export function nearBonus(gap: number, total: number): number {
+  if (total <= 0) return 0
+  const ratio = gap / total
+  return ratio < 0.01 ? 2 : ratio < 0.05 ? 1 : 0
+}
+
 /** Saisie : retire « € » et les espaces (y compris insécables) pour accepter « 1 234 € » collé. */
 export function cleanGuessInput(text: string): string {
   return text.replace(/[€\s]/g, '')

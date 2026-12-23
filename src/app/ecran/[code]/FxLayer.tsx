@@ -4,14 +4,12 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { playAmbiance, playCaseSound, stopCaseSound, useAmbiancePictures } from '@/client/ambiance'
 import { serverTime } from '@/client/clock'
-import { AwkwardFace, awkwardCrowd, awkwardSpot, type Edge } from '@/components/AwkwardFace'
+import { AwkwardFace, awkwardSpot, type Edge } from '@/components/AwkwardFace'
 import { FX_FRESH_MS, wheelDefaultSound, wheelSoundSlot } from '@/lib/ambiance'
 import { DEFAULT_WHEEL, type WheelConfig } from '@/lib/wheel'
 
 const HORN_MS = 4000
 const WRONG_MS = 2100
-/** Comme l'animation `awkward-crowd` de globals.css. */
-const CROWD_MS = 2000
 
 /** Vrai pendant `ms` à l'arrivée d'un effet récent ; un effet ancien (télé rechargée) ne rejoue pas. */
 function useOnce(at: number, ms: number): boolean {
@@ -43,9 +41,8 @@ export function FxLayer({ fx, teams, wheelConfig = DEFAULT_WHEEL, itemId, step }
     <>
       {wrong ? (
         <Later key={`w${wrong.n}`} at={wrong.at} scene={`${itemId}:${step}`}>
-          {wrong.everywhere
-            ? <AwkwardCrowd n={wrong.n} at={wrong.at} text={wrong.text} color={color} />
-            : <AwkwardMonkey n={wrong.n} at={wrong.at} text={wrong.text} color={color} random={wrong.random} />}
+          {/* Un seul singe par mauvaise réponse, dans tous les jeux (la foule de singes faisait trop). */}
+          <AwkwardMonkey n={wrong.n} at={wrong.at} text={wrong.text} color={color} random={wrong.random} />
         </Later>
       ) : null}
       {replay ? <ReplayedSound key={`r${replay.n}`} itemId={itemId} at={replay.at} caseId={replay.case} fallback={effect ? wheelDefaultSound(effect) : null} /> : null}
@@ -98,33 +95,6 @@ function Horn({ at }: { at: number }) {
   )
 }
 
-/** Des singes choqués sur toute la télé, avec la mauvaise réponse au milieu (rien si elle soufflerait la bonne). */
-function AwkwardCrowd({ n, at, text, color = '#C9A24B' }: { n: number; at: number; text: string; color?: string }) {
-  const on = useOnce(at, CROWD_MS)
-  const pictures = useAmbiancePictures()
-  const image = pictures.choc ?? pictures.singe
-  if (!on) return null
-  return (
-    <div className="awkward-crowd pointer-events-none fixed inset-0 z-30 overflow-hidden">
-      {awkwardCrowd(n).map((h, i) => (
-        <span key={i} className="absolute" style={{ left: `${h.x}%`, top: `${h.y}%`, transform: `translate(-50%, -50%) rotate(${h.tilt}deg)` }}>
-          <span className="awkward-pop block" style={{ animationDelay: `${h.delay}ms` }}>
-            <AwkwardFace variant={h.variant} image={image} size={`${h.size}vh`} />
-          </span>
-        </span>
-      ))}
-      {text ? (
-        <p
-          className="absolute left-1/2 top-1/2 w-max max-w-[70vw] -translate-x-1/2 -translate-y-1/2 break-words rounded-3xl border-4 bg-black/85 px-[2.5vw] py-[2vh] text-center font-elegant text-[8vh] font-bold italic leading-tight text-cream"
-          style={{ borderColor: color }}
-        >
-          « {text} »
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
 const OFFSCREEN: Record<Edge, CSSProperties> = {
   left: { '--dx': '-100vw', '--dy': '0' } as CSSProperties,
   right: { '--dx': '100vw', '--dy': '0' } as CSSProperties,
@@ -145,12 +115,15 @@ function AwkwardMonkey({ n, at, text, color = '#C9A24B', random }: { n: number; 
       <div className="absolute w-max max-w-[40vw]" style={{ left: `${x}%`, top: `${y}%`, transform: `translate(${-x}%, ${-y}%)` }}>
         <div className={`awkward-dash flex items-center gap-[1vw] ${variant.side === 'left' ? '' : 'flex-row-reverse'}`} style={OFFSCREEN[from]}>
           <AwkwardFace variant={variant} image={image} size="17vh" />
-          <p
-            className="min-w-0 break-words rounded-2xl border-2 bg-black/80 px-[1.2vw] py-[1vh] font-elegant text-[3.4vh] font-bold italic leading-tight text-cream"
-            style={{ borderColor: color }}
-          >
-            « {text} »
-          </p>
+          {/* Sans texte (réponse trop proche de la bonne pour être montrée) : le singe seul. */}
+          {text ? (
+            <p
+              className="min-w-0 break-words rounded-2xl border-2 bg-black/80 px-[1.2vw] py-[1vh] font-elegant text-[3.4vh] font-bold italic leading-tight text-cream"
+              style={{ borderColor: color }}
+            >
+              « {text} »
+            </p>
+          ) : null}
         </div>
       </div>
     </div>

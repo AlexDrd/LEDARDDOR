@@ -127,17 +127,20 @@ export function diskFrame(ratio: number | null, n: number): { w: number; h: numb
   return { w, h: w / ratio, top: topOf(w) }
 }
 
-/** Couleurs du disque, celles du décor (or, velours rouge, ivoire, noir), en deux nuances proches pour distinguer deux voisines. */
+/**
+ * Couleurs du disque (or, vert émeraude, ivoire, noir), en deux nuances proches pour distinguer deux voisines.
+ * Les pouvoirs ne sont plus rouges : en soirée, on prenait une case rouge pour un malus.
+ */
 const WHEEL_COLORS: Record<WheelTone | 'power' | 'singe', [string, string]> = {
   bonus: ['#C99A3B', '#BA8A2E'],
   neutral: ['#F4E6CC', '#EADABB'],
   malus: ['#14060A', '#1F0D12'],
-  power: ['#8E1A30', '#7C1428'],
+  power: ['#2FA36F', '#238C5C'],
   singe: ['#FFE08A', '#FFE08A'],
 }
 
 /**
- * Couleur d'une case sur le disque : celle choisie dans l'Atelier ; sinon or pour les points gagnés, rouge velours pour les pouvoirs
+ * Couleur d'une case sur le disque : celle choisie dans l'Atelier ; sinon or pour les points gagnés, vert émeraude pour les pouvoirs
  * (bonus sans points directs : double, vol, bouclier), or clair pour le Singe d'Or, ivoire pour le neutre, noir pour les malus.
  */
 export function wheelColor(c: Pick<WheelCase, 'id' | 'tone' | 'effect' | 'color'>, shade = 0): string {

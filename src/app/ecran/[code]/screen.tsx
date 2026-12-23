@@ -9,6 +9,9 @@ import type { PublicSnapshot, TeamView } from '@/engine/snapshot'
 import { soundBlocked, subscribeSound, unlockAudio } from '@/client/audio'
 import { AvatarIcon } from '@/components/AvatarIcon'
 import { avatarSrc } from '@/lib/avatars'
+import { mediaUrl } from '@/client/media'
+import { TeamName } from '@/components/TeamName'
+import { PERFECT_BONUS } from '@/formats/types'
 import { preloadAmbiance, setMasterVolume } from '@/client/ambiance'
 import { soundVolume } from '@/lib/ambiance'
 import { fitTvViewport, keepAwake } from '@/client/presentation'
@@ -153,6 +156,9 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
   // Les emojis des joueurs aussi : un GIF s'anime dès la bonne réponse.
   const faces = [...(snapshot.unassignedAvatars ?? []), ...snapshot.teams.flatMap((t) => t.avatars ?? [])].flatMap((a) => (a ? (avatarSrc(a) ?? []) : [])).join(' ')
   useEffect(() => { for (const src of faces.split(' ')) if (src) new Image().src = src }, [faces])
+  // Images des prochaines questions téléchargées pendant la question en cours : « Suivant » les affiche sans attente.
+  const upcoming = (snapshot.upcoming ?? []).join(' ')
+  useEffect(() => { for (const k of upcoming.split(' ')) if (k) new Image().src = mediaUrl(k) }, [upcoming])
   const volume = soundVolume(snapshot.ambiance)
   useEffect(() => setMasterVolume(volume), [volume])
   const wheel = useLinger(snapshot.phase === 'playing' || snapshot.wheel?.show ? (snapshot.wheel ?? null) : null, 600)
@@ -182,8 +188,26 @@ export function TvScene({ snapshot }: { snapshot: PublicSnapshot }) {
           </Stage>
         </div>
       ) : null}
+      <PerfectBanner snapshot={snapshot} />
       <FxLayer fx={snapshot.fx} teams={snapshot.teams} wheelConfig={snapshot.wheelConfig} itemId={snapshot.current?.itemId} step={snapshot.current?.step} />
     </Stage>
+  )
+}
+
+/** Sans faute : annoncé au dernier écran de la question (rien ne se dévoile avant la fin d'un classement). */
+function PerfectBanner({ snapshot }: { snapshot: PublicSnapshot }) {
+  const cur = snapshot.current
+  const ids = cur?.round?.team?.perfect ?? []
+  const teams = ids.flatMap((id) => snapshot.teams.find((t) => t.id === id) ?? [])
+  if (!cur || teams.length === 0 || cur.step !== cur.steps - 1 || snapshot.overlay || snapshot.wheel) return null
+  return (
+    <div className="tv-fade-in pointer-events-none fixed inset-x-0 bottom-[1.5vh] z-20 flex justify-center" style={{ animationDelay: '1.2s' }}>
+      <p className="flex flex-wrap items-center justify-center gap-[1vw] rounded-full border-4 border-gold bg-black/90 px-[3vw] py-[1.4vh] text-[4.5vh] font-bold text-cream shadow-[0_0_50px_rgba(241,201,91,0.45)]">
+        <span className="gold-text font-display font-black">✨ Sans faute !</span>
+        {teams.map((t) => <TeamName key={t.id} team={t} />)}
+        <span className="text-gold-light">+{PERFECT_BONUS} point bonus</span>
+      </p>
+    </div>
   )
 }
 

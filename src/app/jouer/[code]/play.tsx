@@ -425,9 +425,8 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, removed, onJoi
     phase: snapshot.phase, wheel: snapshot.wheel, ready: !!snapshot.wheelReady, locked: false, used: wheelUsed, spins: wheelConfig.spins,
     current: cur,
   })
-  // Cri d'équipe : au salon, puis entre deux jeux pour le refaire (jamais pendant une question).
+  // Cri d'équipe : seulement au salon ; une fois la partie lancée, le téléphone reste épuré.
   const cries = ambianceOn(snapshot.ambiance, 'jingles')
-  const jingle = <JingleRecorder code={code} token={token} jingle={snapshot.jingles?.[myTeamId]} />
   const mode = playerMode(round, !!TeamAnswer)
   const winner = round?.status === 'closed' ? snapshot.teams.find((t) => t.id === roundWinnerId(round)) : undefined
 
@@ -491,13 +490,7 @@ function Game({ code, storeKey, simulated, pseudo, avatar, token, removed, onJoi
           <p className="text-3xl font-bold">Regardez l&apos;écran 👀</p>
         </div>
       )}
-      {snapshot.phase === 'lobby' && cries ? jingle : null}
-      {snapshot.phase === 'playing' && cries && cur && cur.kind !== 'question' && !snapshot.wheel ? (
-        <details className="w-full max-w-sm text-center">
-          <summary className="cursor-pointer py-2 text-base font-bold text-gold-light">📣 {snapshot.jingles?.[myTeamId] ? 'Changer votre cri d’équipe' : 'Enregistrer un cri d’équipe'}</summary>
-          <div className="mt-2">{jingle}</div>
-        </details>
-      ) : null}
+      {snapshot.phase === 'lobby' && cries ? <JingleRecorder code={code} token={token} jingle={snapshot.jingles?.[myTeamId]} /> : null}
       {snapshot.reactionsOpen ? <ReactionBar code={code} token={token} /> : null}
       {callable ? (
         <div className="mt-auto flex w-full justify-center pb-4">

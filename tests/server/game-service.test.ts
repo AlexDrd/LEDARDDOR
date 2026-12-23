@@ -650,6 +650,23 @@ describe('réponses par équipe (comparaison)', () => {
     expect((await wrong())?.n).toBe(1)
   })
 
+  it('sans faute : +1 point à la dernière paire, seulement si toutes les paires sont justes', async () => {
+    await submitAnswer(c.d, c.code, c.a1, 'A')
+    await submitAnswer(c.d, c.code, c.b1, 'A')
+    await act({ type: 'next' }) // paire 0 révélée : A et B justes
+    expect(await score(c.teamA)).toBe(3)
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.perfect).toBeUndefined()
+    await act({ type: 'next' }) // paire 1 ouverte
+    await submitAnswer(c.d, c.code, c.a1, 'B')
+    await submitAnswer(c.d, c.code, c.b1, 'A')
+    await act({ type: 'next' }) // paire 1 révélée
+    expect(await score(c.teamA)).toBe(7) // 3 + 3 + 1 sans faute
+    expect(await score(c.teamB)).toBe(3)
+    expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.perfect).toEqual([c.teamA])
+    await act({ type: 'prev' }); await act({ type: 'next' })
+    expect(await score(c.teamA)).toBe(7)
+  })
+
   it('aucun vote : pas de singes', async () => {
     c.d.wrongFx = () => 0.99
     await act({ type: 'next' })
@@ -797,10 +814,20 @@ describe('réponses par équipe (classement)', () => {
     const host = await getHostSnapshot(c.d, c.code)
     expect(host.attempts.map((a) => a.teamId).sort()).toEqual([c.teamA, c.teamB].sort())
     await act({ type: 'next' }) // révélation
-    expect(await score(c.teamA)).toBe(8)
-    expect(await score(c.teamB)).toBe(8)
+    expect(await score(c.teamA)).toBe(9) // 4 bien placés × 2 + 1 sans faute
+    expect(await score(c.teamB)).toBe(9)
     const r = (await getPublicSnapshot(c.d, c.code)).current!.round!.team!.results!
     expect(r).toContainEqual(expect.objectContaining({ teamId: c.teamA, answer: RIGHT, correct: true }))
+  })
+
+  it('sans faute : +1 point à l’équipe qui a tout bien placé, une seule fois', async () => {
+    await submitAnswer(c.d, c.code, c.a1, RIGHT)
+    await submitAnswer(c.d, c.code, c.b1, 'bbb222,aaa111,ccc333,ddd444')
+    await act({ type: 'next' }) // révélation
+    expect(await score(c.teamA)).toBe(9)
+    expect(await score(c.teamB)).toBe(4)
+    await act({ type: 'prev' }); await act({ type: 'next' })
+    expect(await score(c.teamA)).toBe(9)
   })
 
   it('classement : la révélation reste à la main de l’animateur', async () => {
@@ -815,7 +842,7 @@ describe('réponses par équipe (classement)', () => {
     expect((await getPublicSnapshot(c.d, c.code)).current!.round!.team!.answered.sort()).toEqual([c.teamA, c.teamB].sort())
     expect(await simulateTeamAnswers(c.d, c.code)).toBe(0)
     await act({ type: 'next' }) // révélation
-    expect(await score(c.teamB)).toBe(8)
+    expect(await score(c.teamB)).toBe(9)
     await expect(simulateTeamAnswers(c.d, c.code)).rejects.toThrow('Aucun vote')
   })
 
@@ -1008,11 +1035,22 @@ describe('bonus de la roue gardés pour plus tard', () => {
     expect((await pub()).held).toEqual([])
     expect((await pub()).current!.view!.data.teamLives).toBeUndefined()
   })
-  it('une vie de moins dans un duel à une seule vie : les autres en ont une de plus', async () => {
+  it('une vie de moins dans un duel à une seule vie : personne sous 1, les autres n’en gagnent pas', async () => {
     await to(ids.q2)
     await draw(c.teamB, 'coeur')
     await to('visages')
     expect((await pub()).held).toMatchObject([{ teamId: c.teamB, keep: 'vie-perdue', now: true }])
+    expect((await pub()).current!.view!.data.teamLives).toBeUndefined()
+  })
+  it('une vie de moins dans un duel à plusieurs vies : une de moins pour cette équipe seulement', async () => {
+    await draw(c.teamB, 'coeur')
+    await to('mots') // duel à 2 vies
+    expect((await pub()).current!.view!.data.teamLives).toEqual({ [c.teamA]: 2, [c.teamB]: 1 })
+  })
+  it('une vie de plus dans un duel à une seule vie : elle s’ajoute', async () => {
+    await to(ids.q2)
+    await draw(c.teamA, 'bouclier')
+    await to('visages')
     expect((await pub()).current!.view!.data.teamLives).toEqual({ [c.teamA]: 2, [c.teamB]: 1 })
   })
   it('points doublés : pour cette équipe, dans le jeu annoncé seulement', async () => {
@@ -1116,6 +1154,29 @@ describe('roue lancée par un joueur', () => {
     await act({ type: 'wheelRespin', spin: 1 })
     expect((await getPlayerSnapshot(c.d, c.code, c.a1)).wheelWaitsFor).toEqual([])
     expect(await playerWheel(c.d, c.code, c.a1, 2, 'spin')).toBe(true)
+  })
+  it('tombée sur Relance : l’équipe la relance directement de son téléphone, une seule fois', async () => {
+    await toQ1()
+    await act({ type: 'wheelOpen', teamId: c.teamA })
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'spin')).toBe(true)
+    const relance = WHEEL_SEGMENTS.findIndex((x) => x.id === 'relance')
+    const land = async (segment: number, startedAt: number) => {
+      const g = (await c.store.getGameByCode(c.code))!
+      await c.store.updateGameState(g.id, g.version, { ...g.state, wheel: { ...g.state.wheel!, segment, startedAt } })
+    }
+    await land(relance, Date.now())
+    expect(await playerWheel(c.d, c.code, c.a2, 1, 'respin')).toBe(false) // la roue tourne encore
+    await land(relance, Date.now() - 60_000)
+    await expect(playerWheel(c.d, c.code, c.b1, 1, 'respin')).rejects.toThrow('autre équipe')
+    expect(await playerWheel(c.d, c.code, c.a2, 1, 'respin')).toBe(true)
+    const w = (await pub()).wheel!
+    expect(w).toMatchObject({ spin: 2, teamId: c.teamA, respin: true, by: 'a2' })
+    expect(w.segment).not.toBeNull()
+    expect(w.startedAt).not.toBeNull()
+    expect((await pub()).wheelSpins).toEqual({ [c.teamA]: 1 }) // la relance ne coûte pas de tour
+    expect(await playerWheel(c.d, c.code, c.a1, 1, 'respin')).toBe(false) // trop tard : déjà relancée
+    await land(WHEEL_SEGMENTS.findIndex((x) => x.id === 'plus1'), Date.now() - 60_000)
+    expect(await playerWheel(c.d, c.code, c.a1, 2, 'respin')).toBe(false) // pas une case Relance
   })
   it('un joueur de l’équipe la lance, son pseudo est affiché ; le suivant arrive trop tard', async () => {
     await toQ1()

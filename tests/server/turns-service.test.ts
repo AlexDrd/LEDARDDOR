@@ -124,6 +124,27 @@ describe('service tour par tour', () => {
     expect((await c.store.getGameByCode(c.code))!.state.guesses?.[itemId]).toHaveLength(1)
   })
 
+  it('personne n’a trouvé : bonus à l’équipe la plus proche à la révélation, une seule fois', async () => {
+    await submitAnswer(c.d, c.code, c.a1, '590') // à 10 € de 600 : moins de 5 %
+    await submitAnswer(c.d, c.code, c.b1, '400')
+    const g = (await c.store.getGameByCode(c.code))!
+    const bonus = async () => (await c.store.listScoreEvents(g.id)).filter((e) => e.reason === 'bonus')
+    expect(await bonus()).toEqual([])
+    await hostAction(c.d, c.code, { type: 'next' }) // révélation du total
+    expect(await bonus()).toEqual([expect.objectContaining({ teamId: c.teamA, points: 1, roundKey: itemId })])
+    await hostAction(c.d, c.code, { type: 'next' })
+    await hostAction(c.d, c.code, { type: 'prev' })
+    await hostAction(c.d, c.code, { type: 'prev' })
+    await hostAction(c.d, c.code, { type: 'next' })
+    expect(await bonus()).toHaveLength(1)
+  })
+  it('prix exact : pas de bonus de proximité', async () => {
+    await submitAnswer(c.d, c.code, c.a1, '598')
+    expect(await submitAnswer(c.d, c.code, c.b1, '600')).toBe('won')
+    await hostAction(c.d, c.code, { type: 'next' })
+    const g = (await c.store.getGameByCode(c.code))!
+    expect((await c.store.listScoreEvents(g.id)).filter((e) => e.reason === 'bonus')).toEqual([])
+  })
   it('après l’échéance : too_late, le tour passe', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 61_000)

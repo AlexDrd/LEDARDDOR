@@ -30,7 +30,7 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
   /** Essai dans l'Atelier : les boutons s'enfoncent, rien n'est envoyé. */
   demo?: boolean
 }) {
-  const [sent, setSent] = useState<null | 'spin' | 'close'>(null)
+  const [sent, setSent] = useState<null | 'spin' | 'close' | 'respin'>(null)
   const [error, setError] = useState<string | null>(null)
   const left = useRemaining(wheel.startedAt !== null ? wheel.startedAt + wheelSpinMs(config) : null)
   const team = teams.find((t) => t.id === wheel.teamId)
@@ -50,7 +50,7 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
   // La photo de la case se charge pendant que la roue tourne, et elle seule.
   useEffect(() => { if (caseId) void preloadAmbiance([wheelSlot(caseId), wheelDiskSlot(caseId)]) }, [caseId])
 
-  async function choose(choice: 'spin' | 'close') {
+  async function choose(choice: 'spin' | 'close' | 'respin') {
     setSent(choice)
     setError(null)
     navigator.vibrate?.([40, 40, 120])
@@ -125,6 +125,12 @@ export function WheelLauncher({ code, token, wheel, config = DEFAULT_WHEEL, wait
               ) : casePhoto === null ? <p className="wheel-pop text-6xl" aria-hidden>{seg.emoji}</p> : <span aria-hidden className="block h-[min(22rem,46dvh)]" />}
               <p className="text-balance text-2xl font-bold">{seg.label.replace(' !', '\u00a0!')}</p>
               {seg.detail ? <p className="text-base text-cream/80">{seg.detail}</p> : null}
+              {/* Case Relance : l'équipe la relance elle-même, tout de suite (sans attendre l'animateur). */}
+              {seg.effect.kind === 'respin' && mine && !locked ? (
+                <div className="w-1/2 min-w-36">
+                  <PushButton label="Relancer la roue" busy={sent === 'respin'} disabled={sent !== null} onPress={() => void choose('respin')} />
+                </div>
+              ) : null}
             </>
           ) : texts.watch ? (
             <p className="font-elegant text-2xl italic text-cream/85">{texts.watch}</p>

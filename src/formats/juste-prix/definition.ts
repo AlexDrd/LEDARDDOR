@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { FormatDef } from '../types'
-import { euro } from './view-logic'
+import { closestGuess, euro, nearBonus } from './view-logic'
 
 export interface JustePrixItem { id: string; name: string; description?: string; image: string; price: number }
 export interface JustePrixContent { items: JustePrixItem[]; seconds: number; source?: string; note?: string }
@@ -59,6 +59,14 @@ export const justePrix: FormatDef<JustePrixContent> = {
       const lo = lows.length ? Math.max(...lows) + 1 : Math.floor(total * 0.5)
       const hi = highs.length ? Math.min(...highs) - 1 : Math.ceil(total * 1.5)
       return String(Math.max(0, Math.round(lo + rand() * Math.max(0, hi - lo))))
+    },
+    // Personne n'a trouvé : la seule équipe la plus proche (la première en cas d'égalité) gagne 1 point à moins de 5 %, 2 à moins de 1 %.
+    bonus(c, guesses) {
+      const total = totalPrice(c)
+      if (guesses.some((g) => g.value === total)) return null
+      const best = closestGuess(guesses.map((g) => ({ ...g, verdict: g.value < total ? 'plus' : 'moins' })), total)
+      const points = best ? nearBonus(best.gap, total) : 0
+      return best && points > 0 ? { teamId: best.guess.teamId, points } : null
     },
   },
   // Allow-list explicite : aucun prix avant la révélation, ni note ni source.

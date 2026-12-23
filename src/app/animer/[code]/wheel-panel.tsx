@@ -294,6 +294,7 @@ export function WheelPanel({ snapshot, busy, run }: {
               🔄 Remettre la roue pour relancer
             </button>
           ) : null}
+          {seg.effect.kind === 'respin' && !locked ? <p className="text-center text-xs text-cream/60">L’équipe peut aussi la relancer tout de suite depuis ses téléphones.</p> : null}
           {keep ? (
             <p className="rounded-xl bg-black/30 p-2 text-base font-bold">
               {wheel.applied ? '✓ Gardé : ' : 'Enregistrement… '}{KEEP_TEXT[keep].what.toLowerCase()} {KEEP_TEXT[keep].when}

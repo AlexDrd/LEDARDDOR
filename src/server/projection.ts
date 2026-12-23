@@ -200,6 +200,15 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
               })
             : null,
         }
+        // Sans faute : à la révélation de la dernière manche de la question, toutes ses réponses parfaites.
+        const tf = f?.team
+        const last = q && tf ? tf.rounds(q.content).length - 1 : -1
+        if (rt.revealed && q && tf?.perfect && rt.index === last) {
+          const ids = teams.map((t) => t.id)
+          const per = await Promise.all(Array.from({ length: last + 1 }, (_, i) => (i === rt.index ? Promise.resolve(answers) : latestTeamAttempts(store, game.id, `${row.id}#${i}`, ids))))
+          const perfect = ids.filter((id) => tf.perfect!(q.content, per.map((m) => m.get(id)?.text)))
+          if (perfect.length > 0) round.team.perfect = perfect
+        }
       }
     }
     current = { itemId: row.id, kind: row.kind, label: row.label, ...(row.intro ? { intro: row.intro } : {}), ...(row.programme ? { programme: { total: row.programme.length, shown: row.programme.slice(0, s.step) } } : {}), step: s.step, stepStartedAt: s.stepStartedAt ?? null, steps: meta.steps, view, round }
@@ -216,5 +225,20 @@ export async function buildPublic(store: GameStore, game: GameRow, rows: QuizIte
     unassigned: players.filter((p) => p.teamId === null).map((p) => p.nickname),
     unassignedAvatars: players.filter((p) => p.teamId === null).map((p) => s.avatars?.[p.id] ?? null),
     current,
+    upcoming: upcomingMedia(rows, Math.max(0, s.index)),
   }
+}
+
+const MEDIA_KEY = /^[\w-]+(\/[\w-]+)*\.(jpe?g|png|webp|gif|avif)$/i
+/** Clés des images des questions de l'écran `from` et des deux suivants (au plus 40) : rien que des noms de fichier opaques, aucune réponse. */
+export function upcomingMedia(rows: QuizItemRow[], from: number): string[] {
+  const found = new Set<string>()
+  const walk = (v: unknown) => {
+    if (found.size >= 40) return
+    if (typeof v === 'string') { if (MEDIA_KEY.test(v)) found.add(v) }
+    else if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+  }
+  for (const r of rows.slice(from, from + 3)) walk(r.question?.content)
+  return [...found]
 }
